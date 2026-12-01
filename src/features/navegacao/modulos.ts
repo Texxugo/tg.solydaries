@@ -53,6 +53,9 @@ const MODULO_DA_AREA: Record<AreaPortal, ModuloPortal | null> = {
   extras: "operacao",
   // Ao lado dos extras: as duas registram o que fugiu da escala do dia.
   movimentacoes: "operacao",
+  // Logo depois das movimentacoes: tambem e registro do que fugiu do esperado,
+  // so que do posto, e nao de uma pessoa.
+  ocorrencias: "operacao",
   // Logo depois da grade e do que ela registra: e a fila do que alguem marcou
   // com o "!" ao preencher a escala.
   sinalizacoes: "operacao",

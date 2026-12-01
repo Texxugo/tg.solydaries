@@ -48,6 +48,39 @@ export type TipoAceito = keyof typeof TIPOS_ACEITOS;
 export const ACCEPT_DO_CAMPO = "image/*,application/pdf";
 
 /**
+ * O que a reducao no navegador (`compressao.ts`) e o campo de arrastar e soltar
+ * aplicam a cada arquivo. As movimentacoes usam `REGRAS_DOS_DOCUMENTOS`; as
+ * evidencias das ocorrencias, que vao para dentro de um `.docx`, tem as
+ * proprias (so JPEG e PNG).
+ */
+export type RegrasDoArquivo = {
+  /** Teto de cada arquivo, ja reduzido. */
+  tamanhoMaximo: number;
+  /** Se PDF entra (como veio — o navegador nao o reduz). */
+  aceitaPdf: boolean;
+  /**
+   * Imagens que podem seguir como vieram, quando a reducao nao as deixa
+   * menores. As demais sao sempre recodificadas.
+   */
+  mantidos: readonly TipoAceito[];
+  /** Em que a imagem reduzida e codificada, na ordem de preferencia. */
+  codificacoes: readonly ("image/webp" | "image/jpeg")[];
+  /** Qualidade da codificacao (0 a 1). */
+  qualidade: number;
+  /** O `accept` do seletor de arquivos. */
+  accept: string;
+};
+
+export const REGRAS_DOS_DOCUMENTOS: RegrasDoArquivo = {
+  tamanhoMaximo: TAMANHO_MAXIMO,
+  aceitaPdf: true,
+  mantidos: ["application/pdf", "image/jpeg", "image/png", "image/webp"],
+  codificacoes: ["image/webp", "image/jpeg"],
+  qualidade: QUALIDADE_DA_IMAGEM,
+  accept: ACCEPT_DO_CAMPO,
+};
+
+/**
  * O tipo do arquivo pelos primeiros bytes — a "assinatura" —, e nunca pela
  * extensao nem pelo `type` que o navegador declarou: os dois sao do cliente, e
  * um `.exe` renomeado para `.pdf` chegaria dizendo `application/pdf`.

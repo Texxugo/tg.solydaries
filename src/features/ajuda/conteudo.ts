@@ -953,6 +953,51 @@ export const AJUDA_DAS_AREAS: Record<AreaPortal, Ajuda> = {
     ],
   },
 
+  ocorrencias: {
+    titulo: "Ocorrencias",
+    resumo:
+      "O registro do que fugiu do esperado num posto — o assunto, o que aconteceu e os prints que comprovam —, com o memorando em Word gerado a partir dele. Nao e a ocorrencia de ponto da Analise de ponto: esta e escrita por alguem, e nao muda a grade, o ponto nem o apontamento.",
+    secoes: [
+      {
+        titulo: "Registrar uma ocorrencia",
+        telas: ["/ocorrencias"],
+        passos: [
+          'Clique em "Registrar ocorrencia" e escolha o posto. O nome do posto e o que sai como CONTRATO no memorando.',
+          "Informe a data do ocorrido. Ela precisa cair dentro da competencia em vigor, e o ano dela vai na faixa verde do memorando.",
+          'Escreva o assunto — uma linha, como "Alteracao de escala" — e descreva o que aconteceu. Uma linha em branco separa paragrafos no documento.',
+          'Arraste os prints para a area de evidencias (ou cole com Ctrl+V) e clique em "Registrar e gerar Word". O memorando e baixado na hora.',
+        ],
+      },
+      {
+        titulo: "O memorando em Word",
+        telas: ["/ocorrencias"],
+        paragrafos: [
+          "O documento segue o modelo de parecer da operacao: a faixa verde com o ano, o ASSUNTO, o CONTRATO e a DATA, depois a descricao do ocorrido e as evidencias, uma imagem por bloco, com a legenda embaixo. O rodape diz quem registrou e quando.",
+          'O arquivo e gerado a cada download, a partir do que esta gravado: corrigiu a descricao ou tirou um print, o proximo "Word" ja sai atualizado. Por isso nao ha versao antiga guardada.',
+        ],
+      },
+      {
+        titulo: "Evidencias",
+        telas: ["/ocorrencias"],
+        paragrafos: [
+          "Entram imagens — prints ou fotos —, ate 6 por ocorrencia. Fotos sao reduzidas no navegador e convertidas para JPG; prints em PNG seguem como vieram quando ja sao pequenos. PDF nao entra: o Word nao consegue desenha-lo dentro do documento.",
+          "As evidencias entram no memorando na ordem em que foram anexadas. Na edicao, o X tira uma evidencia ja gravada (ela so sai ao salvar) e a seta desfaz.",
+        ],
+        notas: [
+          "Foto em HEIC (iPhone) que o navegador nao abre e recusada com aviso: salve como JPG ou envie um print.",
+        ],
+      },
+      {
+        titulo: "Consultar, corrigir ou excluir",
+        telas: ["/ocorrencias"],
+        paragrafos: [
+          "A busca casa com o assunto, a descricao, o codigo ou o nome do posto e a data. O filtro de posto lista so os postos que tem ocorrencia na competencia.",
+          '"Abrir" mostra a ocorrencia no mesmo modal, para corrigir qualquer campo. Excluir pede confirmacao e leva junto as evidencias — nao ha como desfazer.',
+        ],
+      },
+    ],
+  },
+
   sinalizacoes: {
     titulo: "Dias sinalizados",
     resumo:

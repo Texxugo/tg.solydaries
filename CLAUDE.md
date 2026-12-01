@@ -1449,7 +1449,7 @@ registra e edita.
 | Arquivo                             | Papel                                                           |
 | ----------------------------------- | --------------------------------------------------------------- |
 | `movimentacoes/arquivos.ts`         | tipos aceitos, assinatura e limites dos documentos (puro)       |
-| `movimentacoes/compressao.ts`       | reducao da imagem no navegador (client)                         |
+| `movimentacoes/compressao.ts`       | reducao da imagem no navegador, com as regras de cada modulo    |
 | `movimentacoes/documentos.ts`       | conferencia e gzip no servidor (`server-only`)                  |
 | `movimentacoes/queries.ts`          | `listarMovimentacoes`, `...ParaExportar`, `abrirDocumento`      |
 | `movimentacoes/actions.ts`          | `salvarMovimentacao` (registro e edicao), `excluirMovimentacao` |
@@ -1510,6 +1510,68 @@ Regras:
 - **Filtros na URL** (`?busca=`, `?tipo=`, `?de=`, `?ate=`, `?documento=`,
   `?pagina=`), com as regras de extras (`catch` por campo, pontas trocadas). A
   exportacao usa o mesmo `filtroDaLista()` da tela, sem paginar.
+
+### Ocorrencias (memorando em Word)
+
+O registro do que fugiu do esperado num posto — o posto, o assunto, a descricao
+do ocorrido e os prints que comprovam —, com o memorando em Word gerado a partir
+dele. Uma tela so, como as movimentacoes: lista com busca e um modal que
+registra e edita.
+
+| Arquivo                            | Papel                                                       |
+| ---------------------------------- | ----------------------------------------------------------- |
+| `ocorrencias/evidencias-regras.ts` | tipos, limites e dimensoes das evidencias (modulo puro)     |
+| `ocorrencias/evidencias.ts`        | conferencia dos prints no servidor (`server-only`)          |
+| `ocorrencias/documento.ts`         | o memorando `.docx` (`server-only`)                         |
+| `ocorrencias/queries.ts`           | `listarOcorrencias`, `dadosDoDocumento`, `abrirEvidencia`   |
+| `ocorrencias/actions.ts`           | `salvarOcorrencia` (registro e edicao), `excluirOcorrencia` |
+| `src/db/schema/ocorrencias.ts`     | `ocorrencias` + `ocorrencia_evidencias`                     |
+| `src/app/(portal)/ocorrencias/**`  | a lista, o memorando e a evidencia                          |
+
+Regras:
+
+- **Nao e a ocorrencia do ponto.** Aquela e divergencia calculada das batidas,
+  sem tabela; esta e escrita por alguem. E registro, como a movimentacao: nao
+  alimenta grade, ponto nem apontamento.
+- **Dado datado**: leitura por `competenciaEmVigor()`, escrita por
+  `competenciaDeEscrita()`, e a data precisa cair no periodo (a action tem data,
+  entao nao precisa do campo escondido `competenciaId`).
+- **O memorando nao e gravado: e gerado a cada download**
+  (`GET /ocorrencias/[id]/documento`). Ele e consequencia da linha — guarda-lo
+  criaria a versao velha do documento no dia em que a descricao fosse
+  corrigida. Ao registrar, o modal ja baixa o arquivo; na edicao, o toast
+  oferece "Baixar Word" (baixar a cada correcao de digitacao seria ruido).
+- **O layout segue o modelo de parecer da operacao, sem a cidade e sem o
+  "Parecer Operacional"**: a faixa verde (`00B050`) no canto com o ano da data,
+  a linha vertical que desce dela e, a direita, ASSUNTO, CONTRATO (o **nome do
+  posto**) e DATA; depois a descricao e as evidencias com legenda, e no rodape
+  quem registrou, quando e a paginacao. O texto do `.docx` leva acento (e
+  documento formal); a tela segue sem, como o resto do portal.
+- **Faixa e bloco do assunto sao uma tabela so**, recuada ate a borda da pagina
+  (`indent` negativo). A linha branca dentro da faixa e a preta que desce dela
+  sao a mesma divisa de coluna — so assim ficam no mesmo prumo em qualquer
+  leitor. A secao nao tem margem superior (a faixa encosta no topo); nas paginas
+  seguintes e o cabecalho cinza que ocupa a margem, e `titlePage` deixa a
+  primeira com um cabecalho de altura minima.
+- **Evidencia e so JPEG ou PNG**, conferida pelos primeiros bytes: ela entra
+  **dentro** do `.docx`, e o Word nao desenha WebP nem PDF. O campo e o
+  `CampoDocumentos` das movimentacoes com `REGRAS_DA_EVIDENCIA`: a reducao no
+  navegador codifica em JPEG, e so o PNG pode seguir como veio (print com texto
+  fica mais nitido) — o JPEG e sempre recodificado, para a rotacao do EXIF sair
+  aplicada, ja que o Word nem sempre a respeita.
+- **Largura e altura sao lidas do arquivo no servidor**
+  (`dimensoesDaImagem()`, do cabecalho PNG/JPEG) e gravadas: o documento precisa
+  delas para desenhar sem distorcer, e o que o cliente dissesse nao seria
+  evidencia. Sem biblioteca de imagem.
+- **Ate 6 evidencias de 1,25 MB** (7,5 MB, dentro dos 9 MB do corpo da Server
+  Action). Sem gzip: JPEG e PNG ja chegam comprimidos. Entram no memorando na
+  ordem em que foram anexadas (`ordem`).
+- **Posto novo precisa estar ativo; o gravado vale mesmo desativado**, e o
+  modal o acrescenta a lista — mesma folga da edicao de extras.
+- **Ocorrencia se apaga**, com as evidencias (`cascade`): e entrada, como a
+  movimentacao. O botao pede segundo clique.
+- **Evidencia e memorando so abrem na competencia em vigor**, como a lista os
+  mostra; os dois com `private, no-store`.
 
 ### Efetivos (lancamento diario)
 
@@ -2217,6 +2279,12 @@ Regras:
   limita: `sites-available/tg` tem `client_max_body_size 20M`. Um servidor novo
   sem essa linha fica no padrao de 1 MB, e envio maior volta 413 antes de
   chegar ao Next.
+- **Nao procure o memorando da ocorrencia em coluna nenhuma.** Ele sai de
+  `documento.ts` a cada download; o que esta no banco e a ocorrencia e as
+  evidencias. Mudou a descricao, mudou o proximo arquivo.
+- **`CampoDocumentos` e `prepararArquivo()` servem movimentacoes e
+  ocorrencias.** O que muda entre as duas vem por prop (`RegrasDoArquivo`,
+  maximo, textos, link do gravado). Mexer na reducao mexe nos dois modulos.
 - **Nao procure os documentos das movimentacoes em pasta nenhuma**: estao em
   `movimentacao_documentos.conteudo`, `gzip` quando `compressao = 'gzip'`. O
   download (`abrirDocumento()`) desfaz o gzip; uma leitura direta pelo SQL nao.
@@ -2406,3 +2474,6 @@ Regras:
 | 2026-11-12 | Conflito de horario pede confirmacao, e nao bloqueia                        | a dobra legitima existe; nada e gravado sem a decisao, e os confirmados ficam no painel do dia                                                   |
 | 2026-11-23 | Limpar os apontamentos da competencia, com confirmacao e contagem conferida | recomecar o fechamento sem SQL; a action recusa se o numero mudou, porque a confirmacao vale para o que a pessoa leu                             |
 | 2026-12-01 | Consulta semanal de efetivos removida; exportacao XLS por periodo no lugar  | a grade da semana nao atendia ao uso; o que se precisa e a lista dos lancamentos (data, nome, local, horario, excecao) para trabalhar no Excel   |
+| 2026-12-01 | Modulo de ocorrencias operacionais, com memorando em Word                   | registrar o que fugiu do esperado no posto com prints, e entregar o documento no modelo de parecer da operacao (sem cidade nem "Parecer")        |
+| 2026-12-01 | Memorando gerado a cada download, e nao gravado                             | e consequencia da ocorrencia; guardado, ficaria desatualizado na primeira correcao da descricao ou das evidencias                                |
+| 2026-12-01 | Evidencias so em JPEG/PNG, com o campo de documentos das movimentacoes      | o Word nao desenha WebP nem PDF; o campo e a reducao ganharam regras por modulo em vez de uma segunda copia                                      |

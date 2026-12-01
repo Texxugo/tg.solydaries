@@ -288,6 +288,13 @@
       "when": 1794492226566,
       "tag": "0040_efetivos_lancamentos",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796141540456,
+      "tag": "0041_ocorrencias",
+      "breakpoints": true
     }
   ]
 }
