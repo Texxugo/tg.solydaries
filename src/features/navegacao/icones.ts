@@ -5,6 +5,7 @@ import {
   ClipboardCheck,
   CircleAlert,
   ClipboardPenLine,
+  FileWarning,
   KeyRound,
   LayoutList,
   MapPin,
@@ -46,6 +47,7 @@ export const iconesDeArea: Record<AreaPortal, LucideIcon> = {
   preenchimento: Table2,
   extras: Timer,
   movimentacoes: ArrowLeftRight,
+  ocorrencias: FileWarning,
   sinalizacoes: CircleAlert,
   acessos: KeyRound,
 };

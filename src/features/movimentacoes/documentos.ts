@@ -104,7 +104,7 @@ export async function lerDocumentosEnviados(formData: FormData): Promise<Leitura
  * controle, sem aspas (ele vai para o `Content-Disposition`) e com a extensao
  * do tipo conferido.
  */
-function nomeLimpo(nome: string, tipo: TipoAceito) {
+export function nomeLimpo(nome: string, tipo: TipoAceito) {
   const semCaminho = nome.split(/[\\/]/).pop() ?? "";
   const limpo = semCaminho
     .replace(/[\u0000-\u001f\u007f"]/g, "")

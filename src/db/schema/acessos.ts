@@ -26,6 +26,7 @@ export const areaPortalEnum = pgEnum("area_portal", [
   "movimentacoes",
   "sinalizacoes",
   "efetivos",
+  "ocorrencias",
 ]);
 
 /**

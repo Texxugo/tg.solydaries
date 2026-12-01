@@ -8,6 +8,7 @@ export * from "./eventos";
 export * from "./extras";
 export * from "./funcionarios";
 export * from "./movimentacoes";
+export * from "./ocorrencias";
 export * from "./ponto";
 export * from "./postos";
 export * from "./preenchimento";

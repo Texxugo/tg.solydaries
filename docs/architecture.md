@@ -3,7 +3,7 @@
 > Documento vivo. Atualize junto com [CLAUDE.md](../CLAUDE.md) sempre que uma
 > decisao relevante for tomada.
 >
-> Ultima atualizacao: 2026-10-02 (correcao de ponto pelo responsavel do posto).
+> Ultima atualizacao: 2026-12-01 (ocorrencias operacionais com memorando em Word).
 
 ## 1. Visao geral
 
@@ -91,6 +91,10 @@ src/
         page.tsx               # lista com filtros; registro e edicao num modal
         exportar/route.ts      # GET: planilha .xlsx do recorte
         documentos/[id]/route.ts # GET: o documento (imagem ou PDF), inline
+      ocorrencias/             # ocorrencias operacionais (area "ocorrencias")
+        page.tsx               # lista com busca e posto; registro e edicao num modal
+        [id]/documento/route.ts  # GET: o memorando .docx, gerado na hora
+        evidencias/[id]/route.ts # GET: o print (JPEG ou PNG), inline
       acessos/                 # gestao de acessos (area "acessos")
         page.tsx               # lista de usuarios
         novo/page.tsx          # cadastro
@@ -159,6 +163,11 @@ src/
       documentos.ts            # conferencia e gzip no servidor (server-only)
       exportacao.ts            # a planilha .xlsx (server-only)
       busca.ts                 # busca de pessoa do modal (Server Action de leitura)
+      schema.ts  types.ts  queries.ts  actions.ts  components/
+    ocorrencias/
+      evidencias-regras.ts     # tipos, limites e dimensoes das evidencias (puro)
+      evidencias.ts            # conferencia dos prints no servidor (server-only)
+      documento.ts             # o memorando .docx (server-only)
       schema.ts  types.ts  queries.ts  actions.ts  components/
     auth/
       schema.ts  types.ts  session.ts  login-lembrado.ts  queries.ts  actions.ts  components/
@@ -1424,6 +1433,54 @@ O documento abre por `GET /movimentacoes/documentos/[id]`: `abrirDocumento()`
 so encontra documento de movimentacao da competencia em vigor, desfaz o gzip e
 responde `inline` com o tipo gravado, `nosniff` e `no-store`.
 
+### Ocorrencias (`GET /ocorrencias`, `POST` de `salvarOcorrencia`, `GET` do memorando)
+
+Leitura:
+
+1. A pagina chama `exigirAcesso("ocorrencias")` e le `?busca=`, `?posto=` e
+   `?pagina=` com `filtrosOcorrenciasSchema`.
+2. `listarOcorrencias()` monta o recorte com `filtroDaLista()` — competencia em
+   vigor + posto; a busca casa assunto, descricao, codigo e nome do posto e a
+   data (`to_char`). Uma consulta conta, outra traz a pagina; `completar()` busca
+   as evidencias das linhas da pagina, sem `conteudo`.
+3. `PainelOcorrencias` (client) desenha a tabela e o modal unico; o campo de
+   posto do modal recebe `listarPostosAtivos()`, e o filtro,
+   `listarPostosComOcorrencia()`.
+
+Gravacao (registro e edicao sao a mesma action):
+
+1. O campo de arrastar e soltar e o mesmo das movimentacoes (`CampoDocumentos`),
+   com `REGRAS_DA_EVIDENCIA`: so imagem, reduzida a 1800 px e codificada em
+   **JPEG** 0,82 — o Word nao desenha WebP. PNG segue como veio quando a reducao
+   nao o deixa menor (print com texto); JPEG e sempre recodificado, para a
+   orientacao EXIF sair aplicada. Ate 6 evidencias de 1,25 MB.
+2. `salvarOcorrencia()`: `exigirAcesso` -> `competenciaDeEscrita()` -> Zod ->
+   data dentro do periodo -> `lerEvidenciasEnviadas()` (tamanho, tipo pela
+   assinatura — so JPEG e PNG —, largura e altura lidas do cabecalho do arquivo,
+   nome limpo).
+3. Na transacao: na edicao, a linha e travada e a contagem de evidencias
+   desconta as marcadas para sair sem apagar nada; o posto novo precisa estar
+   ativo (o gravado vale mesmo desativado). Depois, as escritas; as evidencias
+   novas entram com `ordem` depois da maior gravada.
+4. A action devolve o id. No registro, o modal baixa o memorando na hora (um
+   `<a download>` criado e clicado); na edicao, o toast oferece "Baixar Word".
+
+O memorando sai de `GET /ocorrencias/[id]/documento`: `dadosDoDocumento()` (so
+na competencia em vigor) le a ocorrencia e o conteudo das evidencias, e
+`gerarDocumentoDaOcorrencia()` monta o `.docx` com o `docx`. **Nada do documento
+e gravado** — ele e consequencia da linha, e sai atualizado a cada download.
+
+Layout (A4, medidas em DXA): uma tabela de duas linhas recuada ate a borda da
+pagina (`indent` negativo) — na primeira, a faixa verde (`00B050`) com o ano da
+data; na segunda, o ASSUNTO, o CONTRATO (nome do posto) e a DATA, com a borda
+esquerda preta. A divisa entre as colunas e a linha branca dentro da faixa e a
+preta que desce dela, e por isso as duas ficam no mesmo prumo. A secao nao tem
+margem superior (a faixa encosta no topo da primeira pagina); nas seguintes, o
+cabecalho (assunto, contrato e data numa linha cinza) e que ocupa a margem —
+`titlePage` deixa a primeira com um cabecalho de altura minima. Depois vem a
+descricao (linha em branco = paragrafo) e as evidencias, cada uma inteira na
+area util, com legenda; o rodape traz quem registrou, quando e a paginacao.
+
 ### Chatbot de ponto (`POST /api/whatsapp/webhook`)
 
 ```
@@ -2192,6 +2249,30 @@ uma cobertura na falta; de 2 a 6 envolvidos nas trocas) e regra do Zod.
 backup do Postgres, sai com a movimentacao e nao depende de uma pasta que o
 deploy por tar teria de preservar. O espaco fica contido pela reducao da imagem
 no navegador, pelo gzip seletivo e pelo teto de 4 x 2 MB.
+
+### `ocorrencias` e `ocorrencia_evidencias`
+
+`ocorrencias`:
+
+| Coluna                       | Tipo          | Notas                                     |
+| ---------------------------- | ------------- | ----------------------------------------- |
+| `id`                         | `uuid`        | PK, `gen_random_uuid()`                   |
+| `competencia_id`             | `uuid`        | FK -> `competencias.id`, `restrict`       |
+| `posto_id`                   | `uuid`        | FK -> `postos.id`, `restrict`             |
+| `data`                       | `date`        | dentro do periodo da competencia (action) |
+| `assunto`                    | `text`        | `check` nao vazio; uma linha              |
+| `descricao`                  | `text`        | `check` nao vazia                         |
+| `registrado_por_id`          | `uuid`        | FK -> `usuarios.id`, `on delete set null` |
+| `criado_em`, `atualizado_em` | `timestamptz` | `now()`                                   |
+
+Indices em `(competencia_id, data)` e `posto_id`.
+
+`ocorrencia_evidencias`: `ocorrencia_id` (FK, `cascade`), `nome`, `tipo_mime`
+(`check`: so `image/jpeg` e `image/png`), `largura` e `altura` (lidas do
+arquivo no envio), `tamanho`, `ordem` (a do memorando), `conteudo` (`bytea`),
+`enviado_por_id` e `criado_em`. `check`: `tamanho = octet_length(conteudo)` e
+dimensoes positivas. Sem coluna de compressao: JPEG e PNG ja chegam
+comprimidos. O memorando nao e coluna em lugar nenhum.
 
 ### `regras_apontamento` e `regra_apontamento_excecoes`
 

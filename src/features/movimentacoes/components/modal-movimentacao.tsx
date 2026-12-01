@@ -19,6 +19,12 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatarData } from "@/features/competencias/periodo";
 import { excluirMovimentacao, salvarMovimentacao } from "@/features/movimentacoes/actions";
+import {
+  MAXIMO_DE_DOCUMENTOS,
+  REGRAS_DOS_DOCUMENTOS,
+  TAMANHO_MAXIMO,
+  formatarTamanho,
+} from "@/features/movimentacoes/arquivos";
 import { buscarPessoasDaMovimentacao } from "@/features/movimentacoes/busca";
 import {
   CampoDocumentos,
@@ -33,6 +39,7 @@ import {
   ehTroca,
   estadoInicialExcluirMovimentacao,
   estadoInicialSalvarMovimentacao,
+  hrefDoDocumento,
   type MovimentacaoResumo,
 } from "@/features/movimentacoes/types";
 import { CampoPessoa } from "@/features/preenchimento/components/campo-pessoa";
@@ -356,6 +363,14 @@ function Formulario({
               })
             }
             erro={erros?.documentos?.[0]}
+            regras={REGRAS_DOS_DOCUMENTOS}
+            maximo={MAXIMO_DE_DOCUMENTOS}
+            textos={{
+              alvo: "Arraste o atestado ou o print aqui",
+              ajuda: `Imagem ou PDF · ate ${MAXIMO_DE_DOCUMENTOS} arquivos · imagens sao reduzidas automaticamente · PDF ate ${formatarTamanho(TAMANHO_MAXIMO)}`,
+              limite: `Limite de ${MAXIMO_DE_DOCUMENTOS} documentos por movimentacao.`,
+            }}
+            hrefDoGravado={hrefDoDocumento}
           />
         </div>
       </form>

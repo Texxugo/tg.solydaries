@@ -4,15 +4,12 @@ import { CircleAlert, FileText, ImageIcon, LoaderCircle, Undo2, Upload, X } from
 import { useId, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  ACCEPT_DO_CAMPO,
-  MAXIMO_DE_DOCUMENTOS,
-  TAMANHO_MAXIMO,
-  formatarTamanho,
-} from "@/features/movimentacoes/arquivos";
+import { formatarTamanho, type RegrasDoArquivo } from "@/features/movimentacoes/arquivos";
 import { ArquivoRecusado, prepararArquivo } from "@/features/movimentacoes/compressao";
-import { hrefDoDocumento, type DocumentoResumo } from "@/features/movimentacoes/types";
 import { cn } from "@/lib/utils";
+
+/** Um arquivo ja gravado, como o campo o mostra. */
+export type ArquivoGravado = { id: string; nome: string; tipoMime: string; tamanho: number };
 
 /**
  * Um arquivo solto no campo, a caminho do envio.
@@ -44,6 +41,10 @@ export type ItemDaFila =
  *
  * Controlado pelo modal: a fila e os removidos moram la, porque e o envio que
  * precisa deles.
+ *
+ * Serve as movimentacoes (atestado, print da troca) e as ocorrencias (os prints
+ * de evidencia): o que muda entre as duas — teto, tipos aceitos, o formato da
+ * imagem reduzida, os textos e o link do arquivo gravado — vem por prop.
  */
 export function CampoDocumentos({
   fila,
@@ -52,13 +53,30 @@ export function CampoDocumentos({
   removidos,
   alternarRemocao,
   erro,
+  regras,
+  maximo,
+  textos,
+  hrefDoGravado,
 }: {
   fila: ItemDaFila[];
   setFila: Dispatch<SetStateAction<ItemDaFila[]>>;
-  gravados: readonly DocumentoResumo[];
+  gravados: readonly ArquivoGravado[];
   removidos: ReadonlySet<string>;
   alternarRemocao: (id: string) => void;
   erro?: string;
+  regras: RegrasDoArquivo;
+  /** Quantos arquivos o registro aceita, somando gravados e novos. */
+  maximo: number;
+  textos: {
+    /** O convite da area de soltar ("Arraste o atestado ou o print aqui"). */
+    alvo: string;
+    /** A linha de baixo: tipos, quantidade, teto. */
+    ajuda: string;
+    /** O motivo de recusa de quem passou do limite. */
+    limite: string;
+  };
+  /** O link de um arquivo ja gravado — abre no navegador. */
+  hrefDoGravado: (id: string) => string;
 }) {
   const id = useId();
   const seletor = useRef<HTMLInputElement>(null);
@@ -66,7 +84,7 @@ export function CampoDocumentos({
 
   const gravadosQueFicam = gravados.filter((documento) => !removidos.has(documento.id)).length;
   const prontos = fila.filter((item) => item.estado === "pronto").length;
-  const cheio = gravadosQueFicam + prontos >= MAXIMO_DE_DOCUMENTOS;
+  const cheio = gravadosQueFicam + prontos >= maximo;
 
   function receber(arquivos: readonly File[]) {
     if (arquivos.length === 0) {
@@ -86,7 +104,7 @@ export function CampoDocumentos({
     ]);
 
     for (const { arquivo, chave } of novos) {
-      prepararArquivo(arquivo)
+      prepararArquivo(arquivo, regras)
         .then(({ arquivo: preparado, tamanhoAntes }) =>
           aceitar(chave, {
             chave,
@@ -123,7 +141,7 @@ export function CampoDocumentos({
   function aceitar(chave: string, item: ItemDaFila & { estado: "pronto" }) {
     setFila((atual) => {
       const aceitos = atual.filter((antigo) => antigo.estado === "pronto").length;
-      const cabe = gravadosQueFicam + aceitos < MAXIMO_DE_DOCUMENTOS;
+      const cabe = gravadosQueFicam + aceitos < maximo;
 
       return atual.map((antigo) =>
         antigo.chave !== chave
@@ -135,7 +153,7 @@ export function CampoDocumentos({
                 nome: item.nome,
                 tamanhoAntes: item.tamanhoAntes,
                 estado: "recusado",
-                motivo: `Limite de ${MAXIMO_DE_DOCUMENTOS} documentos por movimentacao.`,
+                motivo: textos.limite,
               },
       );
     });
@@ -202,12 +220,11 @@ export function CampoDocumentos({
       >
         <Upload className="size-5" aria-hidden />
         <p>
-          <span className="text-foreground font-medium">Arraste o atestado ou o print aqui</span>,
-          cole com Ctrl+V ou clique para escolher.
+          <span className="text-foreground font-medium">{textos.alvo}</span>, cole com Ctrl+V ou
+          clique para escolher.
         </p>
         <p id={`${id}-ajuda`} className="text-xs">
-          Imagem ou PDF · ate {MAXIMO_DE_DOCUMENTOS} arquivos · imagens sao reduzidas
-          automaticamente · PDF ate {formatarTamanho(TAMANHO_MAXIMO)}
+          {textos.ajuda}
         </p>
       </div>
 
@@ -215,7 +232,7 @@ export function CampoDocumentos({
         ref={seletor}
         type="file"
         multiple
-        accept={ACCEPT_DO_CAMPO}
+        accept={regras.accept}
         className="sr-only"
         tabIndex={-1}
         aria-hidden
@@ -241,7 +258,7 @@ export function CampoDocumentos({
               >
                 <IconeDoTipo tipo={documento.tipoMime} />
                 <a
-                  href={hrefDoDocumento(documento.id)}
+                  href={hrefDoGravado(documento.id)}
                   target="_blank"
                   rel="noopener"
                   className={cn(

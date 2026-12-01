@@ -1,11 +1,11 @@
 import {
   LADO_MAXIMO_DA_IMAGEM,
-  QUALIDADE_DA_IMAGEM,
-  TAMANHO_MAXIMO,
+  REGRAS_DOS_DOCUMENTOS,
   TAMANHO_MAXIMO_DA_IMAGEM_ORIGINAL,
   formatarTamanho,
   nomeComExtensao,
   tipoPelaAssinatura,
+  type RegrasDoArquivo,
 } from "./arquivos";
 
 /**
@@ -21,6 +21,10 @@ import {
  * primeiros bytes e o tamanho, e recusa o que passar do teto. O que este modulo
  * faz e economizar espaco; quem garante o limite e a action.
  *
+ * As regras (teto, PDF ou nao, em que formato a imagem sai) vem de fora: os
+ * documentos das movimentacoes aceitam PDF e saem em WebP; as evidencias das
+ * ocorrencias vao para dentro de um `.docx` e saem em JPEG.
+ *
  * So roda no cliente (usa `document` e `createImageBitmap`).
  */
 
@@ -34,14 +38,21 @@ export type ArquivoPreparado = {
 /** Recusa com a mensagem que o campo mostra ao lado do arquivo. */
 export class ArquivoRecusado extends Error {}
 
-export async function prepararArquivo(original: File): Promise<ArquivoPreparado> {
+export async function prepararArquivo(
+  original: File,
+  regras: RegrasDoArquivo = REGRAS_DOS_DOCUMENTOS,
+): Promise<ArquivoPreparado> {
   const cabeca = new Uint8Array(await original.slice(0, 16).arrayBuffer());
   const tipo = tipoPelaAssinatura(cabeca);
 
   if (tipo === "application/pdf") {
-    if (original.size > TAMANHO_MAXIMO) {
+    if (!regras.aceitaPdf) {
+      throw new ArquivoRecusado("PDF nao entra aqui. Envie uma imagem (print ou foto).");
+    }
+
+    if (original.size > regras.tamanhoMaximo) {
       throw new ArquivoRecusado(
-        `PDF de ${formatarTamanho(original.size)} passa do limite de ${formatarTamanho(TAMANHO_MAXIMO)}. Envie uma foto ou print do documento — imagem e reduzida automaticamente.`,
+        `PDF de ${formatarTamanho(original.size)} passa do limite de ${formatarTamanho(regras.tamanhoMaximo)}. Envie uma foto ou print do documento — imagem e reduzida automaticamente.`,
       );
     }
 
@@ -50,9 +61,13 @@ export async function prepararArquivo(original: File): Promise<ArquivoPreparado>
   }
 
   // Imagem que a assinatura nao reconhece (HEIC, GIF, BMP) ainda pode ser
-  // aberta pelo navegador e virar WebP — por isso o `image/*` tambem passa.
+  // aberta pelo navegador e ser recodificada — por isso o `image/*` tambem passa.
   if (!tipo && !original.type.startsWith("image/")) {
-    throw new ArquivoRecusado("Envie uma imagem (foto, print) ou um PDF.");
+    throw new ArquivoRecusado(
+      regras.aceitaPdf
+        ? "Envie uma imagem (foto, print) ou um PDF."
+        : "Envie uma imagem (foto, print).",
+    );
   }
 
   if (original.size > TAMANHO_MAXIMO_DA_IMAGEM_ORIGINAL) {
@@ -61,17 +76,23 @@ export async function prepararArquivo(original: File): Promise<ArquivoPreparado>
     );
   }
 
-  const reduzida = await reduzirImagem(original);
+  const reduzida = await reduzirImagem(original, regras);
 
   // Imagem que ja era pequena e comprimida (um print em JPEG) pode sair maior
-  // do que entrou: nesse caso o original vale mais.
-  if (tipo && original.size <= reduzida.size && original.size <= TAMANHO_MAXIMO) {
+  // do que entrou: nesse caso o original vale mais — se as regras deixarem o
+  // tipo dele seguir como veio.
+  if (
+    tipo &&
+    regras.mantidos.includes(tipo) &&
+    original.size <= reduzida.size &&
+    original.size <= regras.tamanhoMaximo
+  ) {
     return { arquivo: original, tamanhoAntes: original.size };
   }
 
-  if (reduzida.size > TAMANHO_MAXIMO) {
+  if (reduzida.size > regras.tamanhoMaximo) {
     throw new ArquivoRecusado(
-      `Mesmo reduzida, a imagem ficou com ${formatarTamanho(reduzida.size)} — o limite e ${formatarTamanho(TAMANHO_MAXIMO)}.`,
+      `Mesmo reduzida, a imagem ficou com ${formatarTamanho(reduzida.size)} — o limite e ${formatarTamanho(regras.tamanhoMaximo)}.`,
     );
   }
 
@@ -79,11 +100,11 @@ export async function prepararArquivo(original: File): Promise<ArquivoPreparado>
 }
 
 /**
- * Redimensiona para `LADO_MAXIMO_DA_IMAGEM` no maior lado e codifica em WebP.
- * Se a primeira tentativa ainda passar do teto, uma segunda, menor e com menos
- * qualidade — antes de recusar.
+ * Redimensiona para `LADO_MAXIMO_DA_IMAGEM` no maior lado e codifica no formato
+ * das regras. Se a primeira tentativa ainda passar do teto, uma segunda, menor
+ * e com menos qualidade — antes de recusar.
  */
-async function reduzirImagem(original: File): Promise<File> {
+async function reduzirImagem(original: File, regras: RegrasDoArquivo): Promise<File> {
   let imagem: ImageBitmap;
 
   try {
@@ -97,11 +118,11 @@ async function reduzirImagem(original: File): Promise<File> {
   }
 
   try {
-    const primeira = await codificar(imagem, LADO_MAXIMO_DA_IMAGEM, QUALIDADE_DA_IMAGEM);
+    const primeira = await codificar(imagem, LADO_MAXIMO_DA_IMAGEM, regras.qualidade, regras);
 
     const blob =
-      primeira.size > TAMANHO_MAXIMO
-        ? await codificar(imagem, Math.round(LADO_MAXIMO_DA_IMAGEM * 0.75), 0.55)
+      primeira.size > regras.tamanhoMaximo
+        ? await codificar(imagem, Math.round(LADO_MAXIMO_DA_IMAGEM * 0.75), 0.55, regras)
         : primeira;
 
     const tipo = blob.type === "image/webp" ? "image/webp" : "image/jpeg";
@@ -115,7 +136,12 @@ async function reduzirImagem(original: File): Promise<File> {
   }
 }
 
-async function codificar(imagem: ImageBitmap, ladoMaximo: number, qualidade: number) {
+async function codificar(
+  imagem: ImageBitmap,
+  ladoMaximo: number,
+  qualidade: number,
+  regras: RegrasDoArquivo,
+) {
   const escala = Math.min(1, ladoMaximo / Math.max(imagem.width, imagem.height));
   const largura = Math.max(1, Math.round(imagem.width * escala));
   const altura = Math.max(1, Math.round(imagem.height * escala));
@@ -130,20 +156,24 @@ async function codificar(imagem: ImageBitmap, ladoMaximo: number, qualidade: num
     throw new ArquivoRecusado("O navegador nao permitiu reduzir a imagem.");
   }
 
-  // Fundo branco: PNG com transparencia viraria preto no JPEG de reserva.
+  // Fundo branco: PNG com transparencia viraria preto no JPEG.
   contexto.fillStyle = "#fff";
   contexto.fillRect(0, 0, largura, altura);
   contexto.imageSmoothingQuality = "high";
   contexto.drawImage(imagem, 0, 0, largura, altura);
 
-  const webp = await paraBlob(canvas, "image/webp", qualidade);
+  for (const formato of regras.codificacoes) {
+    const blob = await paraBlob(canvas, formato, qualidade);
 
-  // Navegador sem codificador WebP devolve PNG em silencio — maior que o
-  // original. JPEG e o que todos codificam.
-  if (webp.type === "image/webp") {
-    return webp;
+    // Navegador sem codificador WebP devolve PNG em silencio — maior que o
+    // original. Por isso o tipo devolvido e conferido, e o proximo formato
+    // da lista e tentado.
+    if (blob.type === formato) {
+      return blob;
+    }
   }
 
+  // JPEG e o que todos os navegadores codificam.
   return paraBlob(canvas, "image/jpeg", qualidade);
 }
 

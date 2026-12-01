@@ -72,6 +72,12 @@ const CATALOGO: Record<AreaPortal, { rotulo: string; descricao: string; href: st
       "Registrar faltas, trocas internas e trocas de escala, com a justificativa e os documentos de cada uma.",
     href: "/movimentacoes",
   },
+  ocorrencias: {
+    rotulo: "Ocorrencias",
+    descricao:
+      "Registrar o que fugiu do esperado num posto, com os prints de evidencia, e gerar o memorando em Word.",
+    href: "/ocorrencias",
+  },
   sinalizacoes: {
     rotulo: "Dias sinalizados",
     descricao:
