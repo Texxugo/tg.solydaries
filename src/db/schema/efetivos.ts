@@ -99,7 +99,7 @@ export const efetivoTipos = pgTable(
  *
  * **Dado datado, mas por data, e nao por competencia** — como os afastamentos.
  * O "copiar de D-2" do dia 21 busca o dia 19, que esta na competencia anterior,
- * e a consulta semanal atravessa a virada do periodo. Prender a linha a uma
+ * e a exportacao de um periodo atravessa a virada. Prender a linha a uma
  * competencia faria as duas perguntas esbarrarem na virada.
  *
  * A pessoa e um funcionario ou um freelancer, nunca os dois e nunca nenhum —

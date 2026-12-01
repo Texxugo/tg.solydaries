@@ -220,4 +220,34 @@ export type LancamentoDoPeriodo = LancamentoDoDia & {
   posto: PostoDoLancamento;
 };
 
-export const ROTA_SEMANA_EFETIVOS = "/efetivos/semana";
+/** O download da planilha dos lancamentos (Route Handler `GET`). */
+export const ROTA_EXPORTAR_EFETIVOS = "/efetivos/exportar";
+
+/**
+ * O maior periodo que uma planilha cobre, em dias. Um trimestre folgado: cobre
+ * o mes e a competencia (que atravessa dois meses) sem deixar um intervalo de
+ * anos virar uma consulta que segura o servidor.
+ */
+export const MAXIMO_DIAS_DA_EXPORTACAO = 93;
+
+/** Quantos dias vao de `de` a `ate`, inclusive. Em UTC, sem fuso no caminho. */
+export function diasDoPeriodo(de: string, ate: string) {
+  const inicio = Date.parse(`${de}T00:00:00Z`);
+  const fim = Date.parse(`${ate}T00:00:00Z`);
+  return Math.round((fim - inicio) / 86_400_000) + 1;
+}
+
+/** O link do download, com o mesmo recorte que o formulario da tela escolheu. */
+export function hrefDaExportacaoDeEfetivos(filtro: {
+  de: string;
+  ate: string;
+  postoId: string | null;
+}) {
+  const parametros = new URLSearchParams({ de: filtro.de, ate: filtro.ate });
+
+  if (filtro.postoId) {
+    parametros.set("posto", filtro.postoId);
+  }
+
+  return `${ROTA_EXPORTAR_EFETIVOS}?${parametros}`;
+}

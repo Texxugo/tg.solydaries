@@ -4,7 +4,13 @@ import { ehDataValida } from "@/features/competencias/periodo";
 import { lerColaborador } from "@/features/extras/colaborador";
 
 import { interpretarHora } from "./horario";
-import { IDS_COMPORTAMENTOS, MAXIMO_DO_RASCUNHO, NOME_MINIMO_FREELANCER } from "./types";
+import {
+  IDS_COMPORTAMENTOS,
+  MAXIMO_DIAS_DA_EXPORTACAO,
+  MAXIMO_DO_RASCUNHO,
+  NOME_MINIMO_FREELANCER,
+  diasDoPeriodo,
+} from "./types";
 
 /**
  * Schemas de entrada do modulo de efetivos. Server Actions sao endpoints POST
@@ -149,3 +155,27 @@ export const confirmarRascunhoSchema = z.object({
     .min(1, "Marque ao menos uma pessoa")
     .max(MAXIMO_DO_RASCUNHO, `No maximo ${MAXIMO_DO_RASCUNHO} pessoas por vez`),
 });
+
+const dataDaExportacao = z.string().trim().refine(ehDataValida, "Data invalida");
+
+/**
+ * O recorte da planilha dos lancamentos (`?de=&ate=&posto=`). Datas sao
+ * obrigatorias — sem elas nao ha o que exportar —, mas posto torto e "todos os
+ * postos", como nos filtros das listas. "De" depois de "ate" troca as pontas,
+ * como em extras e movimentacoes.
+ */
+export const exportacaoEfetivosSchema = z
+  .object({
+    de: dataDaExportacao,
+    ate: dataDaExportacao,
+    posto: z.uuid().nullish().catch(null),
+  })
+  .transform(({ de, ate, posto }) => ({
+    de: de <= ate ? de : ate,
+    ate: de <= ate ? ate : de,
+    postoId: posto ?? null,
+  }))
+  .refine(
+    ({ de, ate }) => diasDoPeriodo(de, ate) <= MAXIMO_DIAS_DA_EXPORTACAO,
+    `O periodo pode ter no maximo ${MAXIMO_DIAS_DA_EXPORTACAO} dias`,
+  );

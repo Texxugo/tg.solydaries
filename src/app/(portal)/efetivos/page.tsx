@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { CalendarRange, Settings2 } from "lucide-react";
+import { Settings2 } from "lucide-react";
 import Link from "next/link";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
 import { exigirAcesso } from "@/features/auth/queries";
 import { ehDataValida, hojeNoPortal } from "@/features/competencias/periodo";
+import { ExportarEfetivos } from "@/features/efetivos/components/exportar-efetivos";
 import { LancamentoEfetivo } from "@/features/efetivos/components/lancamento-efetivo";
 import { PainelDoDia } from "@/features/efetivos/components/painel-do-dia";
 import {
@@ -15,11 +16,7 @@ import {
   listarTiposDoLancamento,
   obterPainelDoDia,
 } from "@/features/efetivos/queries";
-import {
-  AREA_EFETIVOS,
-  ROTA_CADASTROS_EFETIVOS,
-  ROTA_SEMANA_EFETIVOS,
-} from "@/features/efetivos/types";
+import { AREA_EFETIVOS, ROTA_CADASTROS_EFETIVOS } from "@/features/efetivos/types";
 
 export const metadata: Metadata = {
   title: "Efetivos",
@@ -59,14 +56,14 @@ export default async function EfetivosPage({ searchParams }: PageProps<"/efetivo
         <h1 className="text-2xl font-semibold tracking-tight">Efetivos</h1>
 
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline">
-            {/* A semana da data escolhida, e nao a de hoje: quem lanca o dia 10
-                e abre a semana quer ver a do dia 10. */}
-            <Link href={`${ROTA_SEMANA_EFETIVOS}?semana=${data}`}>
-              <CalendarRange aria-hidden />
-              Consulta semanal
-            </Link>
-          </Button>
+          {/* A `key` remonta o modal quando a data ou o posto da tela mudam: e
+              assim que o periodo e o posto sugeridos acompanham a tela. */}
+          <ExportarEfetivos
+            key={`${data}:${postoId ?? ""}`}
+            data={data}
+            postoId={postoId}
+            postos={postos}
+          />
           <Button asChild variant="outline">
             <Link href={ROTA_CADASTROS_EFETIVOS}>
               <Settings2 aria-hidden />

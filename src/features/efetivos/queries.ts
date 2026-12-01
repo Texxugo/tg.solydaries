@@ -148,7 +148,7 @@ export async function listarLancamentosDoDia(
 
 /**
  * Os lancamentos de um intervalo de datas, de um posto ou de todos — a mesma
- * leitura da lista do dia e da consulta semanal, para as duas nunca divergirem
+ * leitura da lista do dia e da exportacao, para as duas nunca divergirem
  * no que mostram de um lancamento. Ordem: data, posto, entrada, nome.
  */
 export async function listarLancamentos(filtro: {

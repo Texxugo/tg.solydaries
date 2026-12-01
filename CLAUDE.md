@@ -1514,28 +1514,27 @@ Regras:
 ### Efetivos (lancamento diario)
 
 O efetivo de cada posto no dia — quem esteve, em que local e em que horario —,
-lancado a partir do que chega pelo WhatsApp, com as excecoes do dia. A consulta
-semanal entrega isso organizado para quem monta a escala.
+lancado a partir do que chega pelo WhatsApp, com as excecoes do dia. A
+exportacao XLS entrega os lancamentos de um periodo para quem monta a escala.
 
-| Arquivo                                           | Papel                                                                     |
-| ------------------------------------------------- | ------------------------------------------------------------------------- |
-| `efetivos/types.ts`                               | area, rotas, catalogo dos comportamentos e estado dos formularios         |
-| `efetivos/horario.ts`                             | "0730" -> 07:30 e o intervalo do turno que vira o dia (modulo puro)       |
-| `efetivos/queries.ts`                             | catalogos, postos, locais por uso no posto e a lista do dia               |
-| `efetivos/actions.ts`                             | catalogos, `salvarLancamento`, `excluirLancamento`, freelancer na hora    |
-| `efetivos/busca.ts`                               | a busca de pessoa, com o acesso desta area                                |
-| `efetivos/components/caixa-de-busca.tsx`          | campo que e a propria busca (posto, pessoa, local)                        |
-| `efetivos/components/campo-pessoa-do-efetivo.tsx` | busca de pessoa no servidor + "Inserir como freelancer"                   |
-| `efetivos/rascunho.ts`                            | monta o rascunho "Copiar da mesma equipe (D-2)", sem gravar               |
-| `efetivos/components/copiar-d2.tsx`               | o botao, o rascunho com caixas e a confirmacao                            |
-| `efetivos/conflitos.ts`                           | turno, sobreposicao com virada do dia e conflitos do dia (modulo puro)    |
-| `efetivos/components/painel-do-dia.tsx`           | postos sem efetivo, faltas e conflitos da data                            |
-| `efetivos/components/aviso-de-conflito.tsx`       | o aviso que pede "Lancar mesmo assim"                                     |
-| `efetivos/semana.ts`                              | semana de segunda a domingo e a grade por posto (modulo puro)             |
-| `efetivos/exportacao.ts`                          | a planilha da semana: abas Semana e Lancamentos (`server-only`)           |
-| `efetivos/components/grade-da-semana.tsx`         | a grade de um posto na semana                                             |
-| `src/db/schema/efetivos.ts`                       | `locais` + `efetivo_tipos` + `efetivos` (os lancamentos)                  |
-| `src/app/(portal)/efetivos/**`                    | lancamento, consulta semanal (`/semana` + `/semana/exportar`) e cadastros |
+| Arquivo                                           | Papel                                                                  |
+| ------------------------------------------------- | ---------------------------------------------------------------------- |
+| `efetivos/types.ts`                               | area, rotas, catalogo dos comportamentos e estado dos formularios      |
+| `efetivos/horario.ts`                             | "0730" -> 07:30 e o intervalo do turno que vira o dia (modulo puro)    |
+| `efetivos/queries.ts`                             | catalogos, postos, locais por uso no posto e a lista do dia            |
+| `efetivos/actions.ts`                             | catalogos, `salvarLancamento`, `excluirLancamento`, freelancer na hora |
+| `efetivos/busca.ts`                               | a busca de pessoa, com o acesso desta area                             |
+| `efetivos/components/caixa-de-busca.tsx`          | campo que e a propria busca (posto, pessoa, local)                     |
+| `efetivos/components/campo-pessoa-do-efetivo.tsx` | busca de pessoa no servidor + "Inserir como freelancer"                |
+| `efetivos/rascunho.ts`                            | monta o rascunho "Copiar da mesma equipe (D-2)", sem gravar            |
+| `efetivos/components/copiar-d2.tsx`               | o botao, o rascunho com caixas e a confirmacao                         |
+| `efetivos/conflitos.ts`                           | turno, sobreposicao com virada do dia e conflitos do dia (modulo puro) |
+| `efetivos/components/painel-do-dia.tsx`           | postos sem efetivo, faltas e conflitos da data                         |
+| `efetivos/components/aviso-de-conflito.tsx`       | o aviso que pede "Lancar mesmo assim"                                  |
+| `efetivos/exportacao.ts`                          | a planilha dos lancamentos de um periodo (`server-only`)               |
+| `efetivos/components/exportar-efetivos.tsx`       | o botao "Exportar XLS": periodo, posto e o download                    |
+| `src/db/schema/efetivos.ts`                       | `locais` + `efetivo_tipos` + `efetivos` (os lancamentos)               |
+| `src/app/(portal)/efetivos/**`                    | lancamento, exportacao (`/exportar`) e cadastros                       |
 
 Regras:
 
@@ -1618,20 +1617,24 @@ nothing` (quem ja foi lancado com a mesma entrada fica como esta) e pulando
   `disabled`, e botao desabilitado nao recebe foco.
 - **O painel do dia e uma leitura so** (`obterPainelDoDia`): postos ativos sem
   lancamento, faltas (dos mesmos turnos do conflito) e os conflitos ja gravados.
-- **A semana e de segunda a domingo** (`segundaDaSemana()`, em UTC, sem fuso
-  no caminho) e qualquer dia dela serve de `?semana=`. Filtros na URL e GET
-  comum, como em extras e movimentacoes.
-- **A grade da semana sai de uma funcao so** (`montarSemana()`, em
-  `efetivos/semana.ts`): a tela e a planilha nunca divergem no que poem numa
-  celula. A falta coberta entra na linha de quem faltou, lida da contraparte.
+- **Nao ha consulta semanal.** A tela `/efetivos/semana` (grade de segunda a
+  domingo por posto) foi removida: nao atendia ao uso. O que sai do modulo e a
+  planilha dos lancamentos.
 - **`listarLancamentos({ de, ate, postoId })` e a leitura unica** dos
-  lancamentos: a lista do dia, a semana e a exportacao usam a mesma.
-- **A planilha tem duas abas**: Semana (a grade, com as cores da tela) e
-  Lancamentos (uma linha por lancamento, com filtro automatico e data como
-  data de verdade). Route Handler GET, `no-store`, como as outras exportacoes.
+  lancamentos: a lista do dia e a exportacao usam a mesma.
+- **A exportacao e uma aba so, uma linha por lancamento**: data, posto, nome,
+  local, entrada, saida e as observacoes da excecao — o tipo, quem faltou ou
+  com quem trocou, de que posto veio e a observacao digitada, numa celula.
+  Data como data de verdade, horarios como texto, filtro automatico. Route
+  Handler GET (`/efetivos/exportar?de=&ate=&posto=`), `no-store`, como as
+  outras exportacoes. Gera `.xlsx`, e nao o `.xls` binario antigo: e o formato
+  que o `exceljs` escreve e que qualquer Excel abre.
+- **O periodo da exportacao nasce na data e no posto da tela** e vai ate
+  `MAXIMO_DIAS_DA_EXPORTACAO` (93) dias. O modal confere antes de baixar, para
+  ninguem cair numa pagina de erro; quem vale e o `exportacaoEfetivosSchema` da
+  rota. Posto torto ou desativado e "todos os postos".
 - **Tabelas largas ficam em `w-0 min-w-full`** e rolam dentro da secao: o
-  `main` do layout e item de flex e cresceria ate a largura minima delas. A da
-  semana e `table-fixed`, para os dias alinharem de um posto para o outro.
+  `main` do layout e item de flex e cresceria ate a largura minima delas.
 - **O campo de pessoa e um so** (`CampoPessoaDoEfetivo`), para quem esta no
   posto e para a contraparte; so o primeiro cadastra freelancer.
 
@@ -2402,3 +2405,4 @@ Regras:
 | 2026-11-12 | Efetivo por data, e nao por competencia                                     | o D-2 e a semana atravessam a virada do periodo; mesmo arranjo dos afastamentos                                                                  |
 | 2026-11-12 | Conflito de horario pede confirmacao, e nao bloqueia                        | a dobra legitima existe; nada e gravado sem a decisao, e os confirmados ficam no painel do dia                                                   |
 | 2026-11-23 | Limpar os apontamentos da competencia, com confirmacao e contagem conferida | recomecar o fechamento sem SQL; a action recusa se o numero mudou, porque a confirmacao vale para o que a pessoa leu                             |
+| 2026-12-01 | Consulta semanal de efetivos removida; exportacao XLS por periodo no lugar  | a grade da semana nao atendia ao uso; o que se precisa e a lista dos lancamentos (data, nome, local, horario, excecao) para trabalhar no Excel   |
