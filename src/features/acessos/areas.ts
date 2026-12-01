@@ -51,7 +51,7 @@ const CATALOGO: Record<AreaPortal, { rotulo: string; descricao: string; href: st
   efetivos: {
     rotulo: "Efetivos",
     descricao:
-      "Lancar o efetivo de cada posto no dia, com as excecoes, e consultar a semana para montar a escala.",
+      "Lancar o efetivo de cada posto no dia, com as excecoes, e exportar os lancamentos para o Excel.",
     href: "/efetivos",
   },
   preenchimento: {

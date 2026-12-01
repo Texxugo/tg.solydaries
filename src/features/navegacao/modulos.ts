@@ -47,7 +47,7 @@ const MODULO_DA_AREA: Record<AreaPortal, ModuloPortal | null> = {
   postos: "operacao",
   eventos: "operacao",
   // Antes da grade: e o lancamento diario de quem esteve em cada posto, que a
-  // consulta semanal entrega pronto para quem monta a escala.
+  // exportacao entrega pronto para quem monta a escala.
   efetivos: "operacao",
   preenchimento: "operacao",
   extras: "operacao",

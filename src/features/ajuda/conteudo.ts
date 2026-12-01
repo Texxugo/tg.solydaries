@@ -707,17 +707,13 @@ export const AJUDA_DAS_AREAS: Record<AreaPortal, Ajuda> = {
         ],
       },
       {
-        titulo: "Consulta semanal",
-        telas: ["/efetivos/semana"],
+        titulo: "Exportar XLS",
+        telas: ["/efetivos"],
         paragrafos: [
-          "Mostra a semana de segunda a domingo, um quadro por posto: uma linha por pessoa e uma coluna por dia, com horario, local e a excecao por extenso. E o que se le para preencher a planilha de escala.",
-          "A falta aparece na linha de quem faltou: em vermelho quando o posto ficou descoberto, em ambar quando alguem cobriu (com o nome de quem cobriu). Excecao de quem trabalhou (cobertura, troca, dobra...) aparece em lilas. O +1 marca o turno que vira o dia. O rodape soma o efetivo de cada dia e os turnos descobertos.",
-          "As setas andam uma semana; Esta semana volta para a atual. Para outra semana, escolha qualquer dia dela em Semana de; Posto restringe a um posto so. O dia no cabecalho abre o lancamento daquele posto naquele dia.",
+          "Exportar XLS baixa uma planilha do Excel com uma linha por lancamento: data, posto, nome, local, entrada, saida e as observacoes da excecao — o tipo, quem faltou ou com quem trocou, de que posto veio e a observacao digitada. Lancamento sem excecao sai com a coluna em branco.",
+          "O periodo e o posto ja vem com a data e o posto da tela; troque De, Ate e Posto para exportar outro recorte. Todos os postos traz o dia inteiro do portal. A planilha vem com filtro no cabecalho, para separar por posto, pessoa ou local no proprio Excel.",
         ],
-        notas: [
-          "Exportar Excel baixa a semana do recorte da tela em duas abas: Semana (o mesmo quadro, com as mesmas cores) e Lancamentos (uma linha por lancamento, com filtro, para conferir por pessoa, tipo ou quem lancou).",
-          "Postos ativos sem nenhum lancamento na semana aparecem listados no fim da tela.",
-        ],
+        notas: ["O periodo pode ter ate 93 dias; um periodo maior e recusado antes do download."],
       },
       {
         titulo: "Locais",
