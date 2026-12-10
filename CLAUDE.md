@@ -18,6 +18,7 @@ tomar uma decisao relevante.**
 | Acesso a dados  | Drizzle ORM + drizzle-kit (driver `pg`)                          | 0.45 / 0.31         |
 | Validacao       | Zod                                                              | 4.x                 |
 | Exportacao      | docx (Word) + exceljs (Excel) + pdf-lib (comprovantes)           | 9.7 / 4.4 / 1.17    |
+| IA              | `@anthropic-ai/sdk` (extracao do efetivo dos grupos)             | 1.20.0              |
 | Package manager | npm                                                              | 12.x                |
 
 Autenticacao e propria (sessao em banco + cookie httpOnly), sem biblioteca de
@@ -1594,6 +1595,7 @@ exportacao XLS entrega os lancamentos de um periodo para quem monta a escala.
 | `efetivos/components/painel-do-dia.tsx`           | postos sem efetivo, faltas e conflitos da data                         |
 | `efetivos/components/aviso-de-conflito.tsx`       | o aviso que pede "Lancar mesmo assim"                                  |
 | `efetivos/exportacao.ts`                          | a planilha dos lancamentos de um periodo (`server-only`)               |
+| `efetivos/validacao.ts`                           | conferencias do lancamento: pessoa, excecao, turnos (`server-only`)    |
 | `efetivos/components/exportar-efetivos.tsx`       | o botao "Exportar XLS": periodo, posto e o download                    |
 | `src/db/schema/efetivos.ts`                       | `locais` + `efetivo_tipos` + `efetivos` (os lancamentos)               |
 | `src/app/(portal)/efetivos/**`                    | lancamento, exportacao (`/exportar`) e cadastros                       |
@@ -1699,6 +1701,203 @@ nothing` (quem ja foi lancado com a mesma entrada fica como esta) e pulando
   `main` do layout e item de flex e cresceria ate a largura minima delas.
 - **O campo de pessoa e um so** (`CampoPessoaDoEfetivo`), para quem esta no
   posto e para a contraparte; so o primeiro cadastra freelancer.
+
+### Coleta do efetivo pelos grupos de WhatsApp (fase 1)
+
+Os lideres mandam o efetivo do dia nos grupos de WhatsApp dos postos, cada um
+num formato (tabela colada, lista, modelo com colchetes, print da planilha). A
+fase 1 so **coleta**: guarda crua cada mensagem dos grupos cadastrados. Ler o
+texto e virar lancamento e das fases seguintes — o prompt e os casos de teste
+estao em `docs/efetivos/`.
+
+| Arquivo                                           | Papel                                                        |
+| ------------------------------------------------- | ------------------------------------------------------------ |
+| `efetivos/coleta/webhook.ts`                      | leitura do payload de grupo da Z-API (modulo puro)           |
+| `efetivos/coleta/coletar.ts`                      | gravacao crua: mensagem ou grupo detectado (`server-only`)   |
+| `efetivos/coleta/imagem.ts`                       | download da imagem para o banco (`server-only`)              |
+| `efetivos/coleta/receber.ts`                      | o ramo de grupo do webhook, com `after()` para a imagem      |
+| `efetivos/coleta/queries.ts`                      | grupos, grupos nao cadastrados, mensagens e a imagem         |
+| `efetivos/coleta/actions.ts`                      | `salvarGrupo`, `definirGrupoOculto`, `baixarImagemDeNovo`    |
+| `src/db/schema/coleta-efetivos.ts`                | `grupos_efetivo` + `grupos_detectados` + `mensagens_efetivo` |
+| `src/app/(portal)/efetivos/grupos/**`             | cadastro dos grupos e as mensagens de cada um                |
+| `src/app/(portal)/efetivos/mensagens/[id]/imagem` | a imagem, `inline` e `no-store`                              |
+| `docs/efetivos/`                                  | prompt de extracao e casos de teste (fases 2 e 3)            |
+
+Regras:
+
+- **O webhook e o do chatbot.** A Z-API so tem uma URL "Ao receber" por
+  instancia: `ponto/atendimento/receber.ts` confere segredo, tamanho e JSON e,
+  com `isGroup`, entrega a `receberMensagemDeGrupo()`. O chatbot nunca ve
+  grupo e a coleta nunca ve conversa individual. Cada ramo tem o proprio
+  interruptor (`ZAPI_COLETA_EFETIVOS_ATIVA`, `ZAPI_CHATBOT_ATIVO`): desligar
+  o robo nao para a coleta.
+- **Grupo nao cadastrado nao tem conteudo guardado.** Ele vira so uma linha em
+  `grupos_detectados` (nome, quando, quantas), que e a fila do cadastro — mesma
+  regra do chatbot com a mensagem sem palavra-chave. As mensagens anteriores ao
+  cadastro nao voltam. Cadastrar apaga a linha; "Ocultar" tira da fila o grupo
+  que nunca vai ser acompanhado.
+- **A mensagem e guardada crua**, com o payload inteiro em `jsonb`: as colunas
+  sao o que se le sempre, e o payload e o que permite reler quando a Z-API
+  mandar algo que ainda nao virou coluna. Nada e interpretado na coleta, e a
+  tela nunca edita a mensagem.
+- **`message_id` unico; reentrega nao muda nada.** A edicao (`isEdit`) troca o
+  texto e guarda a primeira versao em `texto_original` — a extracao precisa
+  saber que o efetivo foi corrigido.
+- **500 so quando a gravacao crua falha.** Tudo o mais responde 200 (grupo
+  desconhecido, desativado, `fromMe`, evento que nao e `ReceivedCallback`). Com
+  o banco fora do ar a reentrega e o que salva a mensagem, e o indice unico
+  impede que ela vire duas.
+- **A imagem e baixada depois da resposta** (`after()`), e para o banco
+  (`bytea`), como os documentos das movimentacoes: o link da Z-API expira, e no
+  banco ela entra no backup. So `https`, ate 20 s e 10 MB, tipo pelos primeiros
+  bytes (JPEG, PNG, WebP). Falha nunca lanca: vira `imagem_status = 'falhou'`
+  com o motivo na tela e o botao "Baixar de novo". Documento com `mimeType` de
+  imagem conta como imagem (o print mandado "como arquivo").
+- **Grupo e cadastro; mensagem vale pela data.** Nada aqui passa por
+  `competenciaEmVigor()`, como o lancamento de efetivo.
+- **O posto do grupo e padrao, e nao regra**: um grupo pode mandar o efetivo de
+  mais de um posto, e a extracao le o posto da mensagem.
+- **O modelo ja espera as fases seguintes**: `status` nasce `pendente` e o enum
+  ja tem `em_extracao`, `extraida`, `ignorada` e `erro`; o indice parcial dos
+  pendentes e o `(grupo, enviada_em)` sao a fila e o agrupamento por dia da
+  fase 2; `observacoes_extracao` vai junto para o prompt. As tabelas da extracao
+  e das correcoes nascem com o codigo que as usa.
+- **As telas sao da area `efetivos`**: a coleta e a primeira metade do
+  lancamento, e nao um modulo a parte — sem area nova.
+
+### Extracao do efetivo com o Claude (fase 2)
+
+O job le as mensagens coletadas de cada grupo, por dia, com o Claude, e grava
+o que ele entendeu como **relatorios a confirmar**: o posto, a data, quem esteve
+em que local, em que horario e com que excecao. Nada vira lancamento em
+`efetivos` sozinho — quem confirma e a revisao (fase 3).
+
+| Arquivo                                       | Papel                                                             |
+| --------------------------------------------- | ----------------------------------------------------------------- |
+| `efetivos/extracao/prompt.ts`                 | regras (system), catalogo numerado e blocos das mensagens (puro)  |
+| `efetivos/extracao/saida.ts`                  | schema da resposta e traducao numero -> uuid, com alertas (puro)  |
+| `efetivos/extracao/catalogo.ts`               | postos, locais, tipos de excecao e pessoas ativas, numerados      |
+| `efetivos/extracao/claude.ts`                 | a chamada a API do Claude (`server-only`)                         |
+| `efetivos/extracao/extrair.ts`                | o job: dias prontos, reserva, chamada e gravacao                  |
+| `efetivos/extracao/queries.ts`                | as extracoes do grupo para a tela                                 |
+| `efetivos/extracao/actions.ts`                | `extrairAgora`                                                    |
+| `src/db/schema/extracao-efetivos.ts`          | `extracoes_efetivo` + `relatorios_efetivo` + `efetivos_extraidos` |
+| `src/app/api/efetivos/extracao/route.ts`      | o job, chamado por cron com `Authorization: Bearer`               |
+| `src/app/(portal)/efetivos/grupos/[id]` (aba) | as extracoes do grupo e o "Extrair agora"                         |
+
+Regras:
+
+- **O lote e o dia inteiro do grupo, e nao so as mensagens novas.** A mensagem
+  das 14h pode corrigir a das 7h. Mensagem nova, mensagem editada com texto
+  diferente ou imagem que baixou depois devolvem o dia a fila; a leitura nova
+  marca `substituido` os relatorios ainda `a_confirmar` da anterior. O dia e o
+  do envio, no fuso do portal — e nao a data que o relatorio diz.
+- **O dia so e lido `EFETIVOS_EXTRACAO_ESPERA_MINUTOS` (10) depois da ultima
+  mensagem**, e sem imagem do dia ainda baixando (ate 30 minutos). O lider manda
+  o efetivo em partes; ler a cada parte custaria uma chamada por parte.
+- **O job e uma rota chamada por cron** (`POST /api/efetivos/extracao`), e nao
+  um timer no processo: o deploy nao tem fila nem worker. Sem
+  `EFETIVOS_EXTRACAO_SECRET` a rota responde 503; sem `ANTHROPIC_API_KEY` a
+  extracao inteira fica desligada (a coleta continua). Ate 5 dias por execucao,
+  um de cada vez.
+- **Dois leitores nunca pegam o mesmo dia**: a extracao nasce `em_andamento`, e
+  o indice parcial unico em `(grupo, dia)` recusa a segunda (`ocupado`). Presa
+  ha mais de 15 minutos (o processo caiu), vira `erro` e devolve as mensagens.
+- **A chamada fica fora de transacao.** A reserva (extracao + mensagens
+  `em_extracao`) e uma transacao curta antes; a gravacao (substituir, inserir,
+  concluir, `extraida`) e outra depois. Segurar uma transacao durante um minuto
+  de HTTP prenderia as linhas que o webhook grava.
+- **Erro transitorio volta para a fila; permanente espera o "Extrair agora".**
+  429, 5xx e queda de conexao (depois das duas repeticoes do SDK) devolvem as
+  mensagens a `pendente`. Chave recusada, 4xx, recusa do modelo, resposta
+  cortada ou fora do schema marcam `erro`: repetir a cada minuto so gastaria.
+- **O catalogo vai numerado (1, 2, 3...), e nao com uuids.** `saida.ts` traduz
+  de volta; numero fora do mapa vira `null` + alerta, em vez de gravar o id de
+  outra pessoa. O catalogo e ordenado e montado uma vez por execucao: e o bloco
+  com `cache_control`, junto com o system prompt.
+- **O posto da pessoa no catalogo e dica**, nao regra: o ultimo lancamento de
+  efetivo dos ultimos 90 dias e, sem ele, o grupo de contato do posto. A grade
+  ficou de fora porque e da competencia.
+- **Freelancers ativos entram no catalogo** (marcados): casar com um deles grava
+  `freelancer_id`, e so o nome que nao casa com ninguem e "possivel freelancer".
+- **Saida estruturada + conferencia no codigo.** O schema (`saida.ts`) garante a
+  forma; horario passa por `interpretarHora()` (o mesmo do lancamento), data por
+  `ehDataValida()`, e o que nao passa vira `null` com alerta — nada e descartado
+  em silencio. A resposta inteira fica em `extracoes_efetivo.resposta` (com os
+  numeros da chamada), para rever e para a fase 4.
+- **Relatorios de mensagens diferentes nao se juntam** (`mensagem_id` em cada
+  relatorio): duas mensagens com o mesmo posto e data podem ser correcao ou
+  duas pessoas, e quem decide e a revisao.
+- **Imagem vai em base64, ate 5 MB** (o limite da API; a coleta aceita 10). Maior
+  que isso, ou que nao baixou, vai como aviso no texto.
+- **O modelo padrao e o `claude-haiku-5-5`**, trocavel por
+  `EFETIVOS_EXTRACAO_MODELO`, com `effort: "medium"` explicito (e o padrao do
+  Haiku, mas nao o de todos os modelos). O pedido leva `fallbacks: "default"`
+  (beta `server-side-fallback-2026-07-01`), que faz a recusa por politica cair
+  no modelo de reserva **nos modelos que tem reserva** — o Haiku 5.5 nao tem, e
+  nele a recusa vira `erro`.
+- **O prompt em uso esta em `prompt.ts`.** O de `docs/efetivos/` e a origem, e
+  as diferencas estao anotadas la (regra 8 conforme o caso Treviso, posto do
+  grupo, ids numerados, sem cidade no catalogo).
+
+### Revisao do efetivo extraido (fase 3)
+
+Cada relatorio que a extracao gravou `a_confirmar` vira um formulario ja
+preenchido, ao lado da mensagem de origem: posto, data e uma linha por pessoa
+(pessoa, local, entrada, saida e excecao). Quem revisa corrige o que a leitura
+errou e confirma; so entao as linhas viram lancamentos em `efetivos`.
+
+| Arquivo                                | Papel                                                            |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| `efetivos/revisao/sugestoes.ts`        | casar por nome pessoa, local, posto e tipo de excecao (puro)     |
+| `efetivos/revisao/queries.ts`          | a fila, a contagem e `obterRelatorioParaRevisar`                 |
+| `efetivos/revisao/actions.ts`          | `confirmarRelatorio`, `descartarRelatorio`, `reabrirRelatorio`   |
+| `efetivos/revisao/components/`         | fila, formulario, painel da mensagem e relatorio ja revisado     |
+| `efetivos/validacao.ts`                | as conferencias que o lancamento, o D-2 e a revisao compartilham |
+| `src/app/(portal)/efetivos/revisao/**` | a fila (`/efetivos/revisao`) e cada relatorio (`/revisao/[id]`)  |
+| `scripts/casos-efetivos.mts`           | `npm run efetivos:casos`: o prompt contra os casos de teste      |
+
+Regras:
+
+- **Confirmar grava pelo mesmo crivo do lancamento a mao.** Pessoa e local
+  ativos, posto ativo, a excecao conferida por `conferirExcecao()` (cobertura
+  pede quem faltou; troca pede com quem ou de que posto) e o conflito de
+  horario pedindo "Confirmar mesmo assim". As conferencias moram em
+  `efetivos/validacao.ts`, e nao em `actions.ts`: num arquivo `"use server"`
+  toda funcao exportada seria um endpoint publico.
+- **O formulario e a correcao.** Nao ha "aprovar linha" e "corrigir depois": a
+  linha errada se arruma ali mesmo, a que nao deve entrar se desmarca, e a
+  pessoa que a leitura esqueceu entra por "Adicionar linha". O erro volta por
+  linha (pela `chave`), e o resto do formulario fica como estava.
+- **O que o Claude nao casou, a tela tenta casar por nome — so com candidato
+  unico.** `casarPorNome()` exige duas palavras, a primeira igual e todas
+  contidas; dois "Joao Silva" e nenhuma sugestao. A sugestao vem marcada, para
+  nao passar por leitura do modelo. O posto, sem casamento, cai no posto do
+  grupo.
+- **Quem ja foi lancado no posto e na data vem desmarcado.** E o que impede que
+  o segundo relatorio do mesmo dia (ou o lancamento a mao) dobre a pessoa; o
+  `on conflict do nothing` do insert e so a rede.
+- **Confirmar e uma transacao com o relatorio `for update`.** Duas pessoas
+  revisando o mesmo relatorio: a segunda recebe "ja foi revisado", e nao um
+  segundo lote de lancamentos.
+- **O lancamento lembra de onde veio** (`efetivos.relatorio_efetivo_id`) e o
+  registro extraido aponta para o lancamento (`efetivos_extraidos.efetivo_id`).
+  Os dois lados sao "o que o Claude leu" x "o que foi gravado" — a correcao que
+  a fase 4 vai usar como exemplo. Ambos `set null`: apagar o lancamento nao
+  apaga o relatorio.
+- **Confirmado nao se edita na revisao.** A tela mostra o que foi lancado e o
+  que a leitura entendeu, lado a lado, so leitura; corrigir depois e na tela do
+  dia, como qualquer lancamento. Descartado se reabre; confirmado, nao.
+- **Depois de confirmar ou descartar, a tela vai para o proximo da fila**
+  (o dia mais recente primeiro, e dentro dele a ordem das mensagens), e volta
+  para a fila quando nao ha mais nenhum.
+- **`npm run efetivos:casos` roda o prompt contra
+  `docs/efetivos/casos_teste_efetivos.json`**, com o mesmo `montarCatalogo()`,
+  `blocosDasMensagens()` e `lerComClaude()` do job, e imprime o placar de cada
+  caso. Cada execucao e uma chamada paga por caso (`--caso N` roda um so).
+  Fica fora do `npm test`/CI de proposito. O caso pode trazer `mensagens` (a
+  entrada partida em varias mensagens, como chega do grupo); sem o campo, vale
+  `entrada` como uma mensagem so.
 
 ### Apontamentos (fechamento da folha)
 
@@ -2016,6 +2215,30 @@ Regras:
   O `exceljs` entrou depois, para **gerar** a planilha de apontamentos; a
   importacao continua no leitor proprio, que ja estava testado contra o
   relatorio real. Trocar um pelo outro e uma decisao a parte.
+- **O webhook da Z-API serve o chatbot e a coleta de efetivos.** Mensagem de
+  grupo (`isGroup`) vai para `efetivos/coleta`, o resto para o chatbot. Mexer
+  na leitura do corpo em `ponto/atendimento/receber.ts` mexe nos dois.
+- **O formato do payload de grupo da Z-API nao foi conferido com mensagem
+  real.** Os campos lidos (`participantPhone`, `chatName`, `image.imageUrl`,
+  `document.documentUrl`, `isEdit`) seguem a documentacao; o payload inteiro
+  fica em `mensagens_efetivo.payload` e aparece na tela para conferir.
+- **A extracao precisa de um cron no servidor**, chamando
+  `POST /api/efetivos/extracao` com `Authorization: Bearer
+$EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
+  agora" le alguma coisa. A chamada responde quando termina (ate 5 dias, cada um
+  de segundos a um minuto): de ao `curl` um `--max-time` de 15 minutos.
+- **O lancamento extraido so existe em `efetivos` depois da revisao.** A
+  extracao grava `relatorios_efetivo` e `efetivos_extraidos`, `a_confirmar`;
+  confirmar em `/efetivos/revisao` e o que cria as linhas (com
+  `relatorio_efetivo_id`). Relatorio `substituido` e uma leitura velha do mesmo
+  dia, e nao erro.
+- **O prompt da extracao ainda nao foi medido contra os casos de teste com o
+  modelo de verdade.** O caminho inteiro foi conferido com um stub da API; com
+  `ANTHROPIC_API_KEY` no `.env`, `npm run efetivos:casos` faz essa medicao (e
+  gasta uma chamada por caso).
+- **Mensagem de grupo nao cadastrado nao e recuperavel.** O portal so guarda o
+  conteudo a partir do cadastro do grupo; `grupos_detectados` tem so o nome e a
+  contagem.
 - **Nao edite nem apague linhas de `mensagens_whatsapp` ou `comprovantes_tratativa`.**
   O comprovante e conferido reconstruindo a transcricao a partir delas: uma
   mensagem corrigida no banco faz a tela acusar "Conteudo alterado", e e esse o
@@ -2477,3 +2700,16 @@ Regras:
 | 2026-12-01 | Modulo de ocorrencias operacionais, com memorando em Word                   | registrar o que fugiu do esperado no posto com prints, e entregar o documento no modelo de parecer da operacao (sem cidade nem "Parecer")        |
 | 2026-12-01 | Memorando gerado a cada download, e nao gravado                             | e consequencia da ocorrencia; guardado, ficaria desatualizado na primeira correcao da descricao ou das evidencias                                |
 | 2026-12-01 | Evidencias so em JPEG/PNG, com o campo de documentos das movimentacoes      | o Word nao desenha WebP nem PDF; o campo e a reducao ganharam regras por modulo em vez de uma segunda copia                                      |
+| 2026-12-10 | Coleta do efetivo pelos grupos de WhatsApp no webhook do chatbot            | a Z-API so tem uma URL "Ao receber" por instancia; o `isGroup` separa os ramos e cada um tem o proprio interruptor                               |
+| 2026-12-10 | Mensagem de grupo guardada crua, com o payload, e so de grupo cadastrado    | a leitura vem depois (fase 2) e o formato muda; de grupo nao cadastrado fica so o nome e a contagem, para o cadastro                             |
+| 2026-12-10 | Imagem do grupo baixada para o banco logo apos responder (`after()`)        | o link da Z-API expira; no banco entra no backup e nao depende de pasta, e o download nao segura a resposta ao webhook                           |
+| 2026-12-10 | Webhook de grupo responde 500 so se a gravacao crua falhar                  | a reentrega salva a mensagem com o banco fora do ar, e o `message_id` unico impede duplicar; falha da imagem fica marcada na linha               |
+| 2026-12-10 | Extracao do efetivo com o Claude por dia e grupo, gravada `a_confirmar`     | o lider manda o efetivo em partes e corrige depois; o dia inteiro lido de uma vez, e a leitura nova substitui a anterior nao confirmada          |
+| 2026-12-10 | Job de extracao como rota chamada por cron, com segredo                     | o deploy nao tem fila nem worker; o indice parcial de `em_andamento` impede ler o mesmo dia duas vezes                                           |
+| 2026-12-10 | Catalogo numerado na chamada, traduzido para uuid no codigo                 | numero custa menos tokens e o modelo copia sem errar; o que cai fora do mapa vira alerta, e nao o id de outra pessoa                             |
+| 2026-12-10 | Haiku 5.5 como modelo padrao da extracao, com `effort` explicito            | escolha do projeto: leitura de texto curto e repetitivo a uma fracao do custo; o modelo continua trocavel pelo `.env`                            |
+| 2026-12-10 | Revisao do relatorio extraido como formulario preenchido                    | corrigir e aprovar no mesmo gesto, ao lado da mensagem; aprovar linha a linha deixaria a correcao para outra tela                                |
+| 2026-12-10 | Sugestao por nome so com candidato unico                                    | um palpite preenchido parece certo e passa pela revisao; ambiguo fica em branco                                                                  |
+| 2026-12-10 | Conferencias do lancamento em `efetivos/validacao.ts`                       | lancamento, D-2 e confirmacao gravam na mesma tabela; uma copia por action divergiria na primeira mudanca                                        |
+| 2026-12-10 | Lancamento e registro extraido ligados nos dois sentidos                    | "o que o Claude leu" x "o que foi gravado" e a correcao que a fase 4 usa como exemplo                                                            |
+| 2026-12-10 | Casos de teste do prompt num script manual, fora do CI                      | cada caso e uma chamada paga; o script usa o mesmo codigo do job e mede quando alguem pede                                                       |

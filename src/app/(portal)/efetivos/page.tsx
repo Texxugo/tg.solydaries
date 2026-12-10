@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { Settings2 } from "lucide-react";
+import { ClipboardCheck, MessagesSquare, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { z } from "zod";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { exigirAcesso } from "@/features/auth/queries";
 import { ehDataValida, hojeNoPortal } from "@/features/competencias/periodo";
@@ -16,6 +17,9 @@ import {
   listarTiposDoLancamento,
   obterPainelDoDia,
 } from "@/features/efetivos/queries";
+import { ROTA_GRUPOS_EFETIVO } from "@/features/efetivos/coleta/types";
+import { contarAConfirmar } from "@/features/efetivos/revisao/queries";
+import { ROTA_REVISAO } from "@/features/efetivos/revisao/types";
 import { AREA_EFETIVOS, ROTA_CADASTROS_EFETIVOS } from "@/features/efetivos/types";
 
 export const metadata: Metadata = {
@@ -38,10 +42,11 @@ export default async function EfetivosPage({ searchParams }: PageProps<"/efetivo
   const postos = await listarPostosDoLancamento();
   const postoId = postos.some((posto) => posto.id === postoPedido) ? postoPedido : null;
 
-  const [locais, lancamentos, painel] = await Promise.all([
+  const [locais, lancamentos, painel, aConfirmar] = await Promise.all([
     listarLocaisDoPosto(postoId),
     postoId ? listarLancamentosDoDia(data, postoId) : Promise.resolve([]),
     obterPainelDoDia(data),
+    contarAConfirmar(),
   ]);
 
   // Os ativos, mais o de algum lancamento do dia que tenha sido desativado
@@ -64,6 +69,19 @@ export default async function EfetivosPage({ searchParams }: PageProps<"/efetivo
             postoId={postoId}
             postos={postos}
           />
+          <Button asChild variant="outline">
+            <Link href={ROTA_REVISAO}>
+              <ClipboardCheck aria-hidden />
+              Revisar do WhatsApp
+              {aConfirmar > 0 ? <Badge>{aConfirmar}</Badge> : null}
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href={ROTA_GRUPOS_EFETIVO}>
+              <MessagesSquare aria-hidden />
+              Grupos do WhatsApp
+            </Link>
+          </Button>
           <Button asChild variant="outline">
             <Link href={ROTA_CADASTROS_EFETIVOS}>
               <Settings2 aria-hidden />

@@ -1,10 +1,11 @@
 import "server-only";
 
-import { createHash, timingSafeEqual } from "node:crypto";
-
 import type { NextRequest } from "next/server";
 
+import { receberMensagemDeGrupo } from "@/features/efetivos/coleta/receber";
+import { ehMensagemDeGrupo } from "@/features/efetivos/coleta/webhook";
 import { env } from "@/lib/env";
+import { segredoConfere } from "@/lib/segredo";
 
 import { processarMensagem } from "./processar";
 import { lerWebhook } from "./webhook";
@@ -20,6 +21,12 @@ import { lerWebhook } from "./webhook";
  * aqui pelas duas rotas: o painel da Z-API ja estava configurado com o segundo,
  * e os dois sao o mesmo segredo, comparado do mesmo jeito.
  *
+ * O mesmo webhook serve a coleta do efetivo nos grupos dos postos: a Z-API so
+ * tem uma URL "Ao receber" por instancia. Depois do segredo e da leitura do
+ * corpo, a mensagem de grupo vai para `efetivos/coleta/receber.ts` e o resto
+ * segue para o chatbot. Cada ramo tem o proprio interruptor
+ * (`ZAPI_COLETA_EFETIVOS_ATIVA`, `ZAPI_CHATBOT_ATIVO`).
+ *
  * O que nao e mensagem de conversa individual responde 200 e e ignorado: a
  * Z-API reentrega o que nao recebe 200, e reentregar um aviso de grupo para
  * sempre nao ajuda ninguem. Erro de processamento responde 500 **de proposito**:
@@ -32,18 +39,6 @@ const CORPO_MAXIMO = 256 * 1024;
 
 function resposta(status: number, corpo: object) {
   return Response.json(corpo, { status, headers: { "Cache-Control": "no-store" } });
-}
-
-/** Comparacao em tempo constante: os digests tem sempre o mesmo tamanho. */
-function segredoConfere(recebido: string | null, esperado: string) {
-  if (!recebido) {
-    return false;
-  }
-
-  const a = createHash("sha256").update(recebido).digest();
-  const b = createHash("sha256").update(esperado).digest();
-
-  return timingSafeEqual(a, b);
 }
 
 /** As chaves do payload (dois niveis) e os campos de tipo, sem nenhum valor pessoal. */
@@ -76,13 +71,6 @@ export async function receberWebhook(request: NextRequest, token: string | null)
     return resposta(401, { erro: "nao autorizado" });
   }
 
-  // Desligado, o webhook ainda confere o segredo e ainda responde 200: a Z-API
-  // reentrega o que nao recebe 200, e a mensagem que nao vai ser respondida
-  // tambem nao precisa voltar. Nada e lido, gravado nem enviado.
-  if (!env.ZAPI_CHATBOT_ATIVO) {
-    return resposta(200, { resultado: "ignorada", motivo: "chatbot desativado" });
-  }
-
   const tamanho = Number(request.headers.get("content-length") ?? 0);
 
   if (tamanho > CORPO_MAXIMO) {
@@ -95,6 +83,19 @@ export async function receberWebhook(request: NextRequest, token: string | null)
     corpo = await request.json();
   } catch {
     return resposta(400, { erro: "corpo invalido" });
+  }
+
+  // Grupo e coleta de efetivo, e nunca conversa com o chatbot.
+  if (ehMensagemDeGrupo(corpo)) {
+    const coleta = await receberMensagemDeGrupo(corpo);
+    return resposta(coleta.status, coleta.corpo);
+  }
+
+  // Desligado, o chatbot ainda responde 200: a Z-API reentrega o que nao recebe
+  // 200, e a mensagem que nao vai ser respondida tambem nao precisa voltar.
+  // Nada e gravado nem enviado.
+  if (!env.ZAPI_CHATBOT_ATIVO) {
+    return resposta(200, { resultado: "ignorada", motivo: "chatbot desativado" });
   }
 
   const leitura = lerWebhook(corpo, new Date());

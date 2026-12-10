@@ -295,6 +295,27 @@
       "when": 1796141540456,
       "tag": "0041_ocorrencias",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796928228479,
+      "tag": "0042_coleta_efetivos",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796929356789,
+      "tag": "0043_extracao_efetivos",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796930407389,
+      "tag": "0044_revisao_efetivos",
+      "breakpoints": true
     }
   ]
 }

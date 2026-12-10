@@ -716,6 +716,124 @@ export const AJUDA_DAS_AREAS: Record<AreaPortal, Ajuda> = {
         notas: ["O periodo pode ter ate 93 dias; um periodo maior e recusado antes do download."],
       },
       {
+        titulo: "Grupos do WhatsApp",
+        telas: ["/efetivos/grupos"],
+        paragrafos: [
+          "Os lideres mandam o efetivo do dia nos grupos de WhatsApp dos postos. O portal guarda as mensagens dos grupos cadastrados aqui, como chegaram — texto, tabela colada ou print da planilha —, para o lancamento ser montado a partir delas.",
+          "Grupo que nao esta cadastrado nao tem nada guardado. Ele aparece em Mandaram mensagem e nao estao cadastrados, com o nome e quantas mensagens mandou: Cadastrar abre o formulario ja com o ID do grupo e o nome. As mensagens passam a ser guardadas a partir do cadastro; as anteriores nao voltam.",
+        ],
+        passos: [
+          "Peca ao lider que mande uma mensagem qualquer no grupo (ou espere o efetivo do dia).",
+          "Recarregue esta tela: o grupo aparece em Mandaram mensagem e nao estao cadastrados.",
+          "Clique em Cadastrar, confira o nome, escolha o posto padrao e salve.",
+        ],
+        termos: [
+          {
+            termo: "Posto padrao",
+            descricao:
+              "O posto de que o grupo costuma mandar o efetivo. E so uma sugestao: um grupo pode mandar o efetivo de mais de um posto.",
+          },
+          {
+            termo: "Observacoes para a extracao",
+            descricao:
+              "O que precisa ser sabido para ler as mensagens deste grupo (ex.: o lider manda o diurno e o noturno numa mensagem so). Sera usado pela leitura automatica das mensagens.",
+          },
+          {
+            termo: "Coletar as mensagens deste grupo",
+            descricao:
+              "Desmarcado, o grupo continua cadastrado, mas as mensagens novas deixam de ser guardadas. As ja coletadas continuam la.",
+          },
+          {
+            termo: "Ocultar",
+            descricao:
+              "Tira da lista um grupo que nunca vai ser acompanhado (um grupo que nao e de posto). Mostrar ocultos traz de volta.",
+          },
+        ],
+        notas: [
+          "O numero da Z-API precisa estar no grupo. A Z-API chama o portal pela mesma URL do chatbot de ponto (Ao receber); nao ha outra URL a configurar.",
+        ],
+      },
+      {
+        titulo: "Mensagens coletadas",
+        telas: ["/efetivos/grupos/"],
+        paragrafos: [
+          "As mensagens do grupo, as mais recentes primeiro, com quem mandou e quando. O texto aparece exatamente como chegou, com as quebras de linha e as tabulacoes da tabela colada. Filtre por dia ou por status.",
+          "A imagem (o print da planilha) e baixada para o portal assim que a mensagem chega, porque o link do WhatsApp expira. Se o download falhou, a mensagem mostra o motivo e o botao Baixar de novo — que so funciona enquanto o link ainda valer.",
+          "Mensagem editada no WhatsApp mostra o texto novo, com a data da edicao e o texto original guardado abaixo.",
+        ],
+        termos: [
+          { termo: "Pendente", descricao: "Coletada e ainda nao lida pela extracao." },
+          {
+            termo: "Extraida",
+            descricao: "Ja lida. Se o dia receber mensagem nova ou editada, ele e lido de novo.",
+          },
+          {
+            termo: "Ignorada",
+            descricao:
+              "Sem texto nem imagem para ler (audio, figurinha, imagem que nao baixou). Se a imagem baixar depois, a mensagem volta a fila.",
+          },
+          {
+            termo: "Erro",
+            descricao:
+              "A leitura falhou de um jeito que repetir sozinho nao resolve. O dia espera o Extrair agora.",
+          },
+          {
+            termo: "Payload da Z-API",
+            descricao:
+              "O que a Z-API mandou, inteiro. Serve para conferir uma mensagem que a tela nao mostrou como esperado.",
+          },
+        ],
+      },
+      {
+        titulo: "Extracoes",
+        telas: ["/efetivos/grupos/"],
+        paragrafos: [
+          "O portal le sozinho o efetivo das mensagens: o Claude recebe todas as mensagens do grupo num dia, o cadastro de postos, locais, pessoas e tipos de excecao, e devolve os relatorios (um posto numa data) com as pessoas, os locais, os horarios e as excecoes. Nada vira lancamento sozinho: tudo fica A confirmar.",
+          "A leitura espera alguns minutos depois da ultima mensagem do grupo no dia, porque o lider costuma mandar o efetivo em partes. Mensagem nova ou editada depois disso faz o dia ser lido de novo, e os relatorios ainda nao confirmados da leitura anterior ficam como Substituido.",
+          "Na aba Extracoes ficam as leituras mais recentes do grupo, com os alertas e os registros de cada relatorio, e o link Revisar de cada um. Local e pessoa em italico nao casaram com o cadastro: aparece o texto que o lider escreveu. Extrair agora le o dia escolhido na hora, sem esperar — use depois de ajustar as observacoes do grupo ou quando uma leitura deu erro.",
+          'As observacoes do grupo (no cadastro do grupo) vao junto em toda leitura: escreva ali o que for proprio daquele grupo, como "a coluna Extensao de Horarios traz a escala".',
+        ],
+        termos: [
+          {
+            termo: "Confianca",
+            descricao:
+              "Alta quando posto, nome e horario bateram sem duvida; media quando houve correcao; baixa quando a leitura teve de adivinhar.",
+          },
+          {
+            termo: "Possivel freelancer",
+            descricao: "O nome nao casou com nenhum funcionario nem freelancer cadastrado.",
+          },
+          {
+            termo: "Data inferida",
+            descricao: "A mensagem nao dizia a data; valeu o dia em que ela chegou.",
+          },
+        ],
+      },
+      {
+        titulo: "Revisao do efetivo",
+        telas: ["/efetivos/revisao", "/efetivos/revisao/"],
+        paragrafos: [
+          "Cada relatorio lido do WhatsApp (um posto numa data, de uma mensagem) passa por aqui antes de virar lancamento. O botao Revisar do WhatsApp, na tela de efetivos, abre a fila; o numero ao lado e quantos estao A confirmar.",
+          "Ao abrir um relatorio, a mensagem fica a esquerda, como chegou, com os alertas da leitura. A direita, o posto, a data e uma linha por pessoa, ja preenchidas: pessoa, local, entrada, saida e excecao. Embaixo de cada linha aparece o que a mensagem dizia, para conferir.",
+          'Onde a leitura nao reconheceu o cadastro, o portal sugere pelo nome — so quando um nome, e so um, combina — e o campo avisa "Sugerida pelo nome". Nome que nao existe no cadastro se resolve no proprio campo, com Inserir como freelancer.',
+          "Desmarque a linha que nao deve ser lancada. Adicionar linha inclui quem a leitura deixou passar, e o lider citado sem horario tem um botao proprio para virar linha.",
+          "Confirmar grava as linhas marcadas no lancamento do dia, com as mesmas regras de quem lanca a mao: a excecao pede o que o tipo pede, e o mesmo horario em outro posto pede confirmacao. Quem ja estava lancado no posto e na data vem desmarcado, e se for marcado assim mesmo nao e duplicado. Depois de confirmar, a tela segue para o proximo da fila.",
+          "Descartar tira o relatorio da fila sem lancar nada — o aviso que foi lido como escala, a repeticao de outro relatorio. O descartado por engano volta com Voltar para a fila. O confirmado nao volta: a correcao e feita no lancamento do dia.",
+        ],
+        termos: [
+          {
+            termo: "Para olhar",
+            descricao:
+              "Na fila: linhas sem pessoa ou local reconhecidos, sem horario ou com confianca baixa, e os alertas da leitura.",
+          },
+          {
+            termo: "Substituido",
+            descricao:
+              "A mensagem foi editada, ou chegou outra no mesmo dia, e uma leitura mais nova tomou o lugar deste relatorio.",
+          },
+        ],
+      },
+      {
         titulo: "Locais",
         telas: ["/efetivos/cadastros"],
         paragrafos: [

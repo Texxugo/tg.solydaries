@@ -3,7 +3,7 @@
 > Documento vivo. Atualize junto com [CLAUDE.md](../CLAUDE.md) sempre que uma
 > decisao relevante for tomada.
 >
-> Ultima atualizacao: 2026-12-01 (ocorrencias operacionais com memorando em Word).
+> Ultima atualizacao: 2026-12-10 (revisao do efetivo extraido, fase 3).
 
 ## 1. Visao geral
 
@@ -169,6 +169,24 @@ src/
       evidencias.ts            # conferencia dos prints no servidor (server-only)
       documento.ts             # o memorando .docx (server-only)
       schema.ts  types.ts  queries.ts  actions.ts  components/
+    efetivos/
+      coleta/                  # coleta pelos grupos de WhatsApp (fase 1)
+        webhook.ts             # leitura do payload de grupo da Z-API (modulo puro)
+        coletar.ts             # gravacao crua da mensagem (server-only)
+        imagem.ts              # download da imagem para o banco (server-only)
+        receber.ts             # o ramo de grupo do webhook, com after()
+        schema.ts  types.ts  queries.ts  actions.ts  components/
+      extracao/                # leitura das mensagens pelo Claude (fase 2)
+        prompt.ts              # regras, catalogo numerado e blocos das mensagens (puro)
+        saida.ts               # schema da resposta e traducao numero -> uuid (puro)
+        catalogo.ts            # postos, locais, tipos e pessoas numerados (server-only)
+        claude.ts              # a chamada a API (SDK, streaming, saida estruturada)
+        extrair.ts             # o job: dias prontos, reserva, chamada e gravacao
+        schema.ts  types.ts  queries.ts  actions.ts  components/
+      revisao/                 # revisao e confirmacao dos relatorios (fase 3)
+        sugestoes.ts           # casar por nome o que o Claude nao casou (puro)
+        schema.ts  types.ts  queries.ts  actions.ts  components/
+      validacao.ts             # conferencias do lancamento, compartilhadas (server-only)
     auth/
       schema.ts  types.ts  session.ts  login-lembrado.ts  queries.ts  actions.ts  components/
     acessos/
@@ -1509,6 +1527,97 @@ Etapas: `data` -> (`tipo`, se o dia tem mais de uma ocorrencia) -> `motivo` ->
 (`horarios` e/ou `descricao`, conforme o motivo) -> `confirmacao`. "cancelar" e
 "reiniciar" valem em qualquer etapa; conversa parada ha 72 horas recomeca.
 
+### Coleta do efetivo pelos grupos (`POST /api/whatsapp/webhook`, ramo de grupo)
+
+```
+Z-API ─POST─> /api/whatsapp/webhook?token=…   (o mesmo webhook do chatbot)
+                │ segredo · tamanho · JSON
+                │ isGroup? ──nao──> chatbot (acima), com ZAPI_CHATBOT_ATIVO
+                ▼ sim
+          receberMensagemDeGrupo()   ZAPI_COLETA_EFETIVOS_ATIVA
+                │ lerMensagemDeGrupo(): ignora fromMe, evento != ReceivedCallback
+                │ instancia
+                ▼
+          coletarMensagemDeGrupo()
+                │ grupo cadastrado e ativo? ── nao cadastrado -> grupos_detectados (sem conteudo)
+                │                            └─ desativado -> ignora
+                │ insert mensagens_efetivo  on conflict (message_id)
+                │   reentrega -> nada · edicao (isEdit) -> texto novo + texto_original
+                ▼
+          200 ── after() ──> baixarImagemDaMensagem()  (https, 20 s, 10 MB, assinatura)
+                              -> imagem bytea + baixada | falhou + motivo
+          500 so se a gravacao crua falhou (a Z-API reentrega; message_id unico)
+```
+
+A Z-API so tem uma URL "Ao receber" por instancia, por isso o webhook e um so e
+o ramo e decidido pelo `isGroup`, antes de qualquer outra leitura. A mensagem e
+guardada crua (payload inteiro) e nasce `pendente`: a extracao (fase 2) le
+daqui. O download da imagem fica fora do tempo de resposta e nunca pede
+reentrega; falhou, a tela mostra o motivo e "Baixar de novo".
+
+### Extracao do efetivo (`POST /api/efetivos/extracao`, cron)
+
+```
+cron ─POST─> /api/efetivos/extracao   Authorization: Bearer EFETIVOS_EXTRACAO_SECRET
+                │ sem segredo -> 503 · token errado -> 401 · sem ANTHROPIC_API_KEY -> 503
+                ▼
+          extrairDiasProntos()
+                │ recuperarInterrompidas(): em_andamento ha > 15 min -> erro, mensagens -> pendente
+                │ lotesProntos(): (grupo ativo, dia no fuso do portal) com mensagem pendente,
+                │   ultima mensagem ha > EFETIVOS_EXTRACAO_ESPERA_MINUTOS, sem imagem baixando
+                │   (ate 30 min), no maximo 5, o mais antigo primeiro
+                │ montarCatalogo() uma vez (o mesmo texto -> cache do prompt)
+                ▼ para cada dia, um de cada vez
+          extrairLote()           (tambem chamado pelo "Extrair agora" da tela)
+                │ transacao curta: o dia inteiro do grupo (menos ignoradas);
+                │   sem texto nem imagem -> ignorada; insert extracao em_andamento
+                │   (indice parcial unico: outra execucao -> "ocupado");
+                │   mensagens -> em_extracao + extracao_id
+                │ lerComClaude()  fora de transacao: streaming, saida estruturada,
+                │   fallbacks "default", cache no system e no catalogo
+                │   ok -> interpretarSaida(): numero -> uuid, horario, data, alertas
+                │   transitorio (429, 5xx, conexao) -> extracao erro, mensagens -> pendente
+                │   permanente (4xx, recusa, cortada, fora do schema) -> mensagens -> erro
+                ▼ transacao: a_confirmar da leitura anterior do dia -> substituido
+                │            insert relatorios_efetivo + efetivos_extraidos
+                │            extracao concluida (resposta, tokens) · em_extracao -> extraida
+          200 { status, interrompidas, lotes: [...] }
+```
+
+O dia volta para a fila quando chega mensagem nova, quando uma mensagem e
+editada com texto diferente (`coletar.ts`) ou quando uma imagem que nao tinha
+baixado passa a baixar (`imagem.ts`). A leitura e sempre do dia inteiro.
+
+### Revisao do efetivo extraido (`/efetivos/revisao`)
+
+```
+/efetivos/revisao          fila: relatorios por status (a confirmar, confirmado, descartado)
+        │
+        ▼
+/efetivos/revisao/[id]     obterRelatorioParaRevisar()
+        │ mensagem (texto, imagem), alertas, lideranca
+        │ linhas = efetivos_extraidos + sugestoes onde o Claude nao casou
+        │   (pessoa, local e quem faltou por nome; tipo pelo comportamento;
+        │    posto pelo nome ou o do grupo) · ja lancada no posto e data -> desmarcada
+        ▼
+confirmarRelatorio()       cada linha: Zod -> pessoa/local ativos -> conferirExcecao()
+        │                  conflito (no banco e dentro do relatorio) -> pede confirmacao
+        ▼ transacao: relatorio `for update`, ainda a_confirmar
+        │   insert efetivos (relatorio_efetivo_id) on conflict do nothing
+        │   efetivos_extraidos.efetivo_id = o lancamento gravado
+        │   relatorio -> confirmado (revisado_por, revisado_em)
+        ▼
+  proximo a confirmar da fila (ou a fila)
+
+descartarRelatorio()  a_confirmar -> descartado (nada lancado)
+reabrirRelatorio()    descartado -> a_confirmar
+```
+
+As conferencias do lancamento (`pessoaValida`, `cadastroValido`,
+`conferirExcecao`, `turnosDoLancamento`, `conflitosDosTurnos`) moram em
+`efetivos/validacao.ts` e servem o lancamento um a um, o rascunho de D-2 e a
+confirmacao: as tres portas de entrada em `efetivos` conferem igual.
+
 ### Gestao de acessos (`POST` de Server Action)
 
 1. `criarUsuario()` valida a entrada, confere que o login e livre, gera a senha
@@ -2274,6 +2383,72 @@ arquivo no envio), `tamanho`, `ordem` (a do memorando), `conteudo` (`bytea`),
 dimensoes positivas. Sem coluna de compressao: JPEG e PNG ja chegam
 comprimidos. O memorando nao e coluna em lugar nenhum.
 
+### `grupos_efetivo`, `grupos_detectados` e `mensagens_efetivo`
+
+`grupos_efetivo` (cadastro): `id`, `grupo_id` (o `phone` do grupo na Z-API,
+unico), `nome`, `posto_id` (FK -> `postos.id`, `restrict`, anulavel: o posto
+padrao), `ativo`, `observacoes_extracao`, `criado_em`, `atualizado_em`.
+
+`grupos_detectados`: `grupo_id` (PK), `nome`, `primeira_mensagem_em`,
+`ultima_mensagem_em`, `mensagens`, `oculto`. Nunca guarda conteudo; o cadastro
+do grupo apaga a linha.
+
+`mensagens_efetivo`:
+
+| Coluna                                    | Tipo          | Notas                                                              |
+| ----------------------------------------- | ------------- | ------------------------------------------------------------------ |
+| `id`                                      | `uuid`        | PK, `gen_random_uuid()`                                            |
+| `message_id`                              | `text`        | unico: a reentrega nao duplica                                     |
+| `grupo_efetivo_id`                        | `uuid`        | FK -> `grupos_efetivo.id`, `restrict`                              |
+| `remetente_telefone`, `remetente_nome`    | `text`        | `participantPhone` (digitos) e `senderName`                        |
+| `texto`, `texto_original`, `editada_em`   | `text`/`tz`   | texto ou legenda; a primeira versao quando houve edicao            |
+| `tipo`                                    | enum          | `texto`, `imagem`, `outro`                                         |
+| `imagem_url`                              | `text`        | o link de origem (expira)                                          |
+| `imagem`, `imagem_mime`, `imagem_tamanho` | `bytea`, ...  | tipo pelos primeiros bytes (JPEG, PNG, WebP)                       |
+| `imagem_status`, `imagem_erro`            | enum, `text`  | `pendente`, `baixada`, `falhou` + o motivo                         |
+| `payload`                                 | `jsonb`       | o corpo inteiro do webhook                                         |
+| `enviada_em`, `recebido_em`               | `timestamptz` | `momment` da Z-API e a chegada                                     |
+| `status`                                  | enum          | `pendente` (padrao), `em_extracao`, `extraida`, `ignorada`, `erro` |
+
+Indices em `(grupo_efetivo_id, enviada_em)` e parcial em `enviada_em` onde
+`status = 'pendente'` (a fila da extracao).
+
+`mensagens_efetivo.extracao_id` (FK -> `extracoes_efetivo.id`, `set null`): a
+ultima extracao que leu a mensagem.
+
+### `extracoes_efetivo`, `relatorios_efetivo` e `efetivos_extraidos`
+
+`extracoes_efetivo`: `id`, `grupo_efetivo_id` (FK, `restrict`), `dia` (o dia do
+envio no fuso do portal), `status` (`em_andamento`/`concluida`/`erro`; unico
+parcial em `(grupo_efetivo_id, dia)` onde `em_andamento`), `mensagens`,
+`modelo`, `modelo_resposta`, `resposta` (`jsonb`, o JSON como veio, com os
+numeros da chamada), `erro`, `tokens_entrada`, `tokens_saida`,
+`tokens_cache_leitura`, `tokens_cache_escrita`, `solicitada_por` (FK
+`usuarios`, `set null`; nulo = job), `iniciada_em`, `concluida_em`.
+
+`relatorios_efetivo` (um posto numa data, de uma mensagem): `id`,
+`extracao_id` (FK, `cascade`), `mensagem_id` (FK `mensagens_efetivo`,
+`restrict`, anulavel), `ordem`, `posto_texto`, `posto_id` (FK, anulavel),
+`cidade`, `data`, `data_inferida`, `periodo` (`diurno`/`noturno`),
+`lideranca` (`jsonb`: papel, nome, `f:`/`l:`), `alertas` (`text[]`), `status`
+(`a_confirmar`, `confirmado`, `descartado`, `substituido`), `criado_em`.
+Indice parcial em `data` onde `a_confirmar` (a fila da revisao).
+
+`efetivos_extraidos` (o rascunho de um lancamento): `id`, `relatorio_id` (FK,
+`cascade`), `ordem`, `local_texto` + `local_id`, `vaga`, `funcionario_texto` +
+`funcionario_id`/`freelancer_id` (no maximo um), `possivel_freelancer`,
+`hora_entrada`/`hora_saida` (`time`, anulaveis), `escala`, `excecao` (enum
+`cobertura`/`ft`/`troca`/`sem_cobertura`) + `excecao_tipo_id` (FK
+`efetivo_tipos`), `excecao_cobrindo`, `excecao_texto_original`, `confianca`
+(`alta`/`media`/`baixa`), `efetivo_id` (FK `efetivos`, `set null`: o
+lancamento em que o registro virou na confirmacao).
+
+A revisao (fase 3) acrescenta `relatorios_efetivo.revisado_por` (FK
+`usuarios`, `set null`) e `revisado_em`, e `efetivos.relatorio_efetivo_id` (FK,
+`set null`, com indice parcial onde nao nulo): o relatorio que o lancamento
+confirmou, inclusive as linhas acrescentadas na revisao. Os dois lados juntos
+sao "o que o Claude leu" x "o que se gravou", que a fase 4 usa como correcao.
+
 ### `regras_apontamento` e `regra_apontamento_excecoes`
 
 | Coluna                      | Tipo                  | Notas                                                         |
@@ -2487,6 +2662,17 @@ excecao e `usuarios.perfil = 'administrador'`, que vale por todas as areas.
 | Posto vindo da grade da competencia           | coluna de posto no funcionario             | a pessoa e escalada por periodo, e pode estar em dois postos; cadastro fixo mentiria no mes da troca                                                      |
 | Ajuda num painel, fora das telas              | paragrafo explicativo no topo de cada tela | o texto que explica era lido uma vez e empurrava o trabalho para baixo em toda visita; no painel ele fica a um clique e a tela fica com o que muda        |
 | Conteudo da ajuda no codigo                   | tabela editavel pelo portal                | o texto acompanha o comportamento da tela e muda no mesmo commit; no banco, ele envelheceria sem ninguem ver                                              |
+| Coleta de grupo no webhook do chatbot         | segunda URL de webhook                     | a Z-API so aceita uma URL "Ao receber" por instancia; o `isGroup` separa os dois ramos, cada um com o proprio interruptor                                 |
+| Imagem do grupo baixada para o banco          | pasta no servidor com o caminho na tabela  | mesmo motivo dos documentos: entra no backup e nao depende de pasta que o deploy preserve; o link da Z-API expira                                         |
+| 500 so quando a gravacao crua falha           | 200 sempre                                 | com o banco fora do ar a reentrega salva a mensagem, e o `message_id` unico impede duplicar; o resto (imagem) responde 200 e fica marcado na linha        |
+| Extracao por cron chamando uma rota           | timer dentro do processo do Next           | o deploy nao tem fila nem worker; a rota com segredo roda igual com um ou dois processos, e o indice parcial impede ler o mesmo dia duas vezes            |
+| Lote = dia inteiro do grupo                   | so as mensagens novas                      | a mensagem das 14h corrige a das 7h; lida sozinha nao diria isso. A leitura nova substitui os relatorios ainda nao confirmados                            |
+| Catalogo numerado a cada chamada              | uuids no prompt                            | numero custa uma fracao dos tokens e o modelo copia sem errar; numero fora do mapa vira alerta, em vez de gravar o id de outra pessoa                     |
+| Saida estruturada + conferencia no codigo     | so o prompt pedindo JSON                   | o schema garante a forma; o que ele nao garante (id fora do catalogo, "25:00", data impossivel) vira `null` e alerta, sem descartar a linha               |
+| Revisao com o formulario preenchido           | lista de registros para aprovar ou recusar | o que a leitura errou se corrige no mesmo gesto da aprovacao; aprovar e recusar obrigaria a corrigir depois, na tela do dia, longe da mensagem            |
+| Sugestao por nome so com candidato unico      | o candidato mais parecido                  | um palpite preenchido parece certo e passa pela revisao; dois "Joao" e nenhuma sugestao                                                                   |
+| Conferencias do lancamento num modulo so      | uma copia por action                       | lancamento, D-2 e confirmacao gravam na mesma tabela; a regra da excecao divergiria na primeira mudanca                                                   |
+| Casos de teste num script no Node puro        | Vitest / rota no portal                    | cada caso e uma chamada paga; script manual, com o mesmo codigo do job, mede sem entrar em CI nem ficar exposto como endpoint                             |
 
 ## 8. Pendencias conhecidas
 

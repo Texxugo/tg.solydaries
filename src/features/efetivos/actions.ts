@@ -5,13 +5,27 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 
 import { db } from "@/db";
-import { efetivoTipos, efetivos, freelancers, funcionarios, locais, postos } from "@/db/schema";
+import {
+  efetivoTipos,
+  efetivos,
+  freelancers,
+  funcionarios,
+  locais,
+  postos,
+  type EfetivoComportamento,
+} from "@/db/schema";
 import { exigirAcesso } from "@/features/auth/queries";
-import { valorDoFreelancer, type ColaboradorEscolhido } from "@/features/extras/colaborador";
+import { valorDoFreelancer } from "@/features/extras/colaborador";
 import { ehViolacaoDeUnicidade } from "@/lib/postgres";
 
-import { descreverTurno, ehConflito, type Turno } from "./conflitos";
-import { listarTurnosAoRedor } from "./queries";
+import {
+  SEM_EXCECAO,
+  cadastroValido,
+  conferirExcecao,
+  conflitosDosTurnos,
+  pessoaValida,
+  turnosDoLancamento,
+} from "./validacao";
 
 import {
   confirmarRascunhoSchema,
@@ -203,79 +217,6 @@ function recusaDoLancamento(campo: CamposDoLancamento, mensagem: string): Lancam
 }
 
 /**
- * Pessoa ativa, ou a mesma que a linha ja tinha (desativada depois de lancada).
- * Mesma folga da edicao de extras e movimentacoes: corrigir o horario de um
- * lancamento antigo nao pode esbarrar num cadastro que nada tem a ver com a
- * correcao. Trocar por outra continua exigindo cadastro ativo.
- */
-async function pessoaValida(pessoa: ColaboradorEscolhido, mesmaDeAntes: boolean) {
-  const tabela = pessoa.tipo === "funcionario" ? funcionarios : freelancers;
-
-  const [encontrada] = await db
-    .select({ id: tabela.id })
-    .from(tabela)
-    .where(
-      mesmaDeAntes
-        ? eq(tabela.id, pessoa.id)
-        : and(eq(tabela.id, pessoa.id), eq(tabela.ativo, true)),
-    );
-
-  return Boolean(encontrada);
-}
-
-/** Mesma folga de `pessoaValida()`, para o posto e o local. */
-async function cadastroValido(
-  tabela: typeof postos | typeof locais,
-  id: string,
-  mesmoDeAntes: boolean,
-) {
-  const [encontrado] = await db
-    .select({ id: tabela.id })
-    .from(tabela)
-    .where(mesmoDeAntes ? eq(tabela.id, id) : and(eq(tabela.id, id), eq(tabela.ativo, true)));
-
-  return Boolean(encontrado);
-}
-
-/** O tipo de excecao ativo, ou o mesmo que a linha ja tinha. */
-async function tipoValido(tipoId: string, mesmoDeAntes: boolean) {
-  const [tipo] = await db
-    .select({ comportamento: efetivoTipos.comportamento })
-    .from(efetivoTipos)
-    .where(
-      mesmoDeAntes
-        ? eq(efetivoTipos.id, tipoId)
-        : and(eq(efetivoTipos.id, tipoId), eq(efetivoTipos.ativo, true)),
-    );
-
-  return tipo ?? null;
-}
-
-/**
- * Os conflitos de horario dos turnos que se quer gravar contra o que ja esta
- * lancado (D-1 a D+1, por causa do turno que vira o dia). `excetoId` e a linha
- * em edicao: ela nao conflita com a versao anterior dela mesma.
- */
-async function conflitosDosTurnos(data: string, novos: Turno[], excetoId?: string) {
-  const ids = (prefixo: string) =>
-    novos.flatMap((turno) => (turno.pessoa.startsWith(prefixo) ? [turno.pessoa.slice(2)] : []));
-
-  const existentes = (
-    await listarTurnosAoRedor(data, { funcionarios: ids("f:"), freelancers: ids("l:") })
-  ).filter((turno) => turno.lancamentoId !== excetoId);
-
-  return novos.flatMap((novo) =>
-    existentes
-      .filter((existente) => ehConflito(novo, existente))
-      .map(
-        (existente) =>
-          `${existente.nome} — ${descreverTurno(existente)}` +
-          (novo.presente ? "" : ", mas aqui consta como falta"),
-      ),
-  );
-}
-
-/**
  * Lanca (ou corrige) uma pessoa no posto, no dia — com a excecao, quando houver.
  *
  * Nao passa por `competenciaDeEscrita()`: o efetivo vale por data, como os
@@ -383,74 +324,22 @@ export async function salvarLancamento(
   }
 
   // --- a excecao -----------------------------------------------------------
-  let detalhe = {
-    tipoId: null as string | null,
-    contraparteFuncionarioId: null as string | null,
-    contraparteFreelancerId: null as string | null,
-    postoOrigemId: null as string | null,
-    observacao: null as string | null,
-  };
+  let detalhe = SEM_EXCECAO;
+  let comportamento: EfetivoComportamento | null = null;
 
   if (excecao) {
     const { tipoId, contraparte, postoOrigemId, observacao } = resultado.data;
+    const conferida = await conferirExcecao(
+      { tipoId, contraparte, postoOrigemId, observacao },
+      { pessoaId: pessoa.id, postoId, anterior: anterior ?? undefined },
+    );
 
-    if (!tipoId) {
-      return recusaDoLancamento("tipoId", "Escolha o tipo de excecao");
+    if (!conferida.ok) {
+      return recusaDoLancamento(conferida.campo, conferida.mensagem);
     }
 
-    const tipo = await tipoValido(tipoId, anterior?.tipoId === tipoId);
-
-    if (!tipo) {
-      return recusaDoLancamento("tipoId", "Tipo de excecao nao encontrado ou inativo");
-    }
-
-    const pedeContraparte = tipo.comportamento === "cobertura";
-    const aceitaContraparte = pedeContraparte || tipo.comportamento === "troca";
-    const aceitaOrigem = tipo.comportamento === "troca";
-    const outra = aceitaContraparte ? contraparte : null;
-    const origem = aceitaOrigem ? postoOrigemId : null;
-
-    if (pedeContraparte && !outra) {
-      return recusaDoLancamento("contraparte", "Informe quem faltou");
-    }
-
-    if (tipo.comportamento === "troca" && !outra && !origem) {
-      return recusaDoLancamento("contraparte", "Informe com quem trocou ou de qual posto veio");
-    }
-
-    if (outra && outra.id === pessoa.id) {
-      return recusaDoLancamento(
-        "contraparte",
-        pedeContraparte
-          ? "Quem faltou nao pode ser quem esta cobrindo"
-          : "A pessoa nao pode trocar com ela mesma",
-      );
-    }
-
-    if (origem && origem === postoId) {
-      return recusaDoLancamento("postoOrigemId", "O posto de origem e este mesmo posto");
-    }
-
-    const [contraparteOk, origemOk] = await Promise.all([
-      outra ? pessoaValida(outra, anterior?.contraparte === outra.id) : true,
-      origem ? cadastroValido(postos, origem, anterior?.postoOrigemId === origem) : true,
-    ]);
-
-    if (!contraparteOk) {
-      return recusaDoLancamento("contraparte", "Pessoa nao encontrada ou inativa");
-    }
-
-    if (!origemOk) {
-      return recusaDoLancamento("postoOrigemId", "Posto nao encontrado ou inativo");
-    }
-
-    detalhe = {
-      tipoId,
-      contraparteFuncionarioId: outra?.tipo === "funcionario" ? outra.id : null,
-      contraparteFreelancerId: outra?.tipo === "freelancer" ? outra.id : null,
-      postoOrigemId: origem,
-      observacao,
-    };
+    detalhe = conferida.detalhe;
+    comportamento = conferida.comportamento;
   }
 
   const valores = {
@@ -468,37 +357,20 @@ export async function salvarLancamento(
   // A pessoa da linha (ausente, na falta sem cobertura) e, na cobertura, quem
   // faltou. Conflito nao recusa: devolve a lista e espera a confirmacao.
   if (formData.get("confirmarConflito") !== "1") {
-    const comportamento = detalhe.tipoId
-      ? (await tipoValido(detalhe.tipoId, true))?.comportamento
-      : null;
-    const turno = {
-      lancamentoId: id ?? "novo",
+    const conflitos = await conflitosDosTurnos(
       data,
-      entrada,
-      saida,
-      postoId,
-      posto: "",
-      local: "",
-    };
-    const novos: Turno[] = [
-      {
-        ...turno,
-        pessoa: `${pessoa.tipo === "funcionario" ? "f" : "l"}:${pessoa.id}`,
-        nome: "",
-        presente: comportamento !== "falta_sem_cobertura",
-      },
-    ];
-    const faltou = detalhe.contraparteFuncionarioId
-      ? `f:${detalhe.contraparteFuncionarioId}`
-      : detalhe.contraparteFreelancerId
-        ? `l:${detalhe.contraparteFreelancerId}`
-        : null;
-
-    if (comportamento === "cobertura" && faltou) {
-      novos.push({ ...turno, pessoa: faltou, nome: "", presente: false });
-    }
-
-    const conflitos = await conflitosDosTurnos(data, novos, id);
+      turnosDoLancamento({
+        lancamentoId: id ?? "novo",
+        data,
+        postoId,
+        pessoa,
+        entrada,
+        saida,
+        comportamento,
+        detalhe,
+      }),
+      id,
+    );
 
     if (conflitos.length > 0) {
       return {
