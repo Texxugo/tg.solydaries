@@ -3,7 +3,7 @@
 > Documento vivo. Atualize junto com [CLAUDE.md](../CLAUDE.md) sempre que uma
 > decisao relevante for tomada.
 >
-> Ultima atualizacao: 2026-12-10 (coleta do efetivo pelos grupos de WhatsApp, fase 1).
+> Ultima atualizacao: 2026-12-10 (extracao do efetivo com o Claude, fase 2).
 
 ## 1. Visao geral
 
@@ -175,6 +175,13 @@ src/
         coletar.ts             # gravacao crua da mensagem (server-only)
         imagem.ts              # download da imagem para o banco (server-only)
         receber.ts             # o ramo de grupo do webhook, com after()
+        schema.ts  types.ts  queries.ts  actions.ts  components/
+      extracao/                # leitura das mensagens pelo Claude (fase 2)
+        prompt.ts              # regras, catalogo numerado e blocos das mensagens (puro)
+        saida.ts               # schema da resposta e traducao numero -> uuid (puro)
+        catalogo.ts            # postos, locais, tipos e pessoas numerados (server-only)
+        claude.ts              # a chamada a API (SDK, streaming, saida estruturada)
+        extrair.ts             # o job: dias prontos, reserva, chamada e gravacao
         schema.ts  types.ts  queries.ts  actions.ts  components/
     auth/
       schema.ts  types.ts  session.ts  login-lembrado.ts  queries.ts  actions.ts  components/
@@ -1544,6 +1551,39 @@ guardada crua (payload inteiro) e nasce `pendente`: a extracao (fase 2) le
 daqui. O download da imagem fica fora do tempo de resposta e nunca pede
 reentrega; falhou, a tela mostra o motivo e "Baixar de novo".
 
+### Extracao do efetivo (`POST /api/efetivos/extracao`, cron)
+
+```
+cron ─POST─> /api/efetivos/extracao   Authorization: Bearer EFETIVOS_EXTRACAO_SECRET
+                │ sem segredo -> 503 · token errado -> 401 · sem ANTHROPIC_API_KEY -> 503
+                ▼
+          extrairDiasProntos()
+                │ recuperarInterrompidas(): em_andamento ha > 15 min -> erro, mensagens -> pendente
+                │ lotesProntos(): (grupo ativo, dia no fuso do portal) com mensagem pendente,
+                │   ultima mensagem ha > EFETIVOS_EXTRACAO_ESPERA_MINUTOS, sem imagem baixando
+                │   (ate 30 min), no maximo 5, o mais antigo primeiro
+                │ montarCatalogo() uma vez (o mesmo texto -> cache do prompt)
+                ▼ para cada dia, um de cada vez
+          extrairLote()           (tambem chamado pelo "Extrair agora" da tela)
+                │ transacao curta: o dia inteiro do grupo (menos ignoradas);
+                │   sem texto nem imagem -> ignorada; insert extracao em_andamento
+                │   (indice parcial unico: outra execucao -> "ocupado");
+                │   mensagens -> em_extracao + extracao_id
+                │ lerComClaude()  fora de transacao: streaming, saida estruturada,
+                │   fallbacks "default", cache no system e no catalogo
+                │   ok -> interpretarSaida(): numero -> uuid, horario, data, alertas
+                │   transitorio (429, 5xx, conexao) -> extracao erro, mensagens -> pendente
+                │   permanente (4xx, recusa, cortada, fora do schema) -> mensagens -> erro
+                ▼ transacao: a_confirmar da leitura anterior do dia -> substituido
+                │            insert relatorios_efetivo + efetivos_extraidos
+                │            extracao concluida (resposta, tokens) · em_extracao -> extraida
+          200 { status, interrompidas, lotes: [...] }
+```
+
+O dia volta para a fila quando chega mensagem nova, quando uma mensagem e
+editada com texto diferente (`coletar.ts`) ou quando uma imagem que nao tinha
+baixado passa a baixar (`imagem.ts`). A leitura e sempre do dia inteiro.
+
 ### Gestao de acessos (`POST` de Server Action)
 
 1. `criarUsuario()` valida a entrada, confere que o login e livre, gera a senha
@@ -2339,6 +2379,35 @@ do grupo apaga a linha.
 Indices em `(grupo_efetivo_id, enviada_em)` e parcial em `enviada_em` onde
 `status = 'pendente'` (a fila da extracao).
 
+`mensagens_efetivo.extracao_id` (FK -> `extracoes_efetivo.id`, `set null`): a
+ultima extracao que leu a mensagem.
+
+### `extracoes_efetivo`, `relatorios_efetivo` e `efetivos_extraidos`
+
+`extracoes_efetivo`: `id`, `grupo_efetivo_id` (FK, `restrict`), `dia` (o dia do
+envio no fuso do portal), `status` (`em_andamento`/`concluida`/`erro`; unico
+parcial em `(grupo_efetivo_id, dia)` onde `em_andamento`), `mensagens`,
+`modelo`, `modelo_resposta`, `resposta` (`jsonb`, o JSON como veio, com os
+numeros da chamada), `erro`, `tokens_entrada`, `tokens_saida`,
+`tokens_cache_leitura`, `tokens_cache_escrita`, `solicitada_por` (FK
+`usuarios`, `set null`; nulo = job), `iniciada_em`, `concluida_em`.
+
+`relatorios_efetivo` (um posto numa data, de uma mensagem): `id`,
+`extracao_id` (FK, `cascade`), `mensagem_id` (FK `mensagens_efetivo`,
+`restrict`, anulavel), `ordem`, `posto_texto`, `posto_id` (FK, anulavel),
+`cidade`, `data`, `data_inferida`, `periodo` (`diurno`/`noturno`),
+`lideranca` (`jsonb`: papel, nome, `f:`/`l:`), `alertas` (`text[]`), `status`
+(`a_confirmar`, `confirmado`, `descartado`, `substituido`), `criado_em`.
+Indice parcial em `data` onde `a_confirmar` (a fila da revisao).
+
+`efetivos_extraidos` (o rascunho de um lancamento): `id`, `relatorio_id` (FK,
+`cascade`), `ordem`, `local_texto` + `local_id`, `vaga`, `funcionario_texto` +
+`funcionario_id`/`freelancer_id` (no maximo um), `possivel_freelancer`,
+`hora_entrada`/`hora_saida` (`time`, anulaveis), `escala`, `excecao` (enum
+`cobertura`/`ft`/`troca`/`sem_cobertura`) + `excecao_tipo_id` (FK
+`efetivo_tipos`), `excecao_cobrindo`, `excecao_texto_original`, `confianca`
+(`alta`/`media`/`baixa`).
+
 ### `regras_apontamento` e `regra_apontamento_excecoes`
 
 | Coluna                      | Tipo                  | Notas                                                         |
@@ -2555,6 +2624,10 @@ excecao e `usuarios.perfil = 'administrador'`, que vale por todas as areas.
 | Coleta de grupo no webhook do chatbot         | segunda URL de webhook                     | a Z-API so aceita uma URL "Ao receber" por instancia; o `isGroup` separa os dois ramos, cada um com o proprio interruptor                                 |
 | Imagem do grupo baixada para o banco          | pasta no servidor com o caminho na tabela  | mesmo motivo dos documentos: entra no backup e nao depende de pasta que o deploy preserve; o link da Z-API expira                                         |
 | 500 so quando a gravacao crua falha           | 200 sempre                                 | com o banco fora do ar a reentrega salva a mensagem, e o `message_id` unico impede duplicar; o resto (imagem) responde 200 e fica marcado na linha        |
+| Extracao por cron chamando uma rota           | timer dentro do processo do Next           | o deploy nao tem fila nem worker; a rota com segredo roda igual com um ou dois processos, e o indice parcial impede ler o mesmo dia duas vezes            |
+| Lote = dia inteiro do grupo                   | so as mensagens novas                      | a mensagem das 14h corrige a das 7h; lida sozinha nao diria isso. A leitura nova substitui os relatorios ainda nao confirmados                            |
+| Catalogo numerado a cada chamada              | uuids no prompt                            | numero custa uma fracao dos tokens e o modelo copia sem errar; numero fora do mapa vira alerta, em vez de gravar o id de outra pessoa                     |
+| Saida estruturada + conferencia no codigo     | so o prompt pedindo JSON                   | o schema garante a forma; o que ele nao garante (id fora do catalogo, "25:00", data impossivel) vira `null` e alerta, sem descartar a linha               |
 
 ## 8. Pendencias conhecidas
 

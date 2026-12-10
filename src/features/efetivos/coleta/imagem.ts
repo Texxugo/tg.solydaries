@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { mensagensEfetivo } from "@/db/schema";
@@ -170,6 +170,9 @@ export async function baixarImagemDaMensagem(mensagemId: string): Promise<Downlo
         imagemTamanho: baixado.bytes.byteLength,
         imagemStatus: "baixada",
         imagemErro: null,
+        // A extracao tira da fila a mensagem cuja imagem nao tinha baixado.
+        // Agora ha o que ler: ela volta, e o dia e lido de novo.
+        status: sql`case when ${mensagensEfetivo.status} in ('ignorada', 'extraida', 'erro') then 'pendente'::mensagem_efetivo_status else ${mensagensEfetivo.status} end`,
       })
       .where(eq(mensagensEfetivo.id, mensagemId));
 

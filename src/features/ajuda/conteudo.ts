@@ -764,9 +764,48 @@ export const AJUDA_DAS_AREAS: Record<AreaPortal, Ajuda> = {
         termos: [
           { termo: "Pendente", descricao: "Coletada e ainda nao lida pela extracao." },
           {
+            termo: "Extraida",
+            descricao: "Ja lida. Se o dia receber mensagem nova ou editada, ele e lido de novo.",
+          },
+          {
+            termo: "Ignorada",
+            descricao:
+              "Sem texto nem imagem para ler (audio, figurinha, imagem que nao baixou). Se a imagem baixar depois, a mensagem volta a fila.",
+          },
+          {
+            termo: "Erro",
+            descricao:
+              "A leitura falhou de um jeito que repetir sozinho nao resolve. O dia espera o Extrair agora.",
+          },
+          {
             termo: "Payload da Z-API",
             descricao:
               "O que a Z-API mandou, inteiro. Serve para conferir uma mensagem que a tela nao mostrou como esperado.",
+          },
+        ],
+      },
+      {
+        titulo: "Extracoes",
+        telas: ["/efetivos/grupos/"],
+        paragrafos: [
+          "O portal le sozinho o efetivo das mensagens: o Claude recebe todas as mensagens do grupo num dia, o cadastro de postos, locais, pessoas e tipos de excecao, e devolve os relatorios (um posto numa data) com as pessoas, os locais, os horarios e as excecoes. Nada vira lancamento sozinho: tudo fica A confirmar.",
+          "A leitura espera alguns minutos depois da ultima mensagem do grupo no dia, porque o lider costuma mandar o efetivo em partes. Mensagem nova ou editada depois disso faz o dia ser lido de novo, e os relatorios ainda nao confirmados da leitura anterior ficam como Substituido.",
+          "Na aba Extracoes ficam as leituras mais recentes do grupo, com os alertas e os registros de cada relatorio. Local e pessoa em italico nao casaram com o cadastro: aparece o texto que o lider escreveu. Extrair agora le o dia escolhido na hora, sem esperar — use depois de ajustar as observacoes do grupo ou quando uma leitura deu erro.",
+          'As observacoes do grupo (no cadastro do grupo) vao junto em toda leitura: escreva ali o que for proprio daquele grupo, como "a coluna Extensao de Horarios traz a escala".',
+        ],
+        termos: [
+          {
+            termo: "Confianca",
+            descricao:
+              "Alta quando posto, nome e horario bateram sem duvida; media quando houve correcao; baixa quando a leitura teve de adivinhar.",
+          },
+          {
+            termo: "Possivel freelancer",
+            descricao: "O nome nao casou com nenhum funcionario nem freelancer cadastrado.",
+          },
+          {
+            termo: "Data inferida",
+            descricao: "A mensagem nao dizia a data; valeu o dia em que ela chegou.",
           },
         ],
       },

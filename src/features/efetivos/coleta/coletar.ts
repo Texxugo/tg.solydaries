@@ -75,6 +75,10 @@ export async function coletarMensagemDeGrupo(
             texto: excluded("texto"),
             editadaEm: excluded("editada_em"),
             payload: excluded("payload"),
+            // Texto novo e outro efetivo: o dia precisa ser lido de novo,
+            // mesmo que ja tenha sido extraido (ou esteja sendo, agora). A
+            // reentrega da mesma edicao nao muda nada.
+            status: sql`case when ${mensagensEfetivo.texto} is distinct from excluded.texto then 'pendente'::mensagem_efetivo_status else ${mensagensEfetivo.status} end`,
           },
         })
         .returning({ id: mensagensEfetivo.id, imagemStatus: mensagensEfetivo.imagemStatus })

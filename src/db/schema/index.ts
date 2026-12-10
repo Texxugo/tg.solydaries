@@ -6,6 +6,7 @@ export * from "./competencias";
 export * from "./efetivos";
 export * from "./escalas";
 export * from "./eventos";
+export * from "./extracao-efetivos";
 export * from "./extras";
 export * from "./funcionarios";
 export * from "./movimentacoes";

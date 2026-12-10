@@ -302,6 +302,13 @@
       "when": 1796928228479,
       "tag": "0042_coleta_efetivos",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796929356789,
+      "tag": "0043_extracao_efetivos",
+      "breakpoints": true
     }
   ]
 }

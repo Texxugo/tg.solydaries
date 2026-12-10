@@ -13,6 +13,8 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { bytea } from "./colunas";
+// Ciclo de imports so dentro de `references(() => ...)`, avaliado depois dos dois modulos.
+import { extracoesEfetivo } from "./extracao-efetivos";
 import { postos } from "./postos";
 
 /**
@@ -162,6 +164,14 @@ export const mensagensEfetivo = pgTable(
     enviadaEm: timestamp("enviada_em", { withTimezone: true }).notNull(),
     recebidoEm: timestamp("recebido_em", { withTimezone: true }).notNull().defaultNow(),
     status: mensagemEfetivoStatusEnum("status").notNull().default("pendente"),
+    /**
+     * A ultima extracao que leu a mensagem (fase 2). Uma extracao le o dia
+     * inteiro do grupo, e nao so as pendentes: a mensagem das 14h pode corrigir
+     * a das 7h, e lida sozinha nao diria isso.
+     */
+    extracaoId: uuid("extracao_id").references(() => extracoesEfetivo.id, {
+      onDelete: "set null",
+    }),
   },
   (tabela) => [
     uniqueIndex("mensagens_efetivo_message_unico").on(tabela.messageId),

@@ -18,6 +18,7 @@ tomar uma decisao relevante.**
 | Acesso a dados  | Drizzle ORM + drizzle-kit (driver `pg`)                          | 0.45 / 0.31         |
 | Validacao       | Zod                                                              | 4.x                 |
 | Exportacao      | docx (Word) + exceljs (Excel) + pdf-lib (comprovantes)           | 9.7 / 4.4 / 1.17    |
+| IA              | `@anthropic-ai/sdk` (extracao do efetivo dos grupos)             | 1.20.0              |
 | Package manager | npm                                                              | 12.x                |
 
 Autenticacao e propria (sessao em banco + cookie httpOnly), sem biblioteca de
@@ -1763,6 +1764,81 @@ Regras:
 - **As telas sao da area `efetivos`**: a coleta e a primeira metade do
   lancamento, e nao um modulo a parte — sem area nova.
 
+### Extracao do efetivo com o Claude (fase 2)
+
+O job le as mensagens coletadas de cada grupo, por dia, com o Claude, e grava
+o que ele entendeu como **relatorios a confirmar**: o posto, a data, quem esteve
+em que local, em que horario e com que excecao. Nada vira lancamento em
+`efetivos` sozinho — confirmar e da fase 3.
+
+| Arquivo                                       | Papel                                                             |
+| --------------------------------------------- | ----------------------------------------------------------------- |
+| `efetivos/extracao/prompt.ts`                 | regras (system), catalogo numerado e blocos das mensagens (puro)  |
+| `efetivos/extracao/saida.ts`                  | schema da resposta e traducao numero -> uuid, com alertas (puro)  |
+| `efetivos/extracao/catalogo.ts`               | postos, locais, tipos de excecao e pessoas ativas, numerados      |
+| `efetivos/extracao/claude.ts`                 | a chamada a API do Claude (`server-only`)                         |
+| `efetivos/extracao/extrair.ts`                | o job: dias prontos, reserva, chamada e gravacao                  |
+| `efetivos/extracao/queries.ts`                | as extracoes do grupo para a tela                                 |
+| `efetivos/extracao/actions.ts`                | `extrairAgora`                                                    |
+| `src/db/schema/extracao-efetivos.ts`          | `extracoes_efetivo` + `relatorios_efetivo` + `efetivos_extraidos` |
+| `src/app/api/efetivos/extracao/route.ts`      | o job, chamado por cron com `Authorization: Bearer`               |
+| `src/app/(portal)/efetivos/grupos/[id]` (aba) | as extracoes do grupo e o "Extrair agora"                         |
+
+Regras:
+
+- **O lote e o dia inteiro do grupo, e nao so as mensagens novas.** A mensagem
+  das 14h pode corrigir a das 7h. Mensagem nova, mensagem editada com texto
+  diferente ou imagem que baixou depois devolvem o dia a fila; a leitura nova
+  marca `substituido` os relatorios ainda `a_confirmar` da anterior. O dia e o
+  do envio, no fuso do portal — e nao a data que o relatorio diz.
+- **O dia so e lido `EFETIVOS_EXTRACAO_ESPERA_MINUTOS` (10) depois da ultima
+  mensagem**, e sem imagem do dia ainda baixando (ate 30 minutos). O lider manda
+  o efetivo em partes; ler a cada parte custaria uma chamada por parte.
+- **O job e uma rota chamada por cron** (`POST /api/efetivos/extracao`), e nao
+  um timer no processo: o deploy nao tem fila nem worker. Sem
+  `EFETIVOS_EXTRACAO_SECRET` a rota responde 503; sem `ANTHROPIC_API_KEY` a
+  extracao inteira fica desligada (a coleta continua). Ate 5 dias por execucao,
+  um de cada vez.
+- **Dois leitores nunca pegam o mesmo dia**: a extracao nasce `em_andamento`, e
+  o indice parcial unico em `(grupo, dia)` recusa a segunda (`ocupado`). Presa
+  ha mais de 15 minutos (o processo caiu), vira `erro` e devolve as mensagens.
+- **A chamada fica fora de transacao.** A reserva (extracao + mensagens
+  `em_extracao`) e uma transacao curta antes; a gravacao (substituir, inserir,
+  concluir, `extraida`) e outra depois. Segurar uma transacao durante um minuto
+  de HTTP prenderia as linhas que o webhook grava.
+- **Erro transitorio volta para a fila; permanente espera o "Extrair agora".**
+  429, 5xx e queda de conexao (depois das duas repeticoes do SDK) devolvem as
+  mensagens a `pendente`. Chave recusada, 4xx, recusa do modelo, resposta
+  cortada ou fora do schema marcam `erro`: repetir a cada minuto so gastaria.
+- **O catalogo vai numerado (1, 2, 3...), e nao com uuids.** `saida.ts` traduz
+  de volta; numero fora do mapa vira `null` + alerta, em vez de gravar o id de
+  outra pessoa. O catalogo e ordenado e montado uma vez por execucao: e o bloco
+  com `cache_control`, junto com o system prompt.
+- **O posto da pessoa no catalogo e dica**, nao regra: o ultimo lancamento de
+  efetivo dos ultimos 90 dias e, sem ele, o grupo de contato do posto. A grade
+  ficou de fora porque e da competencia.
+- **Freelancers ativos entram no catalogo** (marcados): casar com um deles grava
+  `freelancer_id`, e so o nome que nao casa com ninguem e "possivel freelancer".
+- **Saida estruturada + conferencia no codigo.** O schema (`saida.ts`) garante a
+  forma; horario passa por `interpretarHora()` (o mesmo do lancamento), data por
+  `ehDataValida()`, e o que nao passa vira `null` com alerta — nada e descartado
+  em silencio. A resposta inteira fica em `extracoes_efetivo.resposta` (com os
+  numeros da chamada), para rever e para a fase 4.
+- **Relatorios de mensagens diferentes nao se juntam** (`mensagem_id` em cada
+  relatorio): duas mensagens com o mesmo posto e data podem ser correcao ou
+  duas pessoas, e quem decide e a revisao.
+- **Imagem vai em base64, ate 5 MB** (o limite da API; a coleta aceita 10). Maior
+  que isso, ou que nao baixou, vai como aviso no texto.
+- **O modelo padrao e o `claude-haiku-5-5`**, trocavel por
+  `EFETIVOS_EXTRACAO_MODELO`, com `effort: "medium"` explicito (e o padrao do
+  Haiku, mas nao o de todos os modelos). O pedido leva `fallbacks: "default"`
+  (beta `server-side-fallback-2026-07-01`), que faz a recusa por politica cair
+  no modelo de reserva **nos modelos que tem reserva** — o Haiku 5.5 nao tem, e
+  nele a recusa vira `erro`.
+- **O prompt em uso esta em `prompt.ts`.** O de `docs/efetivos/` e a origem, e
+  as diferencas estao anotadas la (regra 8 conforme o caso Treviso, posto do
+  grupo, ids numerados, sem cidade no catalogo).
+
 ### Apontamentos (fechamento da folha)
 
 O apontamento e o que cada funcionario tem a receber ou a descontar na
@@ -2086,6 +2162,18 @@ Regras:
   real.** Os campos lidos (`participantPhone`, `chatName`, `image.imageUrl`,
   `document.documentUrl`, `isEdit`) seguem a documentacao; o payload inteiro
   fica em `mensagens_efetivo.payload` e aparece na tela para conferir.
+- **A extracao precisa de um cron no servidor**, chamando
+  `POST /api/efetivos/extracao` com `Authorization: Bearer
+$EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
+  agora" le alguma coisa. A chamada responde quando termina (ate 5 dias, cada um
+  de segundos a um minuto): de ao `curl` um `--max-time` de 15 minutos.
+- **Nao procure o lancamento extraido em `efetivos`.** A extracao grava so
+  `relatorios_efetivo` e `efetivos_extraidos`, `a_confirmar`; virar lancamento e
+  da fase 3. Relatorio `substituido` e uma leitura velha do mesmo dia, e nao
+  erro.
+- **O prompt da extracao ainda nao foi medido contra os casos de teste com o
+  modelo de verdade.** O caminho inteiro foi conferido com um stub da API; a
+  qualidade da leitura e o que a fase 3 mede com `casos_teste_efetivos.json`.
 - **Mensagem de grupo nao cadastrado nao e recuperavel.** O portal so guarda o
   conteudo a partir do cadastro do grupo; `grupos_detectados` tem so o nome e a
   contagem.
@@ -2554,3 +2642,7 @@ Regras:
 | 2026-12-10 | Mensagem de grupo guardada crua, com o payload, e so de grupo cadastrado    | a leitura vem depois (fase 2) e o formato muda; de grupo nao cadastrado fica so o nome e a contagem, para o cadastro                             |
 | 2026-12-10 | Imagem do grupo baixada para o banco logo apos responder (`after()`)        | o link da Z-API expira; no banco entra no backup e nao depende de pasta, e o download nao segura a resposta ao webhook                           |
 | 2026-12-10 | Webhook de grupo responde 500 so se a gravacao crua falhar                  | a reentrega salva a mensagem com o banco fora do ar, e o `message_id` unico impede duplicar; falha da imagem fica marcada na linha               |
+| 2026-12-10 | Extracao do efetivo com o Claude por dia e grupo, gravada `a_confirmar`     | o lider manda o efetivo em partes e corrige depois; o dia inteiro lido de uma vez, e a leitura nova substitui a anterior nao confirmada          |
+| 2026-12-10 | Job de extracao como rota chamada por cron, com segredo                     | o deploy nao tem fila nem worker; o indice parcial de `em_andamento` impede ler o mesmo dia duas vezes                                           |
+| 2026-12-10 | Catalogo numerado na chamada, traduzido para uuid no codigo                 | numero custa menos tokens e o modelo copia sem errar; o que cai fora do mapa vira alerta, e nao o id de outra pessoa                             |
+| 2026-12-10 | Haiku 5.5 como modelo padrao da extracao, com `effort` explicito            | escolha do projeto: leitura de texto curto e repetitivo a uma fracao do custo; o modelo continua trocavel pelo `.env`                            |

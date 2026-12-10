@@ -3,6 +3,27 @@
 Usado pelo job que processa as mensagens vindas do webhook da Z-API.
 Modelo sugerido: claude-sonnet-5-5 (texto e imagem). Para print de planilha, enviar a imagem como bloco `image`.
 
+> **Este arquivo e a origem, e nao o prompt em uso.** O que o job manda ao
+> Claude esta em `src/features/efetivos/extracao/prompt.ts` (system, catalogo
+> e blocos das mensagens) e `saida.ts` (schema da resposta). As diferencas:
+>
+> - **Modelo:** `claude-haiku-5-5`, com `effort: "medium"`, trocavel por
+>   `EFETIVOS_EXTRACAO_MODELO` no `.env`.
+> - **Regra 8** ajustada ao caso Treviso de `casos_teste_efetivos.json`: o
+>   lider pode aparecer na lideranca e nos registros, e lider com horario e
+>   registro.
+> - **`POSTO_DO_GRUPO` e `OBSERVACOES_DO_GRUPO`** entram no cabecalho: o posto
+>   cadastrado no grupo vale quando a mensagem nao diz o posto (com alerta), e
+>   as observacoes do cadastro do grupo sao seguidas pelo modelo.
+> - **Cada relatorio diz de que mensagem veio** (campo `mensagem`, o numero da
+>   `--- MENSAGEM i`): mensagens diferentes nunca se juntam num relatorio.
+> - **Ids sao numeros da propria chamada** (1, 2, 3...), e nao uuids; o codigo
+>   traduz de volta, e numero fora da lista vira `null` com alerta.
+> - **POSTOS sem cidade:** a cidade sai so do texto da mensagem.
+> - **Freelancers ativos entram em FUNCIONARIOS**, marcados `freelancer: true`.
+> - **EVENTOS_EXCECAO traz o `comportamento`** de cada tipo.
+> - **O texto das mensagens e dado, e nao instrucao** (regra acrescentada).
+
 ## System prompt
 
 ```

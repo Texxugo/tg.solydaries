@@ -56,6 +56,32 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("true")
     .transform((valor) => valor === "true"),
+  /**
+   * A chave da API do Claude, que le o efetivo das mensagens dos grupos
+   * (`efetivos/extracao`, fase 2). **Opcional**, como a Z-API: sem ela a coleta
+   * continua guardando as mensagens e so a extracao fica parada. O SDK da
+   * Anthropic le a variavel sozinho; ela esta aqui para o portal saber se a
+   * extracao esta ligada.
+   */
+  ANTHROPIC_API_KEY: opcional,
+  /**
+   * O segredo do job de extracao (`POST /api/efetivos/extracao`), chamado por
+   * um cron do servidor. Sem ele a rota fica desligada (503) — o botao "Extrair
+   * agora" da tela continua funcionando, porque ali quem chama ja tem sessao.
+   */
+  EFETIVOS_EXTRACAO_SECRET: opcional,
+  /**
+   * O modelo que le as mensagens. O padrao e o Haiku 5.5 (escolha do projeto:
+   * a leitura e de texto curto e repetitivo, e ele custa uma fracao do Sonnet);
+   * trocar e mudar so esta variavel.
+   */
+  EFETIVOS_EXTRACAO_MODELO: z.string().trim().min(1).default("claude-haiku-5-5"),
+  /**
+   * Quantos minutos depois da **ultima** mensagem do grupo no dia a extracao
+   * espera. O lider manda o efetivo em pedacos (a tabela, depois a correcao, o
+   * print); ler na primeira mensagem custaria uma extracao por pedaco.
+   */
+  EFETIVOS_EXTRACAO_ESPERA_MINUTOS: z.coerce.number().int().min(1).max(240).default(10),
   DATABASE_URL: z
     .string()
     .min(1, "DATABASE_URL e obrigatoria")

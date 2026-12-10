@@ -1,12 +1,11 @@
 import "server-only";
 
-import { createHash, timingSafeEqual } from "node:crypto";
-
 import type { NextRequest } from "next/server";
 
 import { receberMensagemDeGrupo } from "@/features/efetivos/coleta/receber";
 import { ehMensagemDeGrupo } from "@/features/efetivos/coleta/webhook";
 import { env } from "@/lib/env";
+import { segredoConfere } from "@/lib/segredo";
 
 import { processarMensagem } from "./processar";
 import { lerWebhook } from "./webhook";
@@ -40,18 +39,6 @@ const CORPO_MAXIMO = 256 * 1024;
 
 function resposta(status: number, corpo: object) {
   return Response.json(corpo, { status, headers: { "Cache-Control": "no-store" } });
-}
-
-/** Comparacao em tempo constante: os digests tem sempre o mesmo tamanho. */
-function segredoConfere(recebido: string | null, esperado: string) {
-  if (!recebido) {
-    return false;
-  }
-
-  const a = createHash("sha256").update(recebido).digest();
-  const b = createHash("sha256").update(esperado).digest();
-
-  return timingSafeEqual(a, b);
 }
 
 /** As chaves do payload (dois niveis) e os campos de tipo, sem nenhum valor pessoal. */
