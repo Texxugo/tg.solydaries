@@ -16,7 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { gruposEfetivo, mensagensEfetivo } from "./coleta-efetivos";
-import { efetivoTipos, locais } from "./efetivos";
+import { efetivoTipos, efetivos, locais } from "./efetivos";
 import { funcionarios } from "./funcionarios";
 import { postos } from "./postos";
 import { freelancers } from "./preenchimento";
@@ -155,6 +155,12 @@ export const relatoriosEfetivo = pgTable(
       .notNull()
       .default(sql`'{}'::text[]`),
     status: relatorioEfetivoStatusEnum("status").notNull().default("a_confirmar"),
+    /**
+     * Quem confirmou ou descartou na revisao, e quando. Nulos enquanto
+     * `a_confirmar` — e no `substituido`, que e o job, e nao uma pessoa.
+     */
+    revisadoPor: uuid("revisado_por").references(() => usuarios.id, { onDelete: "set null" }),
+    revisadoEm: timestamp("revisado_em", { withTimezone: true }),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   },
   (tabela) => [
@@ -221,6 +227,14 @@ export const efetivosExtraidos = pgTable(
     excecaoCobrindo: text("excecao_cobrindo"),
     excecaoTextoOriginal: text("excecao_texto_original"),
     confianca: efetivoExtraidoConfiancaEnum("confianca").notNull(),
+    /**
+     * O lancamento em que este registro virou na confirmacao. Nulo no registro
+     * desmarcado (nao era efetivo), no que ja estava lancado e no relatorio que
+     * nao foi confirmado. E o par "o que o Claude leu" x "o que se gravou" que
+     * a fase 4 usa como correcao. `set null`: apagar o lancamento depois nao
+     * apaga o que foi extraido.
+     */
+    efetivoId: uuid("efetivo_id").references(() => efetivos.id, { onDelete: "set null" }),
   },
   (tabela) => [
     index("efetivos_extraidos_relatorio").on(tabela.relatorioId),

@@ -1595,6 +1595,7 @@ exportacao XLS entrega os lancamentos de um periodo para quem monta a escala.
 | `efetivos/components/painel-do-dia.tsx`           | postos sem efetivo, faltas e conflitos da data                         |
 | `efetivos/components/aviso-de-conflito.tsx`       | o aviso que pede "Lancar mesmo assim"                                  |
 | `efetivos/exportacao.ts`                          | a planilha dos lancamentos de um periodo (`server-only`)               |
+| `efetivos/validacao.ts`                           | conferencias do lancamento: pessoa, excecao, turnos (`server-only`)    |
 | `efetivos/components/exportar-efetivos.tsx`       | o botao "Exportar XLS": periodo, posto e o download                    |
 | `src/db/schema/efetivos.ts`                       | `locais` + `efetivo_tipos` + `efetivos` (os lancamentos)               |
 | `src/app/(portal)/efetivos/**`                    | lancamento, exportacao (`/exportar`) e cadastros                       |
@@ -1769,7 +1770,7 @@ Regras:
 O job le as mensagens coletadas de cada grupo, por dia, com o Claude, e grava
 o que ele entendeu como **relatorios a confirmar**: o posto, a data, quem esteve
 em que local, em que horario e com que excecao. Nada vira lancamento em
-`efetivos` sozinho — confirmar e da fase 3.
+`efetivos` sozinho — quem confirma e a revisao (fase 3).
 
 | Arquivo                                       | Papel                                                             |
 | --------------------------------------------- | ----------------------------------------------------------------- |
@@ -1838,6 +1839,65 @@ Regras:
 - **O prompt em uso esta em `prompt.ts`.** O de `docs/efetivos/` e a origem, e
   as diferencas estao anotadas la (regra 8 conforme o caso Treviso, posto do
   grupo, ids numerados, sem cidade no catalogo).
+
+### Revisao do efetivo extraido (fase 3)
+
+Cada relatorio que a extracao gravou `a_confirmar` vira um formulario ja
+preenchido, ao lado da mensagem de origem: posto, data e uma linha por pessoa
+(pessoa, local, entrada, saida e excecao). Quem revisa corrige o que a leitura
+errou e confirma; so entao as linhas viram lancamentos em `efetivos`.
+
+| Arquivo                                | Papel                                                            |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| `efetivos/revisao/sugestoes.ts`        | casar por nome pessoa, local, posto e tipo de excecao (puro)     |
+| `efetivos/revisao/queries.ts`          | a fila, a contagem e `obterRelatorioParaRevisar`                 |
+| `efetivos/revisao/actions.ts`          | `confirmarRelatorio`, `descartarRelatorio`, `reabrirRelatorio`   |
+| `efetivos/revisao/components/`         | fila, formulario, painel da mensagem e relatorio ja revisado     |
+| `efetivos/validacao.ts`                | as conferencias que o lancamento, o D-2 e a revisao compartilham |
+| `src/app/(portal)/efetivos/revisao/**` | a fila (`/efetivos/revisao`) e cada relatorio (`/revisao/[id]`)  |
+| `scripts/casos-efetivos.mts`           | `npm run efetivos:casos`: o prompt contra os casos de teste      |
+
+Regras:
+
+- **Confirmar grava pelo mesmo crivo do lancamento a mao.** Pessoa e local
+  ativos, posto ativo, a excecao conferida por `conferirExcecao()` (cobertura
+  pede quem faltou; troca pede com quem ou de que posto) e o conflito de
+  horario pedindo "Confirmar mesmo assim". As conferencias moram em
+  `efetivos/validacao.ts`, e nao em `actions.ts`: num arquivo `"use server"`
+  toda funcao exportada seria um endpoint publico.
+- **O formulario e a correcao.** Nao ha "aprovar linha" e "corrigir depois": a
+  linha errada se arruma ali mesmo, a que nao deve entrar se desmarca, e a
+  pessoa que a leitura esqueceu entra por "Adicionar linha". O erro volta por
+  linha (pela `chave`), e o resto do formulario fica como estava.
+- **O que o Claude nao casou, a tela tenta casar por nome — so com candidato
+  unico.** `casarPorNome()` exige duas palavras, a primeira igual e todas
+  contidas; dois "Joao Silva" e nenhuma sugestao. A sugestao vem marcada, para
+  nao passar por leitura do modelo. O posto, sem casamento, cai no posto do
+  grupo.
+- **Quem ja foi lancado no posto e na data vem desmarcado.** E o que impede que
+  o segundo relatorio do mesmo dia (ou o lancamento a mao) dobre a pessoa; o
+  `on conflict do nothing` do insert e so a rede.
+- **Confirmar e uma transacao com o relatorio `for update`.** Duas pessoas
+  revisando o mesmo relatorio: a segunda recebe "ja foi revisado", e nao um
+  segundo lote de lancamentos.
+- **O lancamento lembra de onde veio** (`efetivos.relatorio_efetivo_id`) e o
+  registro extraido aponta para o lancamento (`efetivos_extraidos.efetivo_id`).
+  Os dois lados sao "o que o Claude leu" x "o que foi gravado" — a correcao que
+  a fase 4 vai usar como exemplo. Ambos `set null`: apagar o lancamento nao
+  apaga o relatorio.
+- **Confirmado nao se edita na revisao.** A tela mostra o que foi lancado e o
+  que a leitura entendeu, lado a lado, so leitura; corrigir depois e na tela do
+  dia, como qualquer lancamento. Descartado se reabre; confirmado, nao.
+- **Depois de confirmar ou descartar, a tela vai para o proximo da fila**
+  (o dia mais recente primeiro, e dentro dele a ordem das mensagens), e volta
+  para a fila quando nao ha mais nenhum.
+- **`npm run efetivos:casos` roda o prompt contra
+  `docs/efetivos/casos_teste_efetivos.json`**, com o mesmo `montarCatalogo()`,
+  `blocosDasMensagens()` e `lerComClaude()` do job, e imprime o placar de cada
+  caso. Cada execucao e uma chamada paga por caso (`--caso N` roda um so).
+  Fica fora do `npm test`/CI de proposito. O caso pode trazer `mensagens` (a
+  entrada partida em varias mensagens, como chega do grupo); sem o campo, vale
+  `entrada` como uma mensagem so.
 
 ### Apontamentos (fechamento da folha)
 
@@ -2167,13 +2227,15 @@ Regras:
 $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   agora" le alguma coisa. A chamada responde quando termina (ate 5 dias, cada um
   de segundos a um minuto): de ao `curl` um `--max-time` de 15 minutos.
-- **Nao procure o lancamento extraido em `efetivos`.** A extracao grava so
-  `relatorios_efetivo` e `efetivos_extraidos`, `a_confirmar`; virar lancamento e
-  da fase 3. Relatorio `substituido` e uma leitura velha do mesmo dia, e nao
-  erro.
+- **O lancamento extraido so existe em `efetivos` depois da revisao.** A
+  extracao grava `relatorios_efetivo` e `efetivos_extraidos`, `a_confirmar`;
+  confirmar em `/efetivos/revisao` e o que cria as linhas (com
+  `relatorio_efetivo_id`). Relatorio `substituido` e uma leitura velha do mesmo
+  dia, e nao erro.
 - **O prompt da extracao ainda nao foi medido contra os casos de teste com o
-  modelo de verdade.** O caminho inteiro foi conferido com um stub da API; a
-  qualidade da leitura e o que a fase 3 mede com `casos_teste_efetivos.json`.
+  modelo de verdade.** O caminho inteiro foi conferido com um stub da API; com
+  `ANTHROPIC_API_KEY` no `.env`, `npm run efetivos:casos` faz essa medicao (e
+  gasta uma chamada por caso).
 - **Mensagem de grupo nao cadastrado nao e recuperavel.** O portal so guarda o
   conteudo a partir do cadastro do grupo; `grupos_detectados` tem so o nome e a
   contagem.
@@ -2646,3 +2708,8 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-10 | Job de extracao como rota chamada por cron, com segredo                     | o deploy nao tem fila nem worker; o indice parcial de `em_andamento` impede ler o mesmo dia duas vezes                                           |
 | 2026-12-10 | Catalogo numerado na chamada, traduzido para uuid no codigo                 | numero custa menos tokens e o modelo copia sem errar; o que cai fora do mapa vira alerta, e nao o id de outra pessoa                             |
 | 2026-12-10 | Haiku 5.5 como modelo padrao da extracao, com `effort` explicito            | escolha do projeto: leitura de texto curto e repetitivo a uma fracao do custo; o modelo continua trocavel pelo `.env`                            |
+| 2026-12-10 | Revisao do relatorio extraido como formulario preenchido                    | corrigir e aprovar no mesmo gesto, ao lado da mensagem; aprovar linha a linha deixaria a correcao para outra tela                                |
+| 2026-12-10 | Sugestao por nome so com candidato unico                                    | um palpite preenchido parece certo e passa pela revisao; ambiguo fica em branco                                                                  |
+| 2026-12-10 | Conferencias do lancamento em `efetivos/validacao.ts`                       | lancamento, D-2 e confirmacao gravam na mesma tabela; uma copia por action divergiria na primeira mudanca                                        |
+| 2026-12-10 | Lancamento e registro extraido ligados nos dois sentidos                    | "o que o Claude leu" x "o que foi gravado" e a correcao que a fase 4 usa como exemplo                                                            |
+| 2026-12-10 | Casos de teste do prompt num script manual, fora do CI                      | cada caso e uma chamada paga; o script usa o mesmo codigo do job e mede quando alguem pede                                                       |

@@ -59,7 +59,7 @@ export const situacaoSchema = z.object({
 });
 
 /** O horario digitado, ja interpretado ("0730" -> "07:30"). */
-const horaSchema = z.string().transform((texto, contexto) => {
+export const horaSchema = z.string().transform((texto, contexto) => {
   const hora = interpretarHora(texto);
 
   if (!hora) {
@@ -127,7 +127,7 @@ export const nomeFreelancerSchema = z
   .max(80, "O nome pode ter no maximo 80 caracteres");
 
 /** Pessoa `f:`/`l:` ja lida; o resto e recusado. */
-const pessoaSchema = z.string().transform((valor, contexto) => {
+export const pessoaSchema = z.string().transform((valor, contexto) => {
   const pessoa = lerColaborador(valor);
 
   if (!pessoa) {

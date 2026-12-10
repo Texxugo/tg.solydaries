@@ -3,7 +3,7 @@
 > Documento vivo. Atualize junto com [CLAUDE.md](../CLAUDE.md) sempre que uma
 > decisao relevante for tomada.
 >
-> Ultima atualizacao: 2026-12-10 (extracao do efetivo com o Claude, fase 2).
+> Ultima atualizacao: 2026-12-10 (revisao do efetivo extraido, fase 3).
 
 ## 1. Visao geral
 
@@ -183,6 +183,10 @@ src/
         claude.ts              # a chamada a API (SDK, streaming, saida estruturada)
         extrair.ts             # o job: dias prontos, reserva, chamada e gravacao
         schema.ts  types.ts  queries.ts  actions.ts  components/
+      revisao/                 # revisao e confirmacao dos relatorios (fase 3)
+        sugestoes.ts           # casar por nome o que o Claude nao casou (puro)
+        schema.ts  types.ts  queries.ts  actions.ts  components/
+      validacao.ts             # conferencias do lancamento, compartilhadas (server-only)
     auth/
       schema.ts  types.ts  session.ts  login-lembrado.ts  queries.ts  actions.ts  components/
     acessos/
@@ -1584,6 +1588,36 @@ O dia volta para a fila quando chega mensagem nova, quando uma mensagem e
 editada com texto diferente (`coletar.ts`) ou quando uma imagem que nao tinha
 baixado passa a baixar (`imagem.ts`). A leitura e sempre do dia inteiro.
 
+### Revisao do efetivo extraido (`/efetivos/revisao`)
+
+```
+/efetivos/revisao          fila: relatorios por status (a confirmar, confirmado, descartado)
+        │
+        ▼
+/efetivos/revisao/[id]     obterRelatorioParaRevisar()
+        │ mensagem (texto, imagem), alertas, lideranca
+        │ linhas = efetivos_extraidos + sugestoes onde o Claude nao casou
+        │   (pessoa, local e quem faltou por nome; tipo pelo comportamento;
+        │    posto pelo nome ou o do grupo) · ja lancada no posto e data -> desmarcada
+        ▼
+confirmarRelatorio()       cada linha: Zod -> pessoa/local ativos -> conferirExcecao()
+        │                  conflito (no banco e dentro do relatorio) -> pede confirmacao
+        ▼ transacao: relatorio `for update`, ainda a_confirmar
+        │   insert efetivos (relatorio_efetivo_id) on conflict do nothing
+        │   efetivos_extraidos.efetivo_id = o lancamento gravado
+        │   relatorio -> confirmado (revisado_por, revisado_em)
+        ▼
+  proximo a confirmar da fila (ou a fila)
+
+descartarRelatorio()  a_confirmar -> descartado (nada lancado)
+reabrirRelatorio()    descartado -> a_confirmar
+```
+
+As conferencias do lancamento (`pessoaValida`, `cadastroValido`,
+`conferirExcecao`, `turnosDoLancamento`, `conflitosDosTurnos`) moram em
+`efetivos/validacao.ts` e servem o lancamento um a um, o rascunho de D-2 e a
+confirmacao: as tres portas de entrada em `efetivos` conferem igual.
+
 ### Gestao de acessos (`POST` de Server Action)
 
 1. `criarUsuario()` valida a entrada, confere que o login e livre, gera a senha
@@ -2406,7 +2440,14 @@ Indice parcial em `data` onde `a_confirmar` (a fila da revisao).
 `hora_entrada`/`hora_saida` (`time`, anulaveis), `escala`, `excecao` (enum
 `cobertura`/`ft`/`troca`/`sem_cobertura`) + `excecao_tipo_id` (FK
 `efetivo_tipos`), `excecao_cobrindo`, `excecao_texto_original`, `confianca`
-(`alta`/`media`/`baixa`).
+(`alta`/`media`/`baixa`), `efetivo_id` (FK `efetivos`, `set null`: o
+lancamento em que o registro virou na confirmacao).
+
+A revisao (fase 3) acrescenta `relatorios_efetivo.revisado_por` (FK
+`usuarios`, `set null`) e `revisado_em`, e `efetivos.relatorio_efetivo_id` (FK,
+`set null`, com indice parcial onde nao nulo): o relatorio que o lancamento
+confirmou, inclusive as linhas acrescentadas na revisao. Os dois lados juntos
+sao "o que o Claude leu" x "o que se gravou", que a fase 4 usa como correcao.
 
 ### `regras_apontamento` e `regra_apontamento_excecoes`
 
@@ -2628,6 +2669,10 @@ excecao e `usuarios.perfil = 'administrador'`, que vale por todas as areas.
 | Lote = dia inteiro do grupo                   | so as mensagens novas                      | a mensagem das 14h corrige a das 7h; lida sozinha nao diria isso. A leitura nova substitui os relatorios ainda nao confirmados                            |
 | Catalogo numerado a cada chamada              | uuids no prompt                            | numero custa uma fracao dos tokens e o modelo copia sem errar; numero fora do mapa vira alerta, em vez de gravar o id de outra pessoa                     |
 | Saida estruturada + conferencia no codigo     | so o prompt pedindo JSON                   | o schema garante a forma; o que ele nao garante (id fora do catalogo, "25:00", data impossivel) vira `null` e alerta, sem descartar a linha               |
+| Revisao com o formulario preenchido           | lista de registros para aprovar ou recusar | o que a leitura errou se corrige no mesmo gesto da aprovacao; aprovar e recusar obrigaria a corrigir depois, na tela do dia, longe da mensagem            |
+| Sugestao por nome so com candidato unico      | o candidato mais parecido                  | um palpite preenchido parece certo e passa pela revisao; dois "Joao" e nenhuma sugestao                                                                   |
+| Conferencias do lancamento num modulo so      | uma copia por action                       | lancamento, D-2 e confirmacao gravam na mesma tabela; a regra da excecao divergiria na primeira mudanca                                                   |
+| Casos de teste num script no Node puro        | Vitest / rota no portal                    | cada caso e uma chamada paga; script manual, com o mesmo codigo do job, mede sem entrar em CI nem ficar exposto como endpoint                             |
 
 ## 8. Pendencias conhecidas
 

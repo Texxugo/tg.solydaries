@@ -790,7 +790,7 @@ export const AJUDA_DAS_AREAS: Record<AreaPortal, Ajuda> = {
         paragrafos: [
           "O portal le sozinho o efetivo das mensagens: o Claude recebe todas as mensagens do grupo num dia, o cadastro de postos, locais, pessoas e tipos de excecao, e devolve os relatorios (um posto numa data) com as pessoas, os locais, os horarios e as excecoes. Nada vira lancamento sozinho: tudo fica A confirmar.",
           "A leitura espera alguns minutos depois da ultima mensagem do grupo no dia, porque o lider costuma mandar o efetivo em partes. Mensagem nova ou editada depois disso faz o dia ser lido de novo, e os relatorios ainda nao confirmados da leitura anterior ficam como Substituido.",
-          "Na aba Extracoes ficam as leituras mais recentes do grupo, com os alertas e os registros de cada relatorio. Local e pessoa em italico nao casaram com o cadastro: aparece o texto que o lider escreveu. Extrair agora le o dia escolhido na hora, sem esperar — use depois de ajustar as observacoes do grupo ou quando uma leitura deu erro.",
+          "Na aba Extracoes ficam as leituras mais recentes do grupo, com os alertas e os registros de cada relatorio, e o link Revisar de cada um. Local e pessoa em italico nao casaram com o cadastro: aparece o texto que o lider escreveu. Extrair agora le o dia escolhido na hora, sem esperar — use depois de ajustar as observacoes do grupo ou quando uma leitura deu erro.",
           'As observacoes do grupo (no cadastro do grupo) vao junto em toda leitura: escreva ali o que for proprio daquele grupo, como "a coluna Extensao de Horarios traz a escala".',
         ],
         termos: [
@@ -806,6 +806,30 @@ export const AJUDA_DAS_AREAS: Record<AreaPortal, Ajuda> = {
           {
             termo: "Data inferida",
             descricao: "A mensagem nao dizia a data; valeu o dia em que ela chegou.",
+          },
+        ],
+      },
+      {
+        titulo: "Revisao do efetivo",
+        telas: ["/efetivos/revisao", "/efetivos/revisao/"],
+        paragrafos: [
+          "Cada relatorio lido do WhatsApp (um posto numa data, de uma mensagem) passa por aqui antes de virar lancamento. O botao Revisar do WhatsApp, na tela de efetivos, abre a fila; o numero ao lado e quantos estao A confirmar.",
+          "Ao abrir um relatorio, a mensagem fica a esquerda, como chegou, com os alertas da leitura. A direita, o posto, a data e uma linha por pessoa, ja preenchidas: pessoa, local, entrada, saida e excecao. Embaixo de cada linha aparece o que a mensagem dizia, para conferir.",
+          'Onde a leitura nao reconheceu o cadastro, o portal sugere pelo nome — so quando um nome, e so um, combina — e o campo avisa "Sugerida pelo nome". Nome que nao existe no cadastro se resolve no proprio campo, com Inserir como freelancer.',
+          "Desmarque a linha que nao deve ser lancada. Adicionar linha inclui quem a leitura deixou passar, e o lider citado sem horario tem um botao proprio para virar linha.",
+          "Confirmar grava as linhas marcadas no lancamento do dia, com as mesmas regras de quem lanca a mao: a excecao pede o que o tipo pede, e o mesmo horario em outro posto pede confirmacao. Quem ja estava lancado no posto e na data vem desmarcado, e se for marcado assim mesmo nao e duplicado. Depois de confirmar, a tela segue para o proximo da fila.",
+          "Descartar tira o relatorio da fila sem lancar nada — o aviso que foi lido como escala, a repeticao de outro relatorio. O descartado por engano volta com Voltar para a fila. O confirmado nao volta: a correcao e feita no lancamento do dia.",
+        ],
+        termos: [
+          {
+            termo: "Para olhar",
+            descricao:
+              "Na fila: linhas sem pessoa ou local reconhecidos, sem horario ou com confianca baixa, e os alertas da leitura.",
+          },
+          {
+            termo: "Substituido",
+            descricao:
+              "A mensagem foi editada, ou chegou outra no mesmo dia, e uma leitura mais nova tomou o lugar deste relatorio.",
           },
         ],
       },

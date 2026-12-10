@@ -13,6 +13,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { relatoriosEfetivo } from "./extracao-efetivos";
 import { funcionarios } from "./funcionarios";
 import { postos } from "./postos";
 import { freelancers } from "./preenchimento";
@@ -145,6 +146,14 @@ export const efetivos = pgTable(
     /** Na troca: o posto de onde a pessoa veio cobrir este. */
     postoOrigemId: uuid("posto_origem_id").references(() => postos.id, { onDelete: "restrict" }),
     observacao: text("observacao"),
+    /**
+     * O relatorio extraido do WhatsApp que este lancamento confirmou. Nulo no
+     * lancamento digitado. Inclui as linhas acrescentadas na revisao, que nao
+     * vieram de registro extraido nenhum — e o que a leitura deixou passar.
+     */
+    relatorioEfetivoId: uuid("relatorio_efetivo_id").references(() => relatoriosEfetivo.id, {
+      onDelete: "set null",
+    }),
     criadoPor: uuid("criado_por").references(() => usuarios.id, { onDelete: "set null" }),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
     atualizadoPor: uuid("atualizado_por").references(() => usuarios.id, { onDelete: "set null" }),
@@ -172,6 +181,10 @@ export const efetivos = pgTable(
     index("efetivos_data_posto").on(tabela.data, tabela.postoId),
     // A ordem dos locais conta os lancamentos do posto por local.
     index("efetivos_posto_local").on(tabela.postoId, tabela.localId),
+    // Os lancamentos de um relatorio (a revisao e a fase 4).
+    index("efetivos_relatorio")
+      .on(tabela.relatorioEfetivoId)
+      .where(sql`${tabela.relatorioEfetivoId} is not null`),
     // O mesmo lancamento nao entra duas vezes (o Enter apertado duas vezes).
     // Parciais porque uma das duas colunas de pessoa e sempre nula.
     uniqueIndex("efetivos_funcionario_unico")

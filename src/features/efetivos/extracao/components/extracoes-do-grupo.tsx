@@ -1,6 +1,8 @@
 import { AlertTriangle } from "lucide-react";
+import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
+import { hrefDoRelatorio } from "@/features/efetivos/revisao/types";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
@@ -114,6 +116,12 @@ function Relatorio({ relatorio }: { relatorio: RelatorioExtraidoNaTela }) {
         <Badge variant={apagado ? "ghost" : "outline"}>
           {STATUS_DO_RELATORIO[relatorio.status]}
         </Badge>
+        <Link
+          href={hrefDoRelatorio(relatorio.id)}
+          className="ml-auto underline-offset-4 hover:underline"
+        >
+          {relatorio.status === "a_confirmar" ? "Revisar" : "Abrir"}
+        </Link>
       </summary>
 
       <div className="space-y-3 border-t px-3 py-3">

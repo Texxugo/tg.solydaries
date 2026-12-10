@@ -55,6 +55,10 @@
     {
       "nome": "Transportadora Contatto - duas mensagens do mesmo dia com nomes diferentes",
       "entrada": "Efetivo Diurno - Transportadora Contatto Dia 03 de Dezembro de 2026 - Quinta-feira\nPortaria Social: Thiago Piovani das 06h00min as 18h00min\n\nEfetivo diurno Transportadora Contatto Dia 03 de Dezembro de 2026 - Quinta-feira\nPortaria social: Marcia Andrade das 6:00min as 18h00min.",
+      "mensagens": [
+        "Efetivo Diurno - Transportadora Contatto Dia 03 de Dezembro de 2026 - Quinta-feira\nPortaria Social: Thiago Piovani das 06h00min as 18h00min",
+        "Efetivo diurno Transportadora Contatto Dia 03 de Dezembro de 2026 - Quinta-feira\nPortaria social: Marcia Andrade das 6:00min as 18h00min."
+      ],
       "esperado": {
         "relatorios": [
           {
