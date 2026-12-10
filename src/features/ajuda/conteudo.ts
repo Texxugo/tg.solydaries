@@ -716,6 +716,61 @@ export const AJUDA_DAS_AREAS: Record<AreaPortal, Ajuda> = {
         notas: ["O periodo pode ter ate 93 dias; um periodo maior e recusado antes do download."],
       },
       {
+        titulo: "Grupos do WhatsApp",
+        telas: ["/efetivos/grupos"],
+        paragrafos: [
+          "Os lideres mandam o efetivo do dia nos grupos de WhatsApp dos postos. O portal guarda as mensagens dos grupos cadastrados aqui, como chegaram — texto, tabela colada ou print da planilha —, para o lancamento ser montado a partir delas.",
+          "Grupo que nao esta cadastrado nao tem nada guardado. Ele aparece em Mandaram mensagem e nao estao cadastrados, com o nome e quantas mensagens mandou: Cadastrar abre o formulario ja com o ID do grupo e o nome. As mensagens passam a ser guardadas a partir do cadastro; as anteriores nao voltam.",
+        ],
+        passos: [
+          "Peca ao lider que mande uma mensagem qualquer no grupo (ou espere o efetivo do dia).",
+          "Recarregue esta tela: o grupo aparece em Mandaram mensagem e nao estao cadastrados.",
+          "Clique em Cadastrar, confira o nome, escolha o posto padrao e salve.",
+        ],
+        termos: [
+          {
+            termo: "Posto padrao",
+            descricao:
+              "O posto de que o grupo costuma mandar o efetivo. E so uma sugestao: um grupo pode mandar o efetivo de mais de um posto.",
+          },
+          {
+            termo: "Observacoes para a extracao",
+            descricao:
+              "O que precisa ser sabido para ler as mensagens deste grupo (ex.: o lider manda o diurno e o noturno numa mensagem so). Sera usado pela leitura automatica das mensagens.",
+          },
+          {
+            termo: "Coletar as mensagens deste grupo",
+            descricao:
+              "Desmarcado, o grupo continua cadastrado, mas as mensagens novas deixam de ser guardadas. As ja coletadas continuam la.",
+          },
+          {
+            termo: "Ocultar",
+            descricao:
+              "Tira da lista um grupo que nunca vai ser acompanhado (um grupo que nao e de posto). Mostrar ocultos traz de volta.",
+          },
+        ],
+        notas: [
+          "O numero da Z-API precisa estar no grupo. A Z-API chama o portal pela mesma URL do chatbot de ponto (Ao receber); nao ha outra URL a configurar.",
+        ],
+      },
+      {
+        titulo: "Mensagens coletadas",
+        telas: ["/efetivos/grupos/"],
+        paragrafos: [
+          "As mensagens do grupo, as mais recentes primeiro, com quem mandou e quando. O texto aparece exatamente como chegou, com as quebras de linha e as tabulacoes da tabela colada. Filtre por dia ou por status.",
+          "A imagem (o print da planilha) e baixada para o portal assim que a mensagem chega, porque o link do WhatsApp expira. Se o download falhou, a mensagem mostra o motivo e o botao Baixar de novo — que so funciona enquanto o link ainda valer.",
+          "Mensagem editada no WhatsApp mostra o texto novo, com a data da edicao e o texto original guardado abaixo.",
+        ],
+        termos: [
+          { termo: "Pendente", descricao: "Coletada e ainda nao lida pela extracao." },
+          {
+            termo: "Payload da Z-API",
+            descricao:
+              "O que a Z-API mandou, inteiro. Serve para conferir uma mensagem que a tela nao mostrou como esperado.",
+          },
+        ],
+      },
+      {
         titulo: "Locais",
         telas: ["/efetivos/cadastros"],
         paragrafos: [

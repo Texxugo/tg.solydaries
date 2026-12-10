@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Settings2 } from "lucide-react";
+import { MessagesSquare, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { z } from "zod";
 
@@ -16,6 +16,7 @@ import {
   listarTiposDoLancamento,
   obterPainelDoDia,
 } from "@/features/efetivos/queries";
+import { ROTA_GRUPOS_EFETIVO } from "@/features/efetivos/coleta/types";
 import { AREA_EFETIVOS, ROTA_CADASTROS_EFETIVOS } from "@/features/efetivos/types";
 
 export const metadata: Metadata = {
@@ -64,6 +65,12 @@ export default async function EfetivosPage({ searchParams }: PageProps<"/efetivo
             postoId={postoId}
             postos={postos}
           />
+          <Button asChild variant="outline">
+            <Link href={ROTA_GRUPOS_EFETIVO}>
+              <MessagesSquare aria-hidden />
+              Grupos do WhatsApp
+            </Link>
+          </Button>
           <Button asChild variant="outline">
             <Link href={ROTA_CADASTROS_EFETIVOS}>
               <Settings2 aria-hidden />

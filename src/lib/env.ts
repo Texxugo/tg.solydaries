@@ -46,6 +46,16 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("true")
     .transform((valor) => valor === "true"),
+  /**
+   * A coleta das mensagens dos grupos de efetivo (`efetivos/coleta`), que chega
+   * pelo mesmo webhook do chatbot. Independente de `ZAPI_CHATBOT_ATIVO`: parar
+   * o robo nao para a coleta, e vice-versa. `false` responde 200 e nao guarda
+   * nada, pela mesma razao do robo desligado.
+   */
+  ZAPI_COLETA_EFETIVOS_ATIVA: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((valor) => valor === "true"),
   DATABASE_URL: z
     .string()
     .min(1, "DATABASE_URL e obrigatoria")

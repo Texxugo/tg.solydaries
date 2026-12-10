@@ -1,0 +1,347 @@
+{
+  "_descricao": "Casos de teste da extração de efetivos. Saída esperada sem IDs (preenchidos quando houver o banco). data_recebimento assumida: 2026-12-10.",
+  "casos": [
+    {
+      "nome": "Portal da Colina - tabela com tabs, escala na coluna errada",
+      "entrada": "Relatório padronizado\nPORTAL DA COLINA\nCidade: Americana \t  \t     Quinta-Feira\t                             Data 10/12/2026\nEfetivo: Diurno\t\t\t\nCargos\t\tFuncionários\tExpediente\tExtensão De Horários e Motivos\nBase Operacional\tSra.\tRafaela Zancanar\t06h às 18h\t12x36\nVigilante Lider\tSr.\tDasio Sousa\t06h às 18h\t5x1\nPortaria Social\tSra.\tGabriela Dias\t06h às 18h\t12x36\nPortaria De Serviço\tSr.\tZett Silva\t06h às 18h\t12x36\nZeladoria\tSr.\tEmerson Carlos\t06h às 18h\t5x2",
+      "esperado": {
+        "relatorios": [
+          {
+            "posto_texto": "Portal da Colina",
+            "cidade": "Americana",
+            "data": "2026-12-10",
+            "data_inferida": false,
+            "periodo": "diurno",
+            "registros": [
+              {
+                "local_texto": "Vigilante Lider",
+                "funcionario_texto": "Dasio Sousa",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": "5x1",
+                "excecao": null
+              },
+              {
+                "local_texto": "Portaria Social",
+                "funcionario_texto": "Gabriela Dias",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": "12x36",
+                "excecao": null
+              },
+              {
+                "local_texto": "Portaria De Serviço",
+                "funcionario_texto": "Zett Silva",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": "12x36",
+                "excecao": null
+              },
+              {
+                "local_texto": "Zeladoria",
+                "funcionario_texto": "Emerson Carlos",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": "5x2",
+                "excecao": null
+              }
+            ],
+            "lideranca": [],
+            "alertas": []
+          }
+        ]
+      }
+    },
+    {
+      "nome": "Transportadora Contatto - duas mensagens do mesmo dia com nomes diferentes",
+      "entrada": "Efetivo Diurno - Transportadora Contatto Dia 03 de Dezembro de 2026 - Quinta-feira\nPortaria Social: Thiago Piovani das 06h00min as 18h00min\n\nEfetivo diurno Transportadora Contatto Dia 03 de Dezembro de 2026 - Quinta-feira\nPortaria social: Marcia Andrade das 6:00min as 18h00min.",
+      "esperado": {
+        "relatorios": [
+          {
+            "posto_texto": "Transportadora Contatto",
+            "cidade": null,
+            "data": "2026-12-03",
+            "data_inferida": false,
+            "periodo": "diurno",
+            "registros": [
+              {
+                "local_texto": "Portaria Social",
+                "funcionario_texto": "Thiago Piovani",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": null,
+                "excecao": null
+              }
+            ],
+            "lideranca": [],
+            "alertas": ["Data 03/12 difere da data de recebimento (10/12) em 7 dias"]
+          },
+          {
+            "posto_texto": "Transportadora Contatto",
+            "cidade": null,
+            "data": "2026-12-03",
+            "data_inferida": false,
+            "periodo": "diurno",
+            "registros": [
+              {
+                "local_texto": "Portaria Social",
+                "funcionario_texto": "Marcia Andrade",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": null,
+                "excecao": null
+              }
+            ],
+            "lideranca": [],
+            "alertas": [
+              "Data 03/12 difere da data de recebimento (10/12) em 7 dias",
+              "Segundo relatório do mesmo posto e data com outra pessoa na mesma vaga: correção ou duas pessoas?"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "nome": "Residencial Villagio - caixa alta, erro de digitação, cobertura de folga do líder",
+      "entrada": "DATA:10/12/2026\nPOSTO :RESIDENCIAL VILLAGIO\nBASE OPERACIONAL: ELAINE FERREIRA \nPORTARIA SOCIAL: MARIELLE SOARES CARDOSO 06:00 AS 18:00 5X2 \nMONITORAMENTO: KEITHY SABRINA DOS SANTOS 07:00 AS 19:00 12X36 \nVIGITANTE : GUSTAVO VENZER ZACHARIAS 11:00 ÀS 23:00 12X36\nPORTARIA DE SERVIÇO : LUIS CLAUDIO BORTOLETO 06:00 AS 18:00 5X2\nPORTARIA DE SERVIÇO : FLAVIANE BERNARDINO MARTINS 07:00 AS 17:00 5X2\nLIDER: RONALDO VIANA 06:00 AS 18:00 5X1(COBRINDO FOLGA DO LIDER)",
+      "esperado": {
+        "relatorios": [
+          {
+            "posto_texto": "Residencial Villagio",
+            "cidade": null,
+            "data": "2026-12-10",
+            "data_inferida": false,
+            "periodo": null,
+            "registros": [
+              {
+                "local_texto": "Portaria Social",
+                "funcionario_texto": "Marielle Soares Cardoso",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": "5x2",
+                "excecao": null
+              },
+              {
+                "local_texto": "Monitoramento",
+                "funcionario_texto": "Keithy Sabrina Dos Santos",
+                "entrada": "07:00",
+                "saida": "19:00",
+                "escala": "12x36",
+                "excecao": null
+              },
+              {
+                "local_texto": "Vigilante",
+                "funcionario_texto": "Gustavo Venzer Zacharias",
+                "entrada": "11:00",
+                "saida": "23:00",
+                "escala": "12x36",
+                "excecao": null
+              },
+              {
+                "local_texto": "Portaria De Serviço",
+                "funcionario_texto": "Luis Claudio Bortoleto",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": "5x2",
+                "excecao": null
+              },
+              {
+                "local_texto": "Portaria De Serviço",
+                "funcionario_texto": "Flaviane Bernardino Martins",
+                "entrada": "07:00",
+                "saida": "17:00",
+                "escala": "5x2",
+                "excecao": null
+              },
+              {
+                "local_texto": "Líder",
+                "funcionario_texto": "Ronaldo Viana",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": "5x1",
+                "excecao": {
+                  "tipo": "cobertura",
+                  "cobrindo": "líder titular (folga, nome não informado)",
+                  "texto_original": "COBRINDO FOLGA DO LIDER"
+                }
+              }
+            ],
+            "lideranca": [],
+            "alertas": ["Cobertura de folga do líder sem o nome do titular"]
+          }
+        ]
+      }
+    },
+    {
+      "nome": "Residencial Treviso - modelo com colchetes, vagas numeradas, FT, líder repetido",
+      "entrada": "CASCAVEL, 09 DE DEZEMBRO DE 2026\nPOSTO: [RESIDENCIAL TREVISO]\nDATA: [09/12/2026]\nBASE OPERACIONAL: Srª Danielle Santos 06h00min X 18h00min.\n[PORTARIA SOCIAL 01]: Srª Aline De Souza Santos 06h00x18h00min 12x36\n[PORTARIA SERVIÇO 02]: Aline Oliveira Da Silva 06h30min x 18h30min 5x2  \n[PORTARIA SOCIAL APOIO 05]: Srª Jessica Aparecida Dos Santos Lima 07H22MIN 18H00MIN \n[PORTARIA SOCIAL RONDA 03]: Srº Luiz Fernando Barros. 06h00min X 18h00min. 12X36.\n[PORTARIA SOCIAL RONDA 04]: Srº Valdecio Vinicius Plakitquen. 06h00min X 18h00min. 12X36.\nLÍDER: Aline Oliveira da Silva.   \nSUPERVISOR: João Victor Souza dos Santos. \n\nJUSTIFICATIVA DE EFETIVO: \nJessica Aparecida Dos Santos Lima em F.T devido a falta de efetivo 05.",
+      "esperado": {
+        "relatorios": [
+          {
+            "posto_texto": "Residencial Treviso",
+            "cidade": "Cascavel",
+            "data": "2026-12-09",
+            "data_inferida": false,
+            "periodo": null,
+            "registros": [
+              {
+                "local_texto": "Portaria Social",
+                "vaga": "01",
+                "funcionario_texto": "Aline De Souza Santos",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": "12x36",
+                "excecao": null
+              },
+              {
+                "local_texto": "Portaria Serviço",
+                "vaga": "02",
+                "funcionario_texto": "Aline Oliveira Da Silva",
+                "entrada": "06:30",
+                "saida": "18:30",
+                "escala": "5x2",
+                "excecao": null
+              },
+              {
+                "local_texto": "Portaria Social Apoio",
+                "vaga": "05",
+                "funcionario_texto": "Jessica Aparecida Dos Santos Lima",
+                "entrada": "07:22",
+                "saida": "18:00",
+                "escala": null,
+                "excecao": {
+                  "tipo": "ft",
+                  "cobrindo": "vaga 05 sem efetivo",
+                  "texto_original": "em F.T devido a falta de efetivo 05"
+                }
+              },
+              {
+                "local_texto": "Portaria Social Ronda",
+                "vaga": "03",
+                "funcionario_texto": "Luiz Fernando Barros",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": "12x36",
+                "excecao": null
+              },
+              {
+                "local_texto": "Portaria Social Ronda",
+                "vaga": "04",
+                "funcionario_texto": "Valdecio Vinicius Plakitquen",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": "12x36",
+                "excecao": null
+              }
+            ],
+            "lideranca": [
+              {
+                "papel": "lider",
+                "nome": "Aline Oliveira Da Silva"
+              },
+              {
+                "papel": "supervisor",
+                "nome": "João Victor Souza Dos Santos"
+              }
+            ],
+            "alertas": ["Vaga 05 declarada sem efetivo, coberta por FT"]
+          }
+        ]
+      }
+    },
+    {
+      "nome": "Condomínio Garnet - tabela com tabs, data antiga, 'hrs' grudado",
+      "entrada": "RELATÓRIO PADRONIZADO\nPOSTO: Condomínio Garnet\nDATA: 04/11/2026\t\t\t\nBase Operacional:\tSr.ª\tElaine Ferreira\t06hrs às18hrs\t12X36\nPortaria Social:\tSr.\tFranciã dos Reis\t06hrs às18hrs\t4X2\nApoio Portaria\tSr.\tGiovana Souza\t08hrs às20hrs\t12X36\nApoio Contenção:\tSr.\tEvanir Teixeira\t06hrs às18hrs\t12x36\nRonda Diurno\tSr.\tArthur Ecard\t06hrs às18hrs\t4X2",
+      "esperado": {
+        "relatorios": [
+          {
+            "posto_texto": "Condomínio Garnet",
+            "cidade": null,
+            "data": "2026-11-04",
+            "data_inferida": false,
+            "periodo": "diurno",
+            "registros": [
+              {
+                "local_texto": "Portaria Social",
+                "funcionario_texto": "Franciã Dos Reis",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": "4x2",
+                "excecao": null
+              },
+              {
+                "local_texto": "Apoio Portaria",
+                "funcionario_texto": "Giovana Souza",
+                "entrada": "08:00",
+                "saida": "20:00",
+                "escala": "12x36",
+                "excecao": null
+              },
+              {
+                "local_texto": "Apoio Contenção",
+                "funcionario_texto": "Evanir Teixeira",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": "12x36",
+                "excecao": null
+              },
+              {
+                "local_texto": "Ronda",
+                "funcionario_texto": "Arthur Ecard",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": "4x2",
+                "excecao": null
+              }
+            ],
+            "lideranca": [],
+            "alertas": ["Data 04/11 difere da data de recebimento (10/12) em 36 dias"]
+          }
+        ]
+      }
+    },
+    {
+      "nome": "Sinônimos de folga trabalhada (Extra / SE) - caso sintético",
+      "entrada": "POSTO: Residencial Villagio\nDATA: 10/12/2026\nPORTARIA SOCIAL: Marielle Soares Cardoso 06:00 AS 18:00 (EXTRA)\nRONDA: Gustavo Venzer Zacharias 06:00 AS 18:00 SE",
+      "esperado": {
+        "relatorios": [
+          {
+            "posto_texto": "Residencial Villagio",
+            "cidade": null,
+            "data": "2026-12-10",
+            "data_inferida": false,
+            "periodo": null,
+            "registros": [
+              {
+                "local_texto": "Portaria Social",
+                "funcionario_texto": "Marielle Soares Cardoso",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": null,
+                "excecao": {
+                  "tipo": "ft",
+                  "cobrindo": null,
+                  "texto_original": "EXTRA"
+                }
+              },
+              {
+                "local_texto": "Ronda",
+                "funcionario_texto": "Gustavo Venzer Zacharias",
+                "entrada": "06:00",
+                "saida": "18:00",
+                "escala": null,
+                "excecao": {
+                  "tipo": "ft",
+                  "cobrindo": null,
+                  "texto_original": "SE"
+                }
+              }
+            ],
+            "lideranca": [],
+            "alertas": []
+          }
+        ]
+      }
+    }
+  ]
+}

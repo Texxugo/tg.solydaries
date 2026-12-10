@@ -295,6 +295,13 @@
       "when": 1796141540456,
       "tag": "0041_ocorrencias",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796928228479,
+      "tag": "0042_coleta_efetivos",
+      "breakpoints": true
     }
   ]
 }

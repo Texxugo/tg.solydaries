@@ -1,6 +1,7 @@
 export * from "./acessos";
 export * from "./apontamentos";
 export * from "./atendimentos";
+export * from "./coleta-efetivos";
 export * from "./competencias";
 export * from "./efetivos";
 export * from "./escalas";

@@ -1700,6 +1700,69 @@ nothing` (quem ja foi lancado com a mesma entrada fica como esta) e pulando
 - **O campo de pessoa e um so** (`CampoPessoaDoEfetivo`), para quem esta no
   posto e para a contraparte; so o primeiro cadastra freelancer.
 
+### Coleta do efetivo pelos grupos de WhatsApp (fase 1)
+
+Os lideres mandam o efetivo do dia nos grupos de WhatsApp dos postos, cada um
+num formato (tabela colada, lista, modelo com colchetes, print da planilha). A
+fase 1 so **coleta**: guarda crua cada mensagem dos grupos cadastrados. Ler o
+texto e virar lancamento e das fases seguintes — o prompt e os casos de teste
+estao em `docs/efetivos/`.
+
+| Arquivo                                           | Papel                                                        |
+| ------------------------------------------------- | ------------------------------------------------------------ |
+| `efetivos/coleta/webhook.ts`                      | leitura do payload de grupo da Z-API (modulo puro)           |
+| `efetivos/coleta/coletar.ts`                      | gravacao crua: mensagem ou grupo detectado (`server-only`)   |
+| `efetivos/coleta/imagem.ts`                       | download da imagem para o banco (`server-only`)              |
+| `efetivos/coleta/receber.ts`                      | o ramo de grupo do webhook, com `after()` para a imagem      |
+| `efetivos/coleta/queries.ts`                      | grupos, grupos nao cadastrados, mensagens e a imagem         |
+| `efetivos/coleta/actions.ts`                      | `salvarGrupo`, `definirGrupoOculto`, `baixarImagemDeNovo`    |
+| `src/db/schema/coleta-efetivos.ts`                | `grupos_efetivo` + `grupos_detectados` + `mensagens_efetivo` |
+| `src/app/(portal)/efetivos/grupos/**`             | cadastro dos grupos e as mensagens de cada um                |
+| `src/app/(portal)/efetivos/mensagens/[id]/imagem` | a imagem, `inline` e `no-store`                              |
+| `docs/efetivos/`                                  | prompt de extracao e casos de teste (fases 2 e 3)            |
+
+Regras:
+
+- **O webhook e o do chatbot.** A Z-API so tem uma URL "Ao receber" por
+  instancia: `ponto/atendimento/receber.ts` confere segredo, tamanho e JSON e,
+  com `isGroup`, entrega a `receberMensagemDeGrupo()`. O chatbot nunca ve
+  grupo e a coleta nunca ve conversa individual. Cada ramo tem o proprio
+  interruptor (`ZAPI_COLETA_EFETIVOS_ATIVA`, `ZAPI_CHATBOT_ATIVO`): desligar
+  o robo nao para a coleta.
+- **Grupo nao cadastrado nao tem conteudo guardado.** Ele vira so uma linha em
+  `grupos_detectados` (nome, quando, quantas), que e a fila do cadastro — mesma
+  regra do chatbot com a mensagem sem palavra-chave. As mensagens anteriores ao
+  cadastro nao voltam. Cadastrar apaga a linha; "Ocultar" tira da fila o grupo
+  que nunca vai ser acompanhado.
+- **A mensagem e guardada crua**, com o payload inteiro em `jsonb`: as colunas
+  sao o que se le sempre, e o payload e o que permite reler quando a Z-API
+  mandar algo que ainda nao virou coluna. Nada e interpretado na coleta, e a
+  tela nunca edita a mensagem.
+- **`message_id` unico; reentrega nao muda nada.** A edicao (`isEdit`) troca o
+  texto e guarda a primeira versao em `texto_original` — a extracao precisa
+  saber que o efetivo foi corrigido.
+- **500 so quando a gravacao crua falha.** Tudo o mais responde 200 (grupo
+  desconhecido, desativado, `fromMe`, evento que nao e `ReceivedCallback`). Com
+  o banco fora do ar a reentrega e o que salva a mensagem, e o indice unico
+  impede que ela vire duas.
+- **A imagem e baixada depois da resposta** (`after()`), e para o banco
+  (`bytea`), como os documentos das movimentacoes: o link da Z-API expira, e no
+  banco ela entra no backup. So `https`, ate 20 s e 10 MB, tipo pelos primeiros
+  bytes (JPEG, PNG, WebP). Falha nunca lanca: vira `imagem_status = 'falhou'`
+  com o motivo na tela e o botao "Baixar de novo". Documento com `mimeType` de
+  imagem conta como imagem (o print mandado "como arquivo").
+- **Grupo e cadastro; mensagem vale pela data.** Nada aqui passa por
+  `competenciaEmVigor()`, como o lancamento de efetivo.
+- **O posto do grupo e padrao, e nao regra**: um grupo pode mandar o efetivo de
+  mais de um posto, e a extracao le o posto da mensagem.
+- **O modelo ja espera as fases seguintes**: `status` nasce `pendente` e o enum
+  ja tem `em_extracao`, `extraida`, `ignorada` e `erro`; o indice parcial dos
+  pendentes e o `(grupo, enviada_em)` sao a fila e o agrupamento por dia da
+  fase 2; `observacoes_extracao` vai junto para o prompt. As tabelas da extracao
+  e das correcoes nascem com o codigo que as usa.
+- **As telas sao da area `efetivos`**: a coleta e a primeira metade do
+  lancamento, e nao um modulo a parte — sem area nova.
+
 ### Apontamentos (fechamento da folha)
 
 O apontamento e o que cada funcionario tem a receber ou a descontar na
@@ -2016,6 +2079,16 @@ Regras:
   O `exceljs` entrou depois, para **gerar** a planilha de apontamentos; a
   importacao continua no leitor proprio, que ja estava testado contra o
   relatorio real. Trocar um pelo outro e uma decisao a parte.
+- **O webhook da Z-API serve o chatbot e a coleta de efetivos.** Mensagem de
+  grupo (`isGroup`) vai para `efetivos/coleta`, o resto para o chatbot. Mexer
+  na leitura do corpo em `ponto/atendimento/receber.ts` mexe nos dois.
+- **O formato do payload de grupo da Z-API nao foi conferido com mensagem
+  real.** Os campos lidos (`participantPhone`, `chatName`, `image.imageUrl`,
+  `document.documentUrl`, `isEdit`) seguem a documentacao; o payload inteiro
+  fica em `mensagens_efetivo.payload` e aparece na tela para conferir.
+- **Mensagem de grupo nao cadastrado nao e recuperavel.** O portal so guarda o
+  conteudo a partir do cadastro do grupo; `grupos_detectados` tem so o nome e a
+  contagem.
 - **Nao edite nem apague linhas de `mensagens_whatsapp` ou `comprovantes_tratativa`.**
   O comprovante e conferido reconstruindo a transcricao a partir delas: uma
   mensagem corrigida no banco faz a tela acusar "Conteudo alterado", e e esse o
@@ -2477,3 +2550,7 @@ Regras:
 | 2026-12-01 | Modulo de ocorrencias operacionais, com memorando em Word                   | registrar o que fugiu do esperado no posto com prints, e entregar o documento no modelo de parecer da operacao (sem cidade nem "Parecer")        |
 | 2026-12-01 | Memorando gerado a cada download, e nao gravado                             | e consequencia da ocorrencia; guardado, ficaria desatualizado na primeira correcao da descricao ou das evidencias                                |
 | 2026-12-01 | Evidencias so em JPEG/PNG, com o campo de documentos das movimentacoes      | o Word nao desenha WebP nem PDF; o campo e a reducao ganharam regras por modulo em vez de uma segunda copia                                      |
+| 2026-12-10 | Coleta do efetivo pelos grupos de WhatsApp no webhook do chatbot            | a Z-API so tem uma URL "Ao receber" por instancia; o `isGroup` separa os ramos e cada um tem o proprio interruptor                               |
+| 2026-12-10 | Mensagem de grupo guardada crua, com o payload, e so de grupo cadastrado    | a leitura vem depois (fase 2) e o formato muda; de grupo nao cadastrado fica so o nome e a contagem, para o cadastro                             |
+| 2026-12-10 | Imagem do grupo baixada para o banco logo apos responder (`after()`)        | o link da Z-API expira; no banco entra no backup e nao depende de pasta, e o download nao segura a resposta ao webhook                           |
+| 2026-12-10 | Webhook de grupo responde 500 so se a gravacao crua falhar                  | a reentrega salva a mensagem com o banco fora do ar, e o `message_id` unico impede duplicar; falha da imagem fica marcada na linha               |

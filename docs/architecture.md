@@ -3,7 +3,7 @@
 > Documento vivo. Atualize junto com [CLAUDE.md](../CLAUDE.md) sempre que uma
 > decisao relevante for tomada.
 >
-> Ultima atualizacao: 2026-12-01 (ocorrencias operacionais com memorando em Word).
+> Ultima atualizacao: 2026-12-10 (coleta do efetivo pelos grupos de WhatsApp, fase 1).
 
 ## 1. Visao geral
 
@@ -169,6 +169,13 @@ src/
       evidencias.ts            # conferencia dos prints no servidor (server-only)
       documento.ts             # o memorando .docx (server-only)
       schema.ts  types.ts  queries.ts  actions.ts  components/
+    efetivos/
+      coleta/                  # coleta pelos grupos de WhatsApp (fase 1)
+        webhook.ts             # leitura do payload de grupo da Z-API (modulo puro)
+        coletar.ts             # gravacao crua da mensagem (server-only)
+        imagem.ts              # download da imagem para o banco (server-only)
+        receber.ts             # o ramo de grupo do webhook, com after()
+        schema.ts  types.ts  queries.ts  actions.ts  components/
     auth/
       schema.ts  types.ts  session.ts  login-lembrado.ts  queries.ts  actions.ts  components/
     acessos/
@@ -1509,6 +1516,34 @@ Etapas: `data` -> (`tipo`, se o dia tem mais de uma ocorrencia) -> `motivo` ->
 (`horarios` e/ou `descricao`, conforme o motivo) -> `confirmacao`. "cancelar" e
 "reiniciar" valem em qualquer etapa; conversa parada ha 72 horas recomeca.
 
+### Coleta do efetivo pelos grupos (`POST /api/whatsapp/webhook`, ramo de grupo)
+
+```
+Z-API ─POST─> /api/whatsapp/webhook?token=…   (o mesmo webhook do chatbot)
+                │ segredo · tamanho · JSON
+                │ isGroup? ──nao──> chatbot (acima), com ZAPI_CHATBOT_ATIVO
+                ▼ sim
+          receberMensagemDeGrupo()   ZAPI_COLETA_EFETIVOS_ATIVA
+                │ lerMensagemDeGrupo(): ignora fromMe, evento != ReceivedCallback
+                │ instancia
+                ▼
+          coletarMensagemDeGrupo()
+                │ grupo cadastrado e ativo? ── nao cadastrado -> grupos_detectados (sem conteudo)
+                │                            └─ desativado -> ignora
+                │ insert mensagens_efetivo  on conflict (message_id)
+                │   reentrega -> nada · edicao (isEdit) -> texto novo + texto_original
+                ▼
+          200 ── after() ──> baixarImagemDaMensagem()  (https, 20 s, 10 MB, assinatura)
+                              -> imagem bytea + baixada | falhou + motivo
+          500 so se a gravacao crua falhou (a Z-API reentrega; message_id unico)
+```
+
+A Z-API so tem uma URL "Ao receber" por instancia, por isso o webhook e um so e
+o ramo e decidido pelo `isGroup`, antes de qualquer outra leitura. A mensagem e
+guardada crua (payload inteiro) e nasce `pendente`: a extracao (fase 2) le
+daqui. O download da imagem fica fora do tempo de resposta e nunca pede
+reentrega; falhou, a tela mostra o motivo e "Baixar de novo".
+
 ### Gestao de acessos (`POST` de Server Action)
 
 1. `criarUsuario()` valida a entrada, confere que o login e livre, gera a senha
@@ -2274,6 +2309,36 @@ arquivo no envio), `tamanho`, `ordem` (a do memorando), `conteudo` (`bytea`),
 dimensoes positivas. Sem coluna de compressao: JPEG e PNG ja chegam
 comprimidos. O memorando nao e coluna em lugar nenhum.
 
+### `grupos_efetivo`, `grupos_detectados` e `mensagens_efetivo`
+
+`grupos_efetivo` (cadastro): `id`, `grupo_id` (o `phone` do grupo na Z-API,
+unico), `nome`, `posto_id` (FK -> `postos.id`, `restrict`, anulavel: o posto
+padrao), `ativo`, `observacoes_extracao`, `criado_em`, `atualizado_em`.
+
+`grupos_detectados`: `grupo_id` (PK), `nome`, `primeira_mensagem_em`,
+`ultima_mensagem_em`, `mensagens`, `oculto`. Nunca guarda conteudo; o cadastro
+do grupo apaga a linha.
+
+`mensagens_efetivo`:
+
+| Coluna                                    | Tipo          | Notas                                                              |
+| ----------------------------------------- | ------------- | ------------------------------------------------------------------ |
+| `id`                                      | `uuid`        | PK, `gen_random_uuid()`                                            |
+| `message_id`                              | `text`        | unico: a reentrega nao duplica                                     |
+| `grupo_efetivo_id`                        | `uuid`        | FK -> `grupos_efetivo.id`, `restrict`                              |
+| `remetente_telefone`, `remetente_nome`    | `text`        | `participantPhone` (digitos) e `senderName`                        |
+| `texto`, `texto_original`, `editada_em`   | `text`/`tz`   | texto ou legenda; a primeira versao quando houve edicao            |
+| `tipo`                                    | enum          | `texto`, `imagem`, `outro`                                         |
+| `imagem_url`                              | `text`        | o link de origem (expira)                                          |
+| `imagem`, `imagem_mime`, `imagem_tamanho` | `bytea`, ...  | tipo pelos primeiros bytes (JPEG, PNG, WebP)                       |
+| `imagem_status`, `imagem_erro`            | enum, `text`  | `pendente`, `baixada`, `falhou` + o motivo                         |
+| `payload`                                 | `jsonb`       | o corpo inteiro do webhook                                         |
+| `enviada_em`, `recebido_em`               | `timestamptz` | `momment` da Z-API e a chegada                                     |
+| `status`                                  | enum          | `pendente` (padrao), `em_extracao`, `extraida`, `ignorada`, `erro` |
+
+Indices em `(grupo_efetivo_id, enviada_em)` e parcial em `enviada_em` onde
+`status = 'pendente'` (a fila da extracao).
+
 ### `regras_apontamento` e `regra_apontamento_excecoes`
 
 | Coluna                      | Tipo                  | Notas                                                         |
@@ -2487,6 +2552,9 @@ excecao e `usuarios.perfil = 'administrador'`, que vale por todas as areas.
 | Posto vindo da grade da competencia           | coluna de posto no funcionario             | a pessoa e escalada por periodo, e pode estar em dois postos; cadastro fixo mentiria no mes da troca                                                      |
 | Ajuda num painel, fora das telas              | paragrafo explicativo no topo de cada tela | o texto que explica era lido uma vez e empurrava o trabalho para baixo em toda visita; no painel ele fica a um clique e a tela fica com o que muda        |
 | Conteudo da ajuda no codigo                   | tabela editavel pelo portal                | o texto acompanha o comportamento da tela e muda no mesmo commit; no banco, ele envelheceria sem ninguem ver                                              |
+| Coleta de grupo no webhook do chatbot         | segunda URL de webhook                     | a Z-API so aceita uma URL "Ao receber" por instancia; o `isGroup` separa os dois ramos, cada um com o proprio interruptor                                 |
+| Imagem do grupo baixada para o banco          | pasta no servidor com o caminho na tabela  | mesmo motivo dos documentos: entra no backup e nao depende de pasta que o deploy preserve; o link da Z-API expira                                         |
+| 500 so quando a gravacao crua falha           | 200 sempre                                 | com o banco fora do ar a reentrega salva a mensagem, e o `message_id` unico impede duplicar; o resto (imagem) responde 200 e fica marcado na linha        |
 
 ## 8. Pendencias conhecidas
 
