@@ -126,7 +126,82 @@ A home deixa os cartões "uma área por cartão" e vira o painel do dia:
   some para quem não tem a área.
 - Contadores do menu precisam de leitura barata: são desenhados em toda tela.
 
-## 3. Impacto nas convenções do CLAUDE.md
+## 3. Padrões comuns
+
+Valem para toda tela. No protótipo, na linha "Padrões comuns": a tela de Horas
+extras (lista, filtros, painel lateral e confirmação) e o estado vazio.
+
+### Hoje
+
+Cada tela resolve do seu jeito: página centralizada com `max-w-5xl` e título
+grande; filtros como formulário `GET` com um campo rotulado por filtro e o botão
+"Filtrar"; células de duas linhas com um link "Editar"; edição em página própria
+(extras, escalas, funcionários) **ou** em modal (movimentações, ocorrências);
+exclusão por "segundo clique" **ou** por modal; estado vazio dentro de um
+cartão, com um parágrafo explicando o conceito.
+
+### Padrões
+
+1. **Título na barra do topo.** O caminho da tela é o título
+   (`Operação diária › Horas extras`, com o último trecho como `h1`) e pode
+   trazer a contagem ao lado. As ações principais ficam à direita da barra,
+   depois da competência e da ajuda. Sai o título grande do corpo da página.
+2. **Filtros como chips, guardados na URL.** "+ Filtro" escolhe o campo; cada
+   filtro ativo vira um chip removível (`Posto GP01 ×`); "Limpar" tira todos. A
+   busca filtra enquanto se digita (com espera curta) e mostra o atalho `/`. O
+   recorte continua na URL — compartilhável, sobrevive ao recarregar e passa
+   pelo Zod como hoje —, mas o filtro passa a depender de JavaScript (aceito:
+   uso interno, desktop, e o menu já depende). Totais do recorte ficam à
+   direita da faixa de filtros.
+3. **Tabela de uma linha.** Informação secundária na mesma linha, em cinza
+   (matrícula, dia da semana, local). Cabeçalho fixo ao rolar; números e horas
+   alinhados à direita com algarismos de largura fixa. **Clicar na linha abre o
+   registro**; as outras ações ficam no "⋯" da linha. Paginação de 50 em 50, com
+   "1–50 de 312" e as setas no rodapé.
+4. **Onde se edita:**
+   - **painel lateral** (400px, à direita da lista) para registro simples:
+     extra, movimentação, ocorrência, evento, local, tipo de exceção,
+     lançamento. A lista continua visível e a linha aberta fica marcada;
+   - **página própria** para registro com abas: funcionário, posto, escala,
+     regra de apontamento;
+   - **modal** só para confirmação e ação curta. O dia da grade é discutido na
+     tela dele.
+5. **Confirmação única para o que não se desfaz.** Modal com a pergunta
+   ("Excluir este extra?"), a consequência em uma frase e o botão vermelho com
+   o verbo ("Excluir extra"). O "segundo clique" deixa de existir.
+6. **Formulário.** Rótulo acima do campo, duas colunas onde couber, campos de
+   28px, foco com contorno do destaque. Rodapé fixo do painel: Excluir à
+   esquerda (texto vermelho, sem fundo); Cancelar e Salvar à direita, com a
+   dica "Ctrl Enter". Erro embaixo do campo; mensagem geral em aviso no canto.
+   Aviso de contexto (ex.: "veio da grade") no topo do painel, em caixa neutra.
+7. **Abas** como botões em linha na faixa abaixo da barra, com a contagem ao
+   lado ("Abertas 12"). Continuam com `forceMount` para não perder o que foi
+   digitado.
+8. **Estado vazio** sem cartão: ícone pequeno, uma frase, o motivo concreto
+   ("46 extras na competência, nenhum no GP04 entre 01/12 e 05/12") e a ação
+   ("Limpar filtros", "Registrar extra"). O conceito vai para a Ajuda.
+9. **Situação e gravidade:** chip com bolinha colorida **e** texto, com os
+   tokens perigo, aviso e ok. Origem e marcas neutras (Grade, Freelancer) em
+   chip sem cor.
+10. **Competência e Ajuda na barra.** Clicar na competência abre a troca e a
+    consulta de competências anteriores; a faixa de consulta continua. O botão
+    flutuante de Ajuda sai.
+11. **Atalhos:** Ctrl+K busca no portal, `/` foca a busca da lista, Esc fecha
+    painel e modal, Ctrl+Enter salva.
+
+### O que muda no código (quando implementar)
+
+- Componentes compartilhados novos em `src/components/`: barra da página
+  (caminho, contagem, ações), faixa de filtros com chips, tabela de lista
+  (cabeçalho fixo, linha clicável, menu "⋯", paginação), painel lateral de
+  edição (sobre o `sheet.tsx`), modal de confirmação e estado vazio.
+- O painel lateral precisa de URL própria (`/extras?abrir=<id>`) para o
+  registro aberto sobreviver ao recarregar e poder ser compartilhado, como a
+  página própria de hoje.
+- Os filtros deixam o `<form method="get">` e passam a navegar pela URL no
+  cliente; o Zod da página continua sendo quem lê os parâmetros.
+
+## 4. Impacto nas convenções do CLAUDE.md
 
 Mudam quando a implementação acontecer:
 
@@ -139,14 +214,19 @@ Mudam quando a implementação acontecer:
   busca, breadcrumb).
 - **Textos sem acento:** a convenção cai para o que a pessoa lê na tela, ajuda
   incluída. Identificadores, nomes de arquivo e comentários seguem como estão.
+- **Ajuda:** o botão sai do canto e vai para a barra do topo; o painel e o
+  conteúdo continuam.
+- **Busca e paginação na URL (escalas, extras, movimentações...):** os
+  parâmetros continuam, mas o "funciona sem JavaScript" deixa de valer para os
+  filtros.
+- **Edição em página própria** (`/extras/[id]`, `/extras/novo`) vira painel
+  lateral nas telas de registro simples.
 
-## 4. Em aberto
+## 5. Em aberto
 
 - **Onde ficam as subtelas que não entraram no menu:** Importar funcionários,
   Escalas sugeridas, Efetivo e ponto (preenchimento automático) e responsáveis
   das sinalizações.
-- **Padrões comuns**, a definir antes das telas: cabeçalho de página, tabela
-  com filtros, formulário, modal, abas, estado vazio e confirmação.
 - **Telas, uma a uma**, na ordem que o uso pedir.
 
 ## Histórico de decisões
@@ -160,3 +240,9 @@ Mudam quando a implementação acontecer:
 | 2026-12-14 | Acentos de volta nos textos da tela                            | texto sem acento lê mal na interface; o motivo antigo era só de convenção                  |
 | 2026-12-14 | Menu pelo ciclo do mês, com as subtelas como itens             | "Gestão/Operação" misturava cadastro e rotina, e metade das telas não aparecia no menu    |
 | 2026-12-14 | Início como painel das filas                                   | a home listava áreas, e não o que precisa de atenção hoje                                 |
+| 2026-12-14 | Título da tela na barra do topo                                | o título grande repetia o caminho e custava ~80px de altura em toda tela                  |
+| 2026-12-14 | Filtros como chips, na URL, dependendo de JavaScript           | o formulário de campos ocupava a tela; uso interno em desktop, e o menu já depende de JS  |
+| 2026-12-14 | Tabela de uma linha, linha clicável, ações no "⋯"              | duas linhas por registro dobravam a altura da lista; o "Editar" por linha era só o clique |
+| 2026-12-14 | Painel lateral para registro simples; página para os com abas  | página e modal conviviam sem regra; o painel mantém a lista à vista                       |
+| 2026-12-14 | Confirmação única em modal, sem "segundo clique"               | dois jeitos de confirmar a mesma coisa; o modal diz a consequência antes                  |
+| 2026-12-14 | Estado vazio sem cartão, com o motivo concreto e a ação        | o parágrafo explicativo vai para a Ajuda; a tela diz só por que está vazia                |
