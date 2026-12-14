@@ -388,7 +388,8 @@ como botões soltos.
 **Ficha (página própria, sem abas e sem cartões)**
 
 - Barra do topo: `Funcionários › Nome`, selos, Salvar e "⋯" com Desativar.
-  Abaixo, uma linha cinza: CPF · empresa · matrícula · admissão.
+  Sem linha de identificação abaixo dela: CPF, empresa, matrícula e admissão
+  já estão nos campos.
 - Coluna principal, centralizada: **Dados da folha** (um formulário, com
   "A próxima importação sobrescreve o que for corrigido aqui.") e
   **Afastamentos** em tabela, com o atual marcado "Em curso". "Registrar
@@ -475,3 +476,4 @@ como botões soltos.
 | 2026-12-14 | Formulário de página própria centralizado no espaço livre       | encostado à esquerda sobrava um vão grande até a borda                                    |
 | 2026-12-14 | Bloco lateral editável com cara de formulário e "Salva ao alterar" | como lista de propriedades parecia informação, e não área de edição                    |
 | 2026-12-14 | Nomes exibidos com iniciais maiúsculas, banco como veio da folha | tudo em maiúsculas pesava a lista inteira; mudar só a exibição não mexe na importação  |
+| 2026-12-14 | Ficha sem a linha cinza de CPF, empresa, matrícula e admissão  | repetia os campos logo abaixo                                                             |
