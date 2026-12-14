@@ -30,7 +30,8 @@ cor de destaque.
 | Densidade      | **Compacta**                                                                       |
 | Destaque       | **Azul #2563EB**, com texto **branco** sobre ele                                   |
 | Temas          | Claro e escuro continuam, com o submenu Claro/Escuro/Sistema                       |
-| Textos da tela | **Voltam a ter acento** (rótulos, botões, mensagens, ajuda)                        |
+| Textos da tela | **Voltam a ter acento** (rótulos, botões, mensagens)                               |
+| Ajuda          | **Sai do sistema** (botão, painel e textos)                                        |
 
 ### Densidade compacta
 
@@ -71,7 +72,7 @@ abaixo do mínimo para texto de botão.
   com borda fina e canto de 10px, afastado 8px das bordas da janela.
 - **Barra do topo, dentro do painel (44px):** o caminho da tela à esquerda
   (`Ponto › Pendências`); à direita, a competência em vigor (bolinha do
-  destaque, nome e período) e o botão de ajuda.
+  destaque, nome e período).
 - **Cor com parcimônia:** o destaque marca a ação principal, o foco e o
   progresso. Gravidade é uma bolinha colorida **mais** o texto, nunca só a cor.
 - **Chips arredondados** para tipo e estado; **avatar com iniciais** ao lado
@@ -102,17 +103,43 @@ O menu deixa de ser "Gestão / Operação" e passa a seguir a ordem do trabalho.
 - **Busca global (Ctrl+K)**: abrir funcionário, posto ou tela pelo nome.
 - **Caminho da tela (breadcrumb)** na barra do topo.
 
-### Início: painel, e não lista de áreas
+### Início: painel de acompanhamento operacional
 
-A home deixa os cartões "uma área por cartão" e vira o painel do dia:
+A home deixa de ser navegação (sai a grade "um cartão por área"; o menu é o
+único caminho) e vira o painel do que precisa de atenção e resolução. **O mesmo
+painel para todos**, mostrando só os cartões das áreas de cada um. Protótipo:
+quadro "Início (painel)".
 
-- **Precisa de atenção**: efetivos a revisar, pendências de ponto (com quantas
-  impeditivas), prazos vencidos dos responsáveis, dias sinalizados. Cada
-  cartão leva à fila correspondente.
-- **Andamento da competência**: ponto importado até quando, efetivo de hoje
-  (postos com lançamento), escala preenchida, apontamentos feitos.
-- **Postos sem efetivo hoje**, com "Lançar".
-- **Atividade recente**: cargas, confirmações e envios.
+1. **Faixa do dia:** a data de hoje, o dia da competência ("dia 24 de 30") e
+   até quando o ponto foi importado, com aviso quando faz dias sem carga — é o
+   que diz se os números de baixo estão atualizados.
+2. **Precisa de atenção:** um cartão por fila, nesta ordem (o ritmo do dia):
+
+   | Cartão                 | Número e detalhe                                                   | Área         | Leitura                       |
+   | ---------------------- | ------------------------------------------------------------------ | ------------ | ----------------------------- |
+   | Efetivo de hoje        | postos sem lançamento; faltas sem cobertura e conflitos            | efetivos     | `obterPainelDoDia(hoje)`      |
+   | Revisão do efetivo     | relatórios a confirmar; o mais antigo                              | efetivos     | `contarAConfirmar()`          |
+   | Pendências do ponto    | abertas; impeditivas e prazos vencidos                             | ponto        | resumo de `lerOcorrencias()`  |
+   | Envio aos responsáveis | responsáveis com ocorrência não enviada; quantas                   | ponto        | mesma leitura das pendências  |
+   | Dias sinalizados       | não resolvidos; em quantos postos                                  | sinalizacoes | contagem da lista             |
+   | Sem escala             | funcionários sem escala                                            | funcionarios | contagem de `?pendentes=1`    |
+   | Grupos novos           | grupos de WhatsApp detectados sem cadastro                         | efetivos     | grupos não cadastrados        |
+   | Apontamentos           | funcionários sem apontamento; quantos feitos                       | apontamentos | contagens da lista            |
+
+   Cada cartão leva à fila. Fila zerada continua no lugar, discreta, com "Em
+   dia" — sumir faria parecer que a leitura falhou.
+3. **Listas do dia**, com a ação ao lado: postos sem efetivo hoje ("Lançar"),
+   faltas de hoje sem cobertura e conflitos ("Abrir"), prazos vencidos dos
+   responsáveis ("Ver").
+4. **Andamento da competência:** ponto importado (dias cobertos), escala
+   preenchida (dias com registro) e apontamentos feitos.
+
+Ficou de fora a **atividade recente**: o portal não tem registro geral de
+atividade, e montá-lo só para a home seria trabalho novo sem fila de ação.
+
+**Custo:** as pendências do ponto refazem a apuração da competência inteira
+(`apurarTodos()`) a cada abertura. Na home isso pesa em toda visita; se ficar
+lento, a saída é cache curto dessa leitura — decidir na implementação, medindo.
 
 ### O que muda no código (quando implementar)
 
@@ -145,7 +172,7 @@ cartão, com um parágrafo explicando o conceito.
 1. **Título na barra do topo.** O caminho da tela é o título
    (`Operação diária › Horas extras`, com o último trecho como `h1`) e pode
    trazer a contagem ao lado. As ações principais ficam à direita da barra,
-   depois da competência e da ajuda. Sai o título grande do corpo da página.
+   depois da competência. Sai o título grande do corpo da página.
 2. **Filtros como chips, guardados na URL.** "+ Filtro" escolhe o campo; cada
    filtro ativo vira um chip removível (`Posto GP01 ×`); "Limpar" tira todos. A
    busca filtra enquanto se digita (com espera curta) e mostra o atalho `/`. O
@@ -179,13 +206,12 @@ cartão, com um parágrafo explicando o conceito.
    digitado.
 8. **Estado vazio** sem cartão: ícone pequeno, uma frase, o motivo concreto
    ("46 extras na competência, nenhum no GP04 entre 01/12 e 05/12") e a ação
-   ("Limpar filtros", "Registrar extra"). O conceito vai para a Ajuda.
+   ("Limpar filtros", "Registrar extra"). Sem parágrafo explicando o conceito.
 9. **Situação e gravidade:** chip com bolinha colorida **e** texto, com os
    tokens perigo, aviso e ok. Origem e marcas neutras (Grade, Freelancer) em
    chip sem cor.
-10. **Competência e Ajuda na barra.** Clicar na competência abre a troca e a
-    consulta de competências anteriores; a faixa de consulta continua. O botão
-    flutuante de Ajuda sai.
+10. **Competência na barra.** Clicar na competência abre a troca e a consulta
+    de competências anteriores; a faixa de consulta continua.
 11. **Atalhos:** Ctrl+K busca no portal, `/` foca a busca da lista, Esc fecha
     painel e modal, Ctrl+Enter salva.
 
@@ -212,10 +238,15 @@ Mudam quando a implementação acontecer:
   `option`/`optgroup` em `globals.css` continua necessária.
 - **Navegação:** a seção inteira é reescrita (grupos fixos, itens, contadores,
   busca, breadcrumb).
-- **Textos sem acento:** a convenção cai para o que a pessoa lê na tela, ajuda
-  incluída. Identificadores, nomes de arquivo e comentários seguem como estão.
-- **Ajuda:** o botão sai do canto e vai para a barra do topo; o painel e o
-  conteúdo continuam.
+- **Textos sem acento:** a convenção cai para o que a pessoa lê na tela.
+  Identificadores, nomes de arquivo e comentários seguem como estão.
+- **Ajuda sai do sistema.** Somem `src/features/ajuda/` (conteúdo, rota e
+  botão), o `<BotaoAjuda />` e o respiro dele no layout, e a seção "Ajuda" do
+  CLAUDE.md. Com ela caem duas regras: "o porquê e o como moram na ajuda" (a
+  tela continua sem parágrafo explicativo, mas o texto não vai para lugar
+  nenhum) e o **sexto passo** de área nova — voltam a ser cinco (enum, `areas.ts`,
+  catálogo do menu, ícone e `exigirAcesso`).
+- **Home:** `areasVisiveis()` deixa de ser o conteúdo da página.
 - **Busca e paginação na URL (escalas, extras, movimentações...):** os
   parâmetros continuam, mas o "funciona sem JavaScript" deixa de valer para os
   filtros.
@@ -245,4 +276,8 @@ Mudam quando a implementação acontecer:
 | 2026-12-14 | Tabela de uma linha, linha clicável, ações no "⋯"              | duas linhas por registro dobravam a altura da lista; o "Editar" por linha era só o clique |
 | 2026-12-14 | Painel lateral para registro simples; página para os com abas  | página e modal conviviam sem regra; o painel mantém a lista à vista                       |
 | 2026-12-14 | Confirmação única em modal, sem "segundo clique"               | dois jeitos de confirmar a mesma coisa; o modal diz a consequência antes                  |
-| 2026-12-14 | Estado vazio sem cartão, com o motivo concreto e a ação        | o parágrafo explicativo vai para a Ajuda; a tela diz só por que está vazia                |
+| 2026-12-14 | Estado vazio sem cartão, com o motivo concreto e a ação        | a tela diz só por que está vazia e o que fazer, sem explicar o conceito                   |
+| 2026-12-14 | Ajuda removida do sistema                                      | único usuário, que conhece as funcionalidades e não usa o recurso; simplifica a interface |
+| 2026-12-14 | Início como painel de acompanhamento, igual para todos         | a home era só navegação; o menu já navega, e o que falta é ver o que pede resolução       |
+| 2026-12-14 | Fila zerada fica no painel com "Em dia"                        | sumir com o cartão seria indistinguível de leitura que falhou                             |
+| 2026-12-14 | Sem "atividade recente" no Início                              | não há registro geral de atividade; seria trabalho novo sem fila de ação                  |
