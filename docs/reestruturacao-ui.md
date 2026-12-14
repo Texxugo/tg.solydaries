@@ -580,6 +580,46 @@ textos de ajuda — para um catálogo de umas quinze siglas que se mexe pouco.
   `trabalho` ou `folga`), sem consulta a mais.
 - Sem coluna "Em uso": contar os dias da competência por sigla ficou de fora.
 
+### Locais e tipos de exceção
+
+Quadro "Cadastros › Locais e tipos de exceção" no protótipo. A tela
+(`/efetivos/cadastros`) tinha "Voltar para o lançamento", título grande e duas
+abas com cartão; em cada uma, o formulário de inclusão no topo e uma tabela
+com Situação e os botões "Editar" e "Desativar/Reativar" em toda linha. São
+dois catálogos pequenos — o local é só o nome, o tipo é o nome e o
+comportamento — que só alimentam as listas do lançamento de efetivo.
+
+**Uma tela só, sem abas e sem cartões**
+
+- Barra do topo `Cadastros › Locais e tipos de exceção`; sai o "Voltar".
+- As duas listas lado a lado, centralizadas e a 96px do topo: **Locais** à
+  esquerda e **Tipos de exceção** à direita, cada uma com o título e a
+  contagem. Sem busca, filtro ou paginação: as duas cabem inteiras.
+- **Uma linha por item**: o nome e, no tipo, o comportamento em cinza ao lado.
+  Clicar no nome o transforma em campo, com a dica "**Enter** grava · **Esc**
+  cancela" (as teclas desenhadas como tecla). Só o nome se edita — o
+  comportamento não muda depois de criado. O "⋯" aparece ao passar o mouse,
+  com Desativar.
+- **Incluir no pé da lista**: "+ Novo local" e "+ Novo tipo" abrem uma faixa
+  com o campo e "Adicionar"; Enter grava e o foco fica para o próximo. É a
+  exceção ao painel lateral — um nome só não pede painel. No tipo, a faixa tem
+  também o comportamento em quatro opções (duas colunas, texto numa linha), a
+  frase do que a escolhida faz e "Não muda depois de criado." em âmbar.
+- **Inativos escondidos**, com "N inativos" abaixo de cada lista. Clicar
+  mostra os inativos apagados, cada um com "Reativar", e o texto vira
+  "Esconder inativos".
+
+**O que muda no código (quando implementar):**
+
+- A página deixa de usar `Tabs` e `Card`, e o título deixa de ser
+  "Cadastros do efetivo".
+- `CatalogoEfetivo` passa a ter a inclusão no pé (o `NovoItem` com o
+  comportamento em botões de opção, no lugar do `select` com a descrição em
+  cada opção), a edição pelo clique no nome e a situação no "⋯"; os inativos
+  saem da lista e entram pelo "N inativos".
+- `salvarLocal`, `salvarTipoDeExcecao`, `definirSituacaoLocal` e
+  `definirSituacaoTipo` não mudam.
+
 ## 6. Em aberto
 
 - **Onde ficam as subtelas que não entraram no menu:** Efetivo e ponto
@@ -638,3 +678,7 @@ textos de ajuda — para um catálogo de umas quinze siglas que se mexe pouco.
 | 2026-12-14 | Eventos sem busca e sem coluna "Em uso"                         | o catálogo cabe numa tela; contar os dias por sigla seria consulta a mais sem pedido      |
 | 2026-12-14 | Aviso na lista quando falta o padrão de Trabalho ou de Folga    | sem ele o previsto da grade nasce em branco, e hoje isso só se descobre na grade          |
 | 2026-12-14 | Cor do evento escolhida por amostras com a sigla                | o `select` com a fileira de amostras embaixo mostrava a mesma escolha duas vezes          |
+| 2026-12-14 | Locais e tipos numa tela só, as duas listas lado a lado        | duas abas com cartão para dois catálogos que cabem inteiros na tela                       |
+| 2026-12-14 | Inclusão no pé da lista e nome editado no clique               | um nome só não pede painel; Enter grava e o foco fica para o próximo                      |
+| 2026-12-14 | Inativos de locais e tipos escondidos atrás de "N inativos"    | "Desativar/Reativar" e o selo de situação em toda linha eram ruído para o caso raro       |
+| 2026-12-14 | Atalhos de teclado desenhados como tecla                       | "Enter" e "Esc" no meio da dica liam como texto comum                                     |
