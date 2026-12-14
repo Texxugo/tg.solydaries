@@ -620,6 +620,118 @@ comportamento — que só alimentam as listas do lançamento de efetivo.
 - `salvarLocal`, `salvarTipoDeExcecao`, `definirSituacaoLocal` e
   `definirSituacaoTipo` não mudam.
 
+### Grupos de WhatsApp
+
+Quadros "Cadastros › Grupos de WhatsApp" e "Grupo › dia" no protótipo. A lista
+(`/efetivos/grupos`) tinha os grupos detectados misturados ao cadastro e um
+modal para cadastrar e editar. A tela do grupo (`/efetivos/grupos/[id]`) tinha
+duas abas — Mensagens, com filtro de dia e de status e paginação, e Extrações,
+com o histórico de leituras. Só que a extração lê **o dia inteiro do grupo**: as
+mensagens e o que o Claude entendeu delas são a mesma coisa vista de dois lados.
+
+**Lista**
+
+- **Faixa dos grupos detectados no topo, só quando há algum**: fundo azul
+  claro, ícone e a frase "3 grupos novos mandaram mensagem · o conteúdo só é
+  guardado depois do cadastro". Dentro dela, uma caixa branca com um grupo por
+  linha (nome, quando, quantas mensagens) e os botões "Cadastrar" (primário) e
+  "Ignorar". "N ignorados" à direita reabre os ocultos. O estilo é de propósito
+  diferente da tabela: é fila de trabalho, e não mais uma lista.
+- **"Novo grupo" sai do topo** e vira "Cadastrar pelo ID…" no "⋯": o caminho
+  comum é cadastrar a partir da faixa, que já traz o ID.
+- Chip **Situação: Coletando**, com "1 desativado" ao lado.
+- Colunas: **Grupo** · **Posto padrão** · **Última mensagem** · **Hoje**
+  (mensagens do dia) · **Extração de hoje** (ponto colorido + estado: lida,
+  aguardando, erro, sem mensagens). A linha abre o dia de hoje do grupo.
+- **Painel lateral no lugar do modal**: Nome, ID na Z-API só leitura com
+  "Copiar" (editável só no "Cadastrar pelo ID…"), Posto padrão, Observações
+  para a extração e a caixa Coletar. Cadastrar da faixa abre o mesmo painel com
+  o ID e o nome já preenchidos.
+
+**Grupo › dia, sem abas**
+
+- Barra do topo: `Grupos de WhatsApp › <grupo>`, o selo do posto padrão, o
+  navegador de dia "‹ Seg 14/12 · hoje ›", "Extrair agora" e "⋯" (Editar grupo,
+  Desativar).
+- **À esquerda, as mensagens do dia em linha do tempo**: hora, remetente,
+  telefone e o texto em bloco monoespaçado; a imagem em miniatura, e a que
+  falhou com o motivo e "Baixar de novo"; "editada às 07:12" quando houve
+  edição. O "⋯" de cada mensagem abre ali mesmo o texto original e o payload.
+- **À direita, "Extração do dia"**: o estado da leitura e os relatórios que ela
+  gerou (posto, data, quantas pessoas, alertas) com "Revisar →". Aguardando
+  diz quando o dia fica pronto; erro diz o motivo e oferece "Extrair agora".
+- Saem o filtro de status e a paginação: um dia de um grupo cabe numa tela.
+
+**O que muda no código (quando implementar):**
+
+- `listarGruposMonitorados` passa a trazer as mensagens de hoje e o estado da
+  extração do dia; a lista ganha `?situacao=`.
+- `PainelDeGrupos` vira a faixa dos detectados; `definirGrupoOculto` aparece
+  como "Ignorar". `ModalGrupo` vira painel lateral.
+- A página do grupo deixa de usar `Tabs`: `?dia=` é a navegação, e `?status=`
+  e `?pagina=` saem do `filtrosMensagensSchema`. `MensagensDoGrupo` vira a
+  linha do tempo; `ExtracoesDoGrupo` encolhe para a extração do dia (o
+  histórico das leituras substituídas fica no "⋯").
+
+### Revisão do efetivo (relatório)
+
+Quadro "Revisão do efetivo › relatório" no protótipo. A tela
+(`/efetivos/revisao/[id]`) tinha "Voltar para a fila" e "Pular para o
+próximo" no topo, a mensagem num painel e, no formulário, um cartão por pessoa
+com os campos empilhados (pessoa, local, entrada, saída, exceção e os detalhes
+da exceção). Um relatório de dez pessoas virava uma rolagem longa, e o que a
+leitura sugeriu não se distinguia do que já estava certo.
+
+**Topo e mensagem**
+
+- Barra do topo: `Revisão do efetivo › GP01 · Seg 14/12`, o selo (A confirmar,
+  Confirmado, Descartado), a posição na fila "1 de 4" com "‹ ›" (no lugar de
+  Voltar e Pular) e "⋯" com "Descartar relatório…".
+- **Mensagem à esquerda** (~340px): grupo (link para o dia), remetente, o texto
+  em bloco monoespaçado e a nota de correção quando a mensagem foi editada.
+  Abaixo, em âmbar, "N pontos para conferir" (os alertas da leitura) e a
+  liderança citada na mensagem.
+
+**Uma linha por pessoa**
+
+- À direita, Posto e Data numa linha e a tabela: caixa · **Pessoa** ·
+  **Local** · **Entrada** · **Saída** · **Exceção**. Cada célula é um campo de
+  uma linha (combobox ou hora); embaixo da pessoa, em cinza com ícone de
+  mensagem, o que a mensagem dizia ("lido").
+- **Destaques:**
+  - sugerido pela tela (casamento por nome, posto do grupo): borda tracejada e
+    fundo azul bem claro;
+  - horário diferente do que a mensagem dizia primeiro (correção do líder):
+    negrito com fundo azul mais forte, e o motivo no `title`;
+  - sem correspondência ou com dois candidatos: célula âmbar ("Escolher… 2
+    possíveis"), e a linha inteira com fundo âmbar leve e barra âmbar à
+    esquerda — é ela que impede confirmar;
+  - exceção com quadradinho de cor antes do nome (cores dos tokens);
+  - já lançado no posto e na data: linha desmarcada e apagada, com a etiqueta
+    "Já lançado";
+  - legenda das três marcas de célula abaixo da tabela.
+- **Detalhes da exceção numa sublinha** em caixa cinza: "Quem faltou" na
+  cobertura, "Com quem / De que posto" na troca, e a Observação.
+- "+ Adicionar linha" e, quando a mensagem cita o líder e ele não está na
+  lista, "+ Lançar o líder <nome>".
+- O conflito de horário aparece acima do rodapé, com "Confirmar mesmo assim".
+- **Rodapé fixo**: "4 de 5 marcadas · 1 sem pessoa escolhida · 1 já lançada",
+  "Pular" e "Confirmar N lançamentos" (o número acompanha as caixas).
+- **Confirmado**: faixa verde com "Abrir o dia" e a tabela só leitura; sai o
+  rodapé.
+
+**O que muda no código (quando implementar):**
+
+- A página troca "Voltar para a fila" e "Pular para o próximo" pela posição na
+  fila com anterior e próximo; "Descartar" vai para o "⋯".
+- `PainelDaMensagem` ganha os alertas e a liderança.
+- `LinhaDoFormulario` vira linha de tabela, com combobox na pessoa e no local e
+  a sublinha da exceção; o estado de cada célula (sugerido, corrigido, sem
+  correspondência) sai do que `sugestoes.ts` e a extração já devolvem.
+- As cores das exceções vêm de tokens, e não das cores fixas do protótipo.
+- `confirmarRelatorio`, `descartarRelatorio` e as conferências de
+  `efetivos/validacao.ts` não mudam.
+
 ## 6. Em aberto
 
 - **Onde ficam as subtelas que não entraram no menu:** Efetivo e ponto
@@ -682,3 +794,9 @@ comportamento — que só alimentam as listas do lançamento de efetivo.
 | 2026-12-14 | Inclusão no pé da lista e nome editado no clique               | um nome só não pede painel; Enter grava e o foco fica para o próximo                      |
 | 2026-12-14 | Inativos de locais e tipos escondidos atrás de "N inativos"    | "Desativar/Reativar" e o selo de situação em toda linha eram ruído para o caso raro       |
 | 2026-12-14 | Atalhos de teclado desenhados como tecla                       | "Enter" e "Esc" no meio da dica liam como texto comum                                     |
+| 2026-12-14 | Grupos detectados numa faixa própria no topo da lista          | é fila de trabalho; misturados ao cadastro, os grupos novos passavam despercebidos        |
+| 2026-12-14 | Grupo visto por dia, mensagens e extração lado a lado          | a extração lê o dia inteiro do grupo; duas abas separavam o que o Claude leu do que leu    |
+| 2026-12-14 | Cadastro do grupo em painel lateral, ID só leitura             | o ID vem da Z-API e não se digita; o modal tampava a lista que se estava conferindo       |
+| 2026-12-14 | Revisão em tabela, uma linha por pessoa                        | cartões com campos empilhados faziam de dez pessoas uma rolagem longa                     |
+| 2026-12-14 | Destaques do sugerido, do corrigido e do sem correspondência   | o palpite da tela parecia leitura do Claude; a linha sem pessoa precisa saltar aos olhos   |
+| 2026-12-14 | Posição na fila com ‹ › no lugar de Voltar e Pular             | quem revisa anda pela fila; a posição diz quanto falta                                     |
