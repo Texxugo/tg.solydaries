@@ -972,7 +972,31 @@ export const AJUDA_DAS_AREAS: Record<AreaPortal, Ajuda> = {
           },
         ],
         notas: [
-          "A grade nunca se preenche pelo relogio — o sinal so aponta a contradicao. Fora do periodo importado nao ha sinal, e freelancer nunca tem.",
+          "O relogio sozinho nunca preenche a grade — o sinal so aponta a contradicao. Com o efetivo confirmado ao lado, o dia e marcado sozinho (veja Efetivo e ponto). Fora do periodo importado nao ha sinal, e freelancer nunca tem.",
+        ],
+      },
+      {
+        titulo: "Efetivo e ponto (preenchimento automatico)",
+        telas: ["/preenchimento/efetivo-e-ponto"],
+        paragrafos: [
+          "O dia do realizado e marcado como trabalhado sozinho quando duas coisas concordam: o efetivo confirmado (na revisao do WhatsApp, no lancamento a mao ou no D-2) diz que a pessoa estava no posto, e o relogio tem batida dela no turno daquele dia.",
+          "A conferencia roda ao confirmar o efetivo e ao importar o arquivo de ponto — o que chegar por ultimo completa o dia. A sigla gravada e a do previsto de trabalho daquele dia, sem horario, como no Preencher varios dias.",
+          "O botao Marcar N dias como trabalhado refaz a conta da competencia inteira. Use depois de arrumar o que a lista aponta: incluir a pessoa na grade, corrigir a vigencia, cadastrar a sigla.",
+        ],
+        termos: [
+          {
+            termo: "Pendencia",
+            descricao:
+              "Efetivo confirmado que nao virou dia trabalhado, com o motivo: freelancer (nao bate ponto), efetivo com excecao, pessoa fora da grade do posto ou em duas funcoes dele, dia sem batida, previsto de folga.",
+          },
+          {
+            termo: "Aguardando o ponto",
+            descricao:
+              "O dia ainda nao foi coberto por um arquivo de ponto. Entra sozinho na proxima importacao.",
+          },
+        ],
+        notas: [
+          "Nunca escreve em dia que ja tem registro, e nunca desmarca nada: o lancado a mao vale mais. Falta, cobertura e troca continuam sendo lancadas no modal do dia.",
         ],
       },
       {

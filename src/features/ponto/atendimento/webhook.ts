@@ -133,3 +133,27 @@ export function variantesDoTelefone(telefone: string) {
 
   return [...variantes];
 }
+
+/**
+ * As chaves do payload (dois niveis) e os campos de tipo, sem nenhum valor
+ * pessoal. E o que vai para o log quando um webhook e ignorado: o bastante para
+ * entender por que, sem gravar conversa de ninguem. Serve o chatbot e a coleta
+ * dos grupos.
+ */
+export function formatoDoPayload(corpo: unknown) {
+  if (typeof corpo !== "object" || corpo === null) {
+    return typeof corpo;
+  }
+
+  const registro = corpo as Record<string, unknown>;
+
+  return {
+    type: registro.type,
+    status: registro.status,
+    chaves: Object.entries(registro).map(([chave, valor]) =>
+      typeof valor === "object" && valor !== null && !Array.isArray(valor)
+        ? `${chave}{${Object.keys(valor).join(",")}}`
+        : chave,
+    ),
+  };
+}

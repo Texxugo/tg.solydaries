@@ -11,10 +11,11 @@ import {
   relatoriosEfetivo,
 } from "@/db/schema";
 import { FUSO_DO_PORTAL } from "@/features/competencias/periodo";
+import { enviadaNoDia, formatarHoraDoInstante } from "@/features/efetivos/coleta/instantes";
 import { env } from "@/lib/env";
 
 import { montarCatalogo } from "./catalogo";
-import { lerComClaude } from "./claude";
+import { lerComClaude, type UsoDaChamada } from "./claude";
 import {
   blocosDasMensagens,
   textoDoCatalogo,
@@ -22,7 +23,7 @@ import {
   type ImagemAceita,
   type MensagemParaExtrair,
 } from "./prompt";
-import { interpretarSaida } from "./saida";
+import { interpretarSaida, type RelatorioInterpretado } from "./saida";
 
 /**
  * O job da fase 2: junta as mensagens de cada grupo por dia, espera o lider
@@ -60,21 +61,6 @@ const ESPERA_DA_IMAGEM_MINUTOS = 30;
 const IMAGEM_MAXIMA_DA_API = 5 * 1024 * 1024;
 
 const IMAGENS_ACEITAS = new Set<string>(["image/jpeg", "image/png", "image/webp"]);
-
-const formatoDaHora = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: FUSO_DO_PORTAL,
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-/** O inicio e o fim do dia no fuso do portal, como instantes do banco. */
-function limitesDoDia(dia: string) {
-  return {
-    inicio: sql`((${dia})::date::timestamp at time zone ${FUSO_DO_PORTAL})`,
-    fim: sql`(((${dia})::date + 1)::timestamp at time zone ${FUSO_DO_PORTAL})`,
-  };
-}
 
 export type LoteDeExtracao = { grupoEfetivoId: string; dia: string };
 
@@ -192,19 +178,21 @@ function temConteudo(mensagem: {
   );
 }
 
-/**
- * Le um dia de um grupo. Usado pelo job (para os dias prontos) e pelo botao
- * "Extrair agora" (que nao espera nada e inclui as mensagens que deram erro).
- */
-export async function extrairLote(
-  lote: LoteDeExtracao,
-  opcoes: { catalogo?: CatalogoDaExtracao; solicitadaPor?: string | null } = {},
-): Promise<ResultadoDoLote> {
-  const { inicio, fim } = limitesDoDia(lote.dia);
+type GrupoDaExtracao = { nome: string; postoId: string | null; observacoes: string | null };
 
-  // 1. Reserva o dia: cria a extracao `em_andamento` e prende as mensagens a
-  // ela. Tudo numa transacao curta, antes da chamada.
-  const reserva = await db.transaction(async (tx) => {
+type Reserva =
+  | { status: "reservado"; extracaoId: string; grupo: GrupoDaExtracao }
+  | Extract<ResultadoDoLote, { status: "ocupado" | "vazio" }>;
+
+/**
+ * Reserva o dia: cria a extracao `em_andamento` e prende a ela as mensagens
+ * legiveis. Tudo numa transacao curta, antes da chamada. O que nao tem o que
+ * ler (audio, figurinha, imagem que nao baixou) sai da fila como `ignorada` —
+ * e o que impede o dia de voltar a ficar "pronto" a cada execucao; se a imagem
+ * baixar depois ("Baixar de novo"), ela volta a ser pendente.
+ */
+async function reservarDia(lote: LoteDeExtracao, solicitadaPor: string | null): Promise<Reserva> {
+  return db.transaction(async (tx) => {
     const [grupo] = await tx
       .select({
         nome: gruposEfetivo.nome,
@@ -215,13 +203,12 @@ export async function extrairLote(
       .where(eq(gruposEfetivo.id, lote.grupoEfetivoId));
 
     if (!grupo) {
-      return { status: "vazio" as const };
+      return { status: "vazio" };
     }
 
     const doDia = await tx
       .select({
         id: mensagensEfetivo.id,
-        tipo: mensagensEfetivo.tipo,
         texto: mensagensEfetivo.texto,
         imagemStatus: mensagensEfetivo.imagemStatus,
         imagemMime: mensagensEfetivo.imagemMime,
@@ -231,36 +218,29 @@ export async function extrairLote(
       .where(
         and(
           eq(mensagensEfetivo.grupoEfetivoId, lote.grupoEfetivoId),
-          sql`${mensagensEfetivo.enviadaEm} >= ${inicio}`,
-          sql`${mensagensEfetivo.enviadaEm} < ${fim}`,
+          enviadaNoDia(lote.dia),
           ne(mensagensEfetivo.status, "ignorada"),
         ),
       );
 
     if (doDia.some((mensagem) => mensagem.status === "em_extracao")) {
-      return { status: "ocupado" as const };
+      return { status: "ocupado" };
     }
 
-    const semConteudo = doDia.filter((mensagem) => !temConteudo(mensagem));
-    const legiveis = doDia.filter(temConteudo);
+    const legiveis = doDia.filter(temConteudo).map((mensagem) => mensagem.id);
+    const semConteudo = doDia
+      .filter((mensagem) => !temConteudo(mensagem))
+      .map((mensagem) => mensagem.id);
 
-    // Audio, figurinha e imagem que nao baixou nao tem o que ler. Sairem da
-    // fila e o que impede o dia de voltar a ficar "pronto" a cada execucao; se
-    // a imagem baixar depois ("Baixar de novo"), ela volta a ser pendente.
     if (semConteudo.length > 0) {
       await tx
         .update(mensagensEfetivo)
         .set({ status: "ignorada" })
-        .where(
-          inArray(
-            mensagensEfetivo.id,
-            semConteudo.map((mensagem) => mensagem.id),
-          ),
-        );
+        .where(inArray(mensagensEfetivo.id, semConteudo));
     }
 
     if (legiveis.length === 0) {
-      return { status: "vazio" as const };
+      return { status: "vazio" };
     }
 
     const [extracao] = await tx
@@ -270,105 +250,193 @@ export async function extrairLote(
         dia: lote.dia,
         mensagens: legiveis.length,
         modelo: env.EFETIVOS_EXTRACAO_MODELO,
-        solicitadaPor: opcoes.solicitadaPor ?? null,
+        solicitadaPor,
       })
       .onConflictDoNothing()
       .returning({ id: extracoesEfetivo.id });
 
     if (!extracao) {
-      return { status: "ocupado" as const };
+      return { status: "ocupado" };
     }
 
     await tx
       .update(mensagensEfetivo)
       .set({ status: "em_extracao", extracaoId: extracao.id })
+      .where(inArray(mensagensEfetivo.id, legiveis));
+
+    return { status: "reservado", extracaoId: extracao.id, grupo };
+  });
+}
+
+/**
+ * As mensagens reservadas, na ordem em que chegaram e prontas para o prompt.
+ * Os bytes das imagens so saem do banco aqui, fora da transacao da reserva.
+ */
+async function mensagensReservadas(extracaoId: string) {
+  const mensagens = await db
+    .select({
+      id: mensagensEfetivo.id,
+      texto: mensagensEfetivo.texto,
+      remetenteNome: mensagensEfetivo.remetenteNome,
+      remetenteTelefone: mensagensEfetivo.remetenteTelefone,
+      editadaEm: mensagensEfetivo.editadaEm,
+      enviadaEm: mensagensEfetivo.enviadaEm,
+      imagemStatus: mensagensEfetivo.imagemStatus,
+      imagemMime: mensagensEfetivo.imagemMime,
+      imagem: mensagensEfetivo.imagem,
+    })
+    .from(mensagensEfetivo)
+    .where(eq(mensagensEfetivo.extracaoId, extracaoId))
+    .orderBy(mensagensEfetivo.enviadaEm, mensagensEfetivo.recebidoEm);
+
+  return mensagens.map((mensagem): MensagemParaExtrair & { id: string } => {
+    let imagem: MensagemParaExtrair["imagem"] = null;
+    let avisoDaImagem: string | null = null;
+
+    if (mensagem.imagemStatus === "baixada" && mensagem.imagem) {
+      if (mensagem.imagem.byteLength > IMAGEM_MAXIMA_DA_API) {
+        avisoDaImagem = "imagem acima de 5 MB, nao enviada para leitura";
+      } else {
+        imagem = {
+          base64: Buffer.from(mensagem.imagem).toString("base64"),
+          mime: mensagem.imagemMime as ImagemAceita,
+        };
+      }
+    } else if (mensagem.imagemStatus === "falhou" || mensagem.imagemStatus === "pendente") {
+      avisoDaImagem = "a mensagem tinha uma imagem que nao foi baixada";
+    }
+
+    return {
+      id: mensagem.id,
+      hora: formatarHoraDoInstante(mensagem.enviadaEm),
+      remetente: mensagem.remetenteNome ?? mensagem.remetenteTelefone,
+      texto: mensagem.texto,
+      editada: mensagem.editadaEm !== null,
+      imagem,
+      avisoDaImagem,
+    };
+  });
+}
+
+/** O modelo que respondeu e os numeros da chamada, nas colunas da extracao. */
+function colunasDaChamada(modelo: string | undefined, uso: UsoDaChamada | undefined) {
+  return {
+    modeloResposta: modelo ?? null,
+    tokensEntrada: uso?.entrada ?? null,
+    tokensSaida: uso?.saida ?? null,
+    tokensCacheLeitura: uso?.cacheLeitura ?? null,
+    tokensCacheEscrita: uso?.cacheEscrita ?? null,
+  };
+}
+
+/**
+ * Grava a leitura: os relatorios ainda nao confirmados das leituras anteriores
+ * do dia viram `substituido`, os novos entram, e as mensagens ficam `extraida`
+ * — tudo junto ou nada.
+ */
+async function gravarLeitura(
+  lote: LoteDeExtracao,
+  extracaoId: string,
+  relatorios: RelatorioInterpretado[],
+  chamada: { bruto: unknown; modelo: string; uso: UsoDaChamada },
+) {
+  await db.transaction(async (tx) => {
+    await tx
+      .update(relatoriosEfetivo)
+      .set({ status: "substituido" })
       .where(
-        inArray(
-          mensagensEfetivo.id,
-          legiveis.map((mensagem) => mensagem.id),
+        and(
+          eq(relatoriosEfetivo.status, "a_confirmar"),
+          inArray(
+            relatoriosEfetivo.extracaoId,
+            tx
+              .select({ id: extracoesEfetivo.id })
+              .from(extracoesEfetivo)
+              .where(
+                and(
+                  eq(extracoesEfetivo.grupoEfetivoId, lote.grupoEfetivoId),
+                  eq(extracoesEfetivo.dia, lote.dia),
+                  ne(extracoesEfetivo.id, extracaoId),
+                ),
+              ),
+          ),
         ),
       );
 
-    return { status: "reservado" as const, extracaoId: extracao.id, grupo };
+    for (const { registros, ...relatorio } of relatorios) {
+      const [linha] = await tx
+        .insert(relatoriosEfetivo)
+        .values({ ...relatorio, extracaoId })
+        .returning({ id: relatoriosEfetivo.id });
+
+      if (registros.length > 0) {
+        await tx
+          .insert(efetivosExtraidos)
+          .values(registros.map((registro) => ({ ...registro, relatorioId: linha.id })));
+      }
+    }
+
+    await tx
+      .update(extracoesEfetivo)
+      .set({
+        status: "concluida",
+        resposta: chamada.bruto,
+        ...colunasDaChamada(chamada.modelo, chamada.uso),
+        concluidaEm: new Date(),
+      })
+      .where(eq(extracoesEfetivo.id, extracaoId));
+
+    // So as que continuam `em_extracao`: a editada no meio da chamada voltou
+    // a `pendente` e precisa de outra leitura.
+    await tx
+      .update(mensagensEfetivo)
+      .set({ status: "extraida" })
+      .where(
+        and(
+          eq(mensagensEfetivo.extracaoId, extracaoId),
+          eq(mensagensEfetivo.status, "em_extracao"),
+        ),
+      );
   });
+}
+
+/**
+ * Le um dia de um grupo. Usado pelo job (para os dias prontos) e pelo botao
+ * "Extrair agora" (que nao espera nada e inclui as mensagens que deram erro).
+ */
+export async function extrairLote(
+  lote: LoteDeExtracao,
+  opcoes: { catalogo?: CatalogoDaExtracao; solicitadaPor?: string | null } = {},
+): Promise<ResultadoDoLote> {
+  const reserva = await reservarDia(lote, opcoes.solicitadaPor ?? null);
 
   if (reserva.status !== "reservado") {
     return reserva;
   }
 
   const { extracaoId, grupo } = reserva;
+  // Se a gravacao falhar depois de a API responder, o erro ainda guarda o que a
+  // chamada custou.
+  let chamada: { modelo?: string; uso?: UsoDaChamada } = {};
 
   try {
-    // 2. As mensagens com as imagens, na ordem em que chegaram. Os bytes so
-    // saem do banco aqui, fora da transacao da reserva.
-    const mensagens = await db
-      .select({
-        id: mensagensEfetivo.id,
-        texto: mensagensEfetivo.texto,
-        remetenteNome: mensagensEfetivo.remetenteNome,
-        remetenteTelefone: mensagensEfetivo.remetenteTelefone,
-        editadaEm: mensagensEfetivo.editadaEm,
-        enviadaEm: mensagensEfetivo.enviadaEm,
-        imagemStatus: mensagensEfetivo.imagemStatus,
-        imagemMime: mensagensEfetivo.imagemMime,
-        imagemTamanho: mensagensEfetivo.imagemTamanho,
-        imagem: mensagensEfetivo.imagem,
-      })
-      .from(mensagensEfetivo)
-      .where(eq(mensagensEfetivo.extracaoId, extracaoId))
-      .orderBy(mensagensEfetivo.enviadaEm, mensagensEfetivo.recebidoEm);
-
-    const paraExtrair = mensagens.map((mensagem): MensagemParaExtrair => {
-      let imagem: MensagemParaExtrair["imagem"] = null;
-      let avisoDaImagem: string | null = null;
-
-      if (mensagem.imagemStatus === "baixada" && mensagem.imagem) {
-        if (mensagem.imagem.byteLength > IMAGEM_MAXIMA_DA_API) {
-          avisoDaImagem = "imagem acima de 5 MB, nao enviada para leitura";
-        } else {
-          imagem = {
-            base64: Buffer.from(mensagem.imagem).toString("base64"),
-            mime: mensagem.imagemMime as ImagemAceita,
-          };
-        }
-      } else if (mensagem.imagemStatus === "falhou" || mensagem.imagemStatus === "pendente") {
-        avisoDaImagem = "a mensagem tinha uma imagem que nao foi baixada";
-      }
-
-      return {
-        hora: formatoDaHora.format(mensagem.enviadaEm),
-        remetente: mensagem.remetenteNome ?? mensagem.remetenteTelefone,
-        texto: mensagem.texto,
-        editada: mensagem.editadaEm !== null,
-        imagem,
-        avisoDaImagem,
-      };
-    });
-
+    const mensagens = await mensagensReservadas(extracaoId);
     const catalogo = opcoes.catalogo ?? (await montarCatalogo());
     const postoDoGrupo = grupo.postoId
       ? (catalogo.postos.find((posto) => posto.id === grupo.postoId) ?? null)
       : null;
 
-    // 3. A chamada.
     const resultado = await lerComClaude({
       catalogo: textoDoCatalogo(catalogo),
       blocos: blocosDasMensagens(
-        {
-          dia: lote.dia,
-          nome: grupo.nome,
-          posto: postoDoGrupo,
-          observacoes: grupo.observacoes,
-        },
-        paraExtrair,
+        { dia: lote.dia, nome: grupo.nome, posto: postoDoGrupo, observacoes: grupo.observacoes },
+        mensagens,
       ),
     });
+    chamada = { modelo: resultado.modelo, uso: resultado.uso };
 
     if (!resultado.ok) {
-      await registrarErro(extracaoId, resultado.erro, resultado.transitorio, {
-        modelo: resultado.modelo,
-        uso: resultado.uso,
-      });
+      await registrarErro(extracaoId, resultado.erro, resultado.transitorio, chamada);
       return {
         status: "erro",
         extracaoId,
@@ -383,84 +451,7 @@ export async function extrairLote(
       dia: lote.dia,
     });
 
-    // 4. A gravacao: a leitura anterior do dia sai, a nova entra, e as
-    // mensagens ficam `extraida` — tudo junto ou nada.
-    await db.transaction(async (tx) => {
-      await tx
-        .update(relatoriosEfetivo)
-        .set({ status: "substituido" })
-        .where(
-          and(
-            eq(relatoriosEfetivo.status, "a_confirmar"),
-            inArray(
-              relatoriosEfetivo.extracaoId,
-              tx
-                .select({ id: extracoesEfetivo.id })
-                .from(extracoesEfetivo)
-                .where(
-                  and(
-                    eq(extracoesEfetivo.grupoEfetivoId, lote.grupoEfetivoId),
-                    eq(extracoesEfetivo.dia, lote.dia),
-                    ne(extracoesEfetivo.id, extracaoId),
-                  ),
-                ),
-            ),
-          ),
-        );
-
-      for (const relatorio of relatorios) {
-        const [linha] = await tx
-          .insert(relatoriosEfetivo)
-          .values({
-            extracaoId,
-            mensagemId: relatorio.mensagemId,
-            ordem: relatorio.ordem,
-            postoTexto: relatorio.postoTexto,
-            postoId: relatorio.postoId,
-            cidade: relatorio.cidade,
-            data: relatorio.data,
-            dataInferida: relatorio.dataInferida,
-            periodo: relatorio.periodo,
-            lideranca: relatorio.lideranca,
-            alertas: relatorio.alertas,
-          })
-          .returning({ id: relatoriosEfetivo.id });
-
-        if (relatorio.registros.length > 0) {
-          await tx
-            .insert(efetivosExtraidos)
-            .values(
-              relatorio.registros.map((registro) => ({ ...registro, relatorioId: linha.id })),
-            );
-        }
-      }
-
-      await tx
-        .update(extracoesEfetivo)
-        .set({
-          status: "concluida",
-          modeloResposta: resultado.modelo,
-          resposta: resultado.bruto,
-          tokensEntrada: resultado.uso.entrada,
-          tokensSaida: resultado.uso.saida,
-          tokensCacheLeitura: resultado.uso.cacheLeitura,
-          tokensCacheEscrita: resultado.uso.cacheEscrita,
-          concluidaEm: new Date(),
-        })
-        .where(eq(extracoesEfetivo.id, extracaoId));
-
-      // So as que continuam `em_extracao`: a editada no meio da chamada voltou
-      // a `pendente` e precisa de outra leitura.
-      await tx
-        .update(mensagensEfetivo)
-        .set({ status: "extraida" })
-        .where(
-          and(
-            eq(mensagensEfetivo.extracaoId, extracaoId),
-            eq(mensagensEfetivo.status, "em_extracao"),
-          ),
-        );
-    });
+    await gravarLeitura(lote, extracaoId, relatorios, resultado);
 
     return {
       status: "concluida",
@@ -473,7 +464,7 @@ export async function extrairLote(
     // inteira, e o dia volta para a fila.
     console.error("[efetivos/extracao] falha ao extrair", { extracaoId, erro });
     const mensagem = "Falha interna ao gravar a extracao.";
-    await registrarErro(extracaoId, mensagem, true, {});
+    await registrarErro(extracaoId, mensagem, true, chamada);
     return { status: "erro", extracaoId, erro: mensagem, transitorio: true };
   }
 }
@@ -482,10 +473,7 @@ async function registrarErro(
   extracaoId: string,
   erro: string,
   transitorio: boolean,
-  dados: {
-    modelo?: string;
-    uso?: { entrada: number; saida: number; cacheLeitura: number; cacheEscrita: number };
-  },
+  chamada: { modelo?: string; uso?: UsoDaChamada },
 ) {
   await db.transaction(async (tx) => {
     await tx
@@ -493,11 +481,7 @@ async function registrarErro(
       .set({
         status: "erro",
         erro,
-        modeloResposta: dados.modelo ?? null,
-        tokensEntrada: dados.uso?.entrada ?? null,
-        tokensSaida: dados.uso?.saida ?? null,
-        tokensCacheLeitura: dados.uso?.cacheLeitura ?? null,
-        tokensCacheEscrita: dados.uso?.cacheEscrita ?? null,
+        ...colunasDaChamada(chamada.modelo, chamada.uso),
         concluidaEm: new Date(),
       })
       .where(eq(extracoesEfetivo.id, extracaoId));

@@ -1,5 +1,6 @@
 import type { EventoCor, EventoNatureza, FuncaoTurma } from "@/db/schema";
 
+import type { MotivoDaPendencia } from "./automatico";
 import type { SiglasDoPrevisto, VigenciaDoCiclo } from "./previsto";
 import type { BatidaDoTurno, JanelaDoRelogio } from "./relogio";
 
@@ -321,3 +322,28 @@ export const AREA_PREENCHIMENTO = "preenchimento" as const;
 
 export const SEM_COMPETENCIA =
   "Nenhuma competencia aberta: abra a competencia do periodo para montar a escala.";
+
+/**
+ * Um efetivo confirmado que o preenchimento automatico nao transformou em dia
+ * trabalhado, e por que. Nao e gravado: sai da mesma leitura que decide o que
+ * gravar (`planejarPeloEfetivoEPonto()`).
+ */
+export type PendenciaDoAutomatico = {
+  data: string;
+  postoId: string;
+  postoCodigo: string;
+  postoNome: string;
+  pessoa: string;
+  motivo: MotivoDaPendencia;
+};
+
+/** O que o preenchimento automatico faria agora, na competencia em vigor. */
+export type PlanoDoAutomatico = {
+  novos: { linhaId: string; data: string; eventoId: string }[];
+  preenchidos: number;
+  aguardandoPonto: number;
+  pendencias: PendenciaDoAutomatico[];
+};
+
+/** Rota da tela que lista o que o preenchimento automatico deixou de fora. */
+export const ROTA_EFETIVO_E_PONTO = "/preenchimento/efetivo-e-ponto";

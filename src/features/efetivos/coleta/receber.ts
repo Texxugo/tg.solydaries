@@ -2,6 +2,7 @@ import "server-only";
 
 import { after } from "next/server";
 
+import { formatoDoPayload } from "@/features/ponto/atendimento/webhook";
 import { env } from "@/lib/env";
 
 import { coletarMensagemDeGrupo } from "./coletar";
@@ -41,6 +42,15 @@ export async function receberMensagemDeGrupo(corpo: unknown): Promise<RespostaDa
   const leitura = lerMensagemDeGrupo(corpo, new Date());
 
   if (leitura.tipo === "ignorada") {
+    // So o motivo e o formato, nunca o conteudo: e o que explica por que uma
+    // mensagem de grupo "nao apareceu", sem guardar a conversa no log.
+    if (!leitura.rotina) {
+      console.info("Mensagem de grupo do WhatsApp ignorada", {
+        motivo: leitura.motivo,
+        formato: formatoDoPayload(corpo),
+      });
+    }
+
     return { status: 200, corpo: { resultado: "ignorada", motivo: leitura.motivo } };
   }
 
@@ -49,6 +59,12 @@ export async function receberMensagemDeGrupo(corpo: unknown): Promise<RespostaDa
   // Mesma regra do chatbot: com a instancia configurada, a mensagem de outra
   // instancia nao e nossa.
   if (env.ZAPI_INSTANCE_ID && mensagem.instanceId && mensagem.instanceId !== env.ZAPI_INSTANCE_ID) {
+    // O id da instancia nao e segredo (o token e): sem ele no log, "outra
+    // instancia" nao diz qual das duas esta errada.
+    console.info("Mensagem de grupo do WhatsApp ignorada", {
+      motivo: "outra instancia",
+      instanciaRecebida: mensagem.instanceId,
+    });
     return { status: 200, corpo: { resultado: "ignorada", motivo: "outra instancia" } };
   }
 

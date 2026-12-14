@@ -14,7 +14,9 @@ import {
   postos,
   relatoriosEfetivo,
 } from "@/db/schema";
-import { FUSO_DO_PORTAL, formatarData } from "@/features/competencias/periodo";
+import { formatarData } from "@/features/competencias/periodo";
+
+import { formatarHoraDoInstante, formatarInstante } from "@/features/efetivos/coleta/instantes";
 
 import {
   EXCECOES_EXTRAIDAS,
@@ -31,19 +33,6 @@ import {
  * Extracao e mensagem valem pela data, como o lancamento de efetivo: nenhuma
  * leitura daqui passa pela competencia.
  */
-
-const formatoDoInstante = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: FUSO_DO_PORTAL,
-  dateStyle: "short",
-  timeStyle: "short",
-});
-
-const formatoDaHora = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: FUSO_DO_PORTAL,
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
 
 const formatoDeNumero = new Intl.NumberFormat("pt-BR");
 
@@ -175,7 +164,7 @@ export async function listarExtracoesDoGrupo(grupoId: string): Promise<ExtracaoN
       dataInferida: relatorio.dataInferida,
       periodo: relatorio.periodo,
       cidade: relatorio.cidade,
-      horaDaMensagem: relatorio.enviadaEm ? formatoDaHora.format(relatorio.enviadaEm) : null,
+      horaDaMensagem: relatorio.enviadaEm ? formatarHoraDoInstante(relatorio.enviadaEm) : null,
       lideranca: relatorio.lideranca.map(
         (lider) => `${lider.papel === "lider" ? "Lider" : "Supervisor"}: ${lider.nome}`,
       ),
@@ -190,7 +179,7 @@ export async function listarExtracoesDoGrupo(grupoId: string): Promise<ExtracaoN
     dia: formatarData(extracao.dia),
     diaIso: extracao.dia,
     status: extracao.status,
-    iniciadaEm: formatoDoInstante.format(extracao.iniciadaEm),
+    iniciadaEm: formatarInstante(extracao.iniciadaEm),
     mensagens: extracao.mensagens,
     modelo: extracao.modeloResposta ?? extracao.modelo,
     erro: extracao.erro,

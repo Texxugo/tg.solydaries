@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { db } from "@/db";
 import {
@@ -11,7 +11,7 @@ import {
   postos,
   type EfetivoComportamento,
 } from "@/db/schema";
-import type { ColaboradorEscolhido } from "@/features/extras/colaborador";
+import { valorDoColaborador, type ColaboradorEscolhido } from "@/features/extras/colaborador";
 
 import { descreverTurno, ehConflito, type Turno } from "./conflitos";
 import { listarTurnosAoRedor } from "./queries";
@@ -44,6 +44,54 @@ export async function pessoaValida(pessoa: ColaboradorEscolhido, mesmaDeAntes: b
     );
 
   return Boolean(encontrada);
+}
+
+/**
+ * Quais pessoas e locais de um lote estao ativos — uma consulta por tabela, e
+ * nao duas por linha. E a conferencia do rascunho de D-2 e da confirmacao do
+ * relatorio extraido, que gravam muitas linhas de uma vez e nunca editam.
+ */
+export async function ativosDoLote(
+  itens: readonly { pessoa: ColaboradorEscolhido; localId: string }[],
+) {
+  const idsDe = (tipo: ColaboradorEscolhido["tipo"]) => [
+    ...new Set(itens.flatMap(({ pessoa }) => (pessoa.tipo === tipo ? [pessoa.id] : []))),
+  ];
+  const idsFuncionarios = idsDe("funcionario");
+  const idsFreelancers = idsDe("freelancer");
+  const idsLocais = [...new Set(itens.map((item) => item.localId))];
+
+  const [funcionariosAtivos, freelancersAtivos, locaisAtivos] = await Promise.all([
+    idsFuncionarios.length
+      ? db
+          .select({ id: funcionarios.id })
+          .from(funcionarios)
+          .where(and(inArray(funcionarios.id, idsFuncionarios), eq(funcionarios.ativo, true)))
+      : [],
+    idsFreelancers.length
+      ? db
+          .select({ id: freelancers.id })
+          .from(freelancers)
+          .where(and(inArray(freelancers.id, idsFreelancers), eq(freelancers.ativo, true)))
+      : [],
+    idsLocais.length
+      ? db
+          .select({ id: locais.id })
+          .from(locais)
+          .where(and(inArray(locais.id, idsLocais), eq(locais.ativo, true)))
+      : [],
+  ]);
+
+  const pessoas = new Set([
+    ...funcionariosAtivos.map(({ id }) => valorDoColaborador({ tipo: "funcionario", id })),
+    ...freelancersAtivos.map(({ id }) => valorDoColaborador({ tipo: "freelancer", id })),
+  ]);
+  const locaisOk = new Set(locaisAtivos.map(({ id }) => id));
+
+  return {
+    pessoaAtiva: (pessoa: ColaboradorEscolhido) => pessoas.has(valorDoColaborador(pessoa)),
+    localAtivo: (id: string) => locaisOk.has(id),
+  };
 }
 
 /** Mesma folga de `pessoaValida()`, para o posto e o local. */
@@ -244,7 +292,7 @@ export function turnosDoLancamento(lancamento: {
   const turnos: Turno[] = [
     {
       ...base,
-      pessoa: `${lancamento.pessoa.tipo === "funcionario" ? "f" : "l"}:${lancamento.pessoa.id}`,
+      pessoa: valorDoColaborador(lancamento.pessoa),
       nome: lancamento.nome ?? "",
       presente: lancamento.comportamento !== "falta_sem_cobertura",
     },

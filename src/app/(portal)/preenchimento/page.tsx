@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CalendarOff, MapPin, Settings2, Tags } from "lucide-react";
+import { CalendarOff, MapPin, Settings2, Stamp, Tags } from "lucide-react";
 import Link from "next/link";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -15,7 +15,11 @@ import { listarPostosDaGrade } from "@/features/postos/queries";
 import { LegendaEventos } from "@/features/preenchimento/components/legenda-eventos";
 import { ListaPostosDaGrade } from "@/features/preenchimento/components/lista-postos-da-grade";
 import { resumoDaCompetencia } from "@/features/preenchimento/queries";
-import { AREA_PREENCHIMENTO, SEM_COMPETENCIA } from "@/features/preenchimento/types";
+import {
+  AREA_PREENCHIMENTO,
+  ROTA_EFETIVO_E_PONTO,
+  SEM_COMPETENCIA,
+} from "@/features/preenchimento/types";
 
 export const metadata: Metadata = {
   title: "Preenchimento de escala",
@@ -50,12 +54,20 @@ export default async function PreenchimentoPage() {
           </h1>
         </div>
 
-        <Button asChild variant="secondary">
-          <Link href="/eventos">
-            <Settings2 aria-hidden />
-            Eventos
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="secondary">
+            <Link href={ROTA_EFETIVO_E_PONTO}>
+              <Stamp aria-hidden />
+              Efetivo e ponto
+            </Link>
+          </Button>
+          <Button asChild variant="secondary">
+            <Link href="/eventos">
+              <Settings2 aria-hidden />
+              Eventos
+            </Link>
+          </Button>
+        </div>
       </header>
 
       {vigor ? (

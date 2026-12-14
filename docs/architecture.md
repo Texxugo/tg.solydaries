@@ -153,6 +153,10 @@ src/
     preenchimento/
       grade.ts                 # dias do periodo, chave da celula e totais (modulo puro)
       previsto.ts              # vigencias, turmas e derivacao do previsto (modulo puro)
+      relogio.ts               # batidas por turno e o sinal de cada dia (modulo puro)
+      automatico.ts            # efetivo + batida -> dia trabalhado ou pendencia (modulo puro)
+      efetivo-e-ponto.ts       # leitura e gravacao do preenchimento automatico (server-only)
+      lote.ts                  # gravacao de dias em branco com historico (server-only)
       schema.ts  types.ts  queries.ts  actions.ts  components/
     extras/
       colaborador.ts           # o par origem+id do campo de pessoa (modulo puro)
@@ -175,6 +179,7 @@ src/
         coletar.ts             # gravacao crua da mensagem (server-only)
         imagem.ts              # download da imagem para o banco (server-only)
         receber.ts             # o ramo de grupo do webhook, com after()
+        instantes.ts           # o dia e a hora das mensagens no fuso do portal
         schema.ts  types.ts  queries.ts  actions.ts  components/
       extracao/                # leitura das mensagens pelo Claude (fase 2)
         prompt.ts              # regras, catalogo numerado e blocos das mensagens (puro)
@@ -1172,6 +1177,9 @@ grava tratativas; a grade le contra o proprio realizado e nao grava nada.
 Levar as divergencias de la para ca faria as duas telas discordarem sobre o
 mesmo dia.
 
+O relogio **sozinho** continua nao gravando nada na grade. Quem grava e o
+preenchimento automatico (abaixo), e so quando o efetivo confirmado concorda.
+
 ### Varios dias de uma vez (`POST` de `preencherDias`)
 
 O botao "Preencher varios dias", acima da grade, abre um formulario com as
@@ -1186,9 +1194,11 @@ que gravar: **igual ao previsto** ou uma sigla fixa.
 3. Para cada pessoa e dia do intervalo: dia com registro e contado e deixado
    como esta; sem sigla escolhida, o dia sem previsto e contado e pulado; o
    resto vira uma celula so com a sigla (sem horario, sem pessoa, sem destino).
-4. Celulas e historico na **mesma transacao**. A insercao e `on conflict do
-nothing` com `returning`: quem preencheu um desses dias pelo modal entre a
-   leitura e a gravacao ganha, e so o que de fato entrou vira historico.
+4. Celulas e historico na **mesma transacao** (`gravarDiasEmBranco()`, em
+   `preenchimento/lote.ts`, a mesma do preenchimento automatico). A insercao e
+   `on conflict do nothing` com `returning`: quem preencheu um desses dias pelo
+   modal entre a leitura e a gravacao ganha, e so o que de fato entrou vira
+   historico.
 5. `refresh()` — um lote muda dezenas de celulas, e a camada de sessao da grade
    e para um dia por vez. A mensagem diz quantos entraram, quantos ja tinham
    registro e quantos nao tinham previsto para copiar.
@@ -1198,6 +1208,55 @@ justamente os dias que o lote nao pode ver, e desfazer centenas de celulas nao
 tem botao. Sigla que pede pessoa ou destino nem e oferecida: esses detalhes sao
 de um dia. O formulario envia por `onSubmit`, e nao por `action`, para o React
 nao resetar as caixas das pessoas numa recusa.
+
+### Preenchimento automatico pelo efetivo e pelo ponto (`/preenchimento/efetivo-e-ponto`)
+
+Um dia do realizado vira "trabalhado" quando dois fatos independentes concordam:
+o **efetivo confirmado** (a pessoa estava no posto) e a **batida** do relogio no
+turno daquele dia (ela trabalhou). O que chegar por ultimo dispara a conta.
+
+```
+confirmarRelatorio()  salvarLancamento()  confirmarRascunho()     importarMarcacoes()
+   (revisao)             (a mao)             (D-2)                 (arquivo de ponto)
+        │ posto + dia + quem foi confirmado      │                         │ vespera + periodo do arquivo
+        └──────────────────────┬─────────────────┘                         │
+                               ▼                                           │
+                preencherComoEfeito(filtro, usuario)  ◄────────────────────┘
+                               │ nunca lanca: falha vira frase na mensagem
+                               ▼
+                planejarPeloEfetivoEPonto(filtro)       (a tela usa a mesma, sem filtro)
+                   │ efetivos da competencia em vigor (+ comportamento do tipo)
+                   │ por posto: obterGrade() -> linhas, previsto, batidas por turno, janela
+                   ▼
+                decidirDia()  (automatico.ts, puro)
+                   freelancer · excecao (exceto simples) · fora da grade · duas funcoes
+                   -> pendencia
+                   dia com registro (ou dia trabalhado de TE) -> preenchido
+                   fora da janela do ponto -> aguardando_ponto
+                   sem batida no turno -> pendencia
+                   previsto nao e trabalho / sigla inativa -> pendencia
+                   senao -> gravar (linha, dia, sigla do previsto)
+                               ▼
+                gravarDiasEmBranco(novos, { automatico: true })   (lote.ts)
+                   on conflict do nothing + preenchimento_alteracoes.automatico
+```
+
+- **A grade vem de `obterGrade()`**, como no lote: o previsto (vigencia, turma,
+  sigla propria da linha) e as batidas ja atribuidas ao turno sao os da tela. O
+  06:00 do 12x36 noturno conta para a vespera.
+- **Datado como a grade**: so a competencia em vigor. Efetivo fora dela nao
+  entra; o efetivo continua valendo por data.
+- **So dia em branco, so sigla, nunca desmarca.** Editar o lancamento para
+  outro posto, apagar o efetivo ou substituir as marcacoes nao tira o dia ja
+  marcado: o dia e da grade, e quem o corrige e o modal.
+- **As pendencias nao sao gravadas.** A tela "Efetivo e ponto" refaz a leitura
+  a cada abertura e lista o que ficou de fora, com o motivo. O botao refaz a
+  gravacao da competencia inteira — e a saida para o cadastro arrumado depois
+  (pessoa incluida na grade, vigencia que faltava), que nenhum dos dois
+  disparos veria.
+- **Quem dispara e o autor.** `usuario_id` do historico e quem confirmou ou
+  importou; `automatico` diz que o dia nao foi escolhido a mao. O disparo nao
+  exige a area de preenchimento: nada do que ele grava vem do formulario.
 
 ### O previsto (derivado, sem action nenhuma)
 
@@ -1536,7 +1595,9 @@ Z-API ─POST─> /api/whatsapp/webhook?token=…   (o mesmo webhook do chatbot)
                 ▼ sim
           receberMensagemDeGrupo()   ZAPI_COLETA_EFETIVOS_ATIVA
                 │ lerMensagemDeGrupo(): ignora fromMe, evento != ReceivedCallback
-                │ instancia
+                │   (rotina, sem log); payload sem messageId/phone ou que nao e
+                │   de grupo -> log com motivo e formato (chaves, sem conteudo)
+                │ instancia (outra -> log com a instancia recebida)
                 ▼
           coletarMensagemDeGrupo()
                 │ grupo cadastrado e ativo? ── nao cadastrado -> grupos_detectados (sem conteudo)
@@ -1554,6 +1615,12 @@ o ramo e decidido pelo `isGroup`, antes de qualquer outra leitura. A mensagem e
 guardada crua (payload inteiro) e nasce `pendente`: a extracao (fase 2) le
 daqui. O download da imagem fica fora do tempo de resposta e nunca pede
 reentrega; falhou, a tela mostra o motivo e "Baixar de novo".
+
+O descarte fora da rotina deixa uma linha no log do servidor (`console.info`),
+com o motivo e o formato do payload — tipo, status e as chaves ate dois niveis,
+a mesma `formatoDoPayload()` do chatbot —, e nunca o texto: grupo nao
+cadastrado nao guarda conteudo, e o log tambem nao. E o que distingue "a
+mensagem nao chegou" de "chegou num formato que o leitor nao reconhece".
 
 ### Extracao do efetivo (`POST /api/efetivos/extracao`, cron)
 
@@ -1613,10 +1680,16 @@ descartarRelatorio()  a_confirmar -> descartado (nada lancado)
 reabrirRelatorio()    descartado -> a_confirmar
 ```
 
-As conferencias do lancamento (`pessoaValida`, `cadastroValido`,
+As conferencias do lancamento (`pessoaValida`, `cadastroValido`, `ativosDoLote`,
 `conferirExcecao`, `turnosDoLancamento`, `conflitosDosTurnos`) moram em
 `efetivos/validacao.ts` e servem o lancamento um a um, o rascunho de D-2 e a
-confirmacao: as tres portas de entrada em `efetivos` conferem igual.
+confirmacao: as tres portas de entrada em `efetivos` conferem igual. O D-2 e a
+confirmacao conferem pessoas e locais em lote (`ativosDoLote()`, uma consulta
+por tabela), e nao duas consultas por linha.
+
+As tres terminam chamando o preenchimento automatico da grade para o posto, o
+dia e as pessoas que acabaram de gravar (ver "Preenchimento automatico pelo
+efetivo e pelo ponto").
 
 ### Gestao de acessos (`POST` de Server Action)
 
@@ -2224,6 +2297,7 @@ tabela e nao enum.
 | `observacao`            | `text`        |                                                   |
 | `extra`                 | `boolean`     | `false`; se o dia lancava hora extra              |
 | `intrajornada`          | `boolean`     | `false`; se o dia dizia que o intervalo nao houve |
+| `automatico`            | `boolean`     | `false`; gravada pelo efetivo + ponto (0045)      |
 | `usuario_id`            | `uuid`        | FK -> `usuarios.id`, `set null`                   |
 | `criado_em`             | `timestamptz` | `now()`                                           |
 
@@ -2239,6 +2313,10 @@ a linha com tudo nulo e a exclusao.
 As FKs sao `set null` (e nao `restrict` como as da celula): o historico nao pode
 impedir que um evento ou uma funcao sejam removidos um dia, e uma referencia
 perdida aqui degrada a leitura de uma linha antiga — nao corrompe a escala.
+
+`automatico` separa o dia que o preenchimento automatico marcou (efetivo
+confirmado + batida) do dia escolhido a mao. `usuario_id` continua sendo quem
+disparou — quem confirmou o efetivo ou importou o ponto.
 
 Ele existe porque a escala do dia a dia e reescrita o tempo todo — a cobertura
 que mudou de nome, o turno que voltou atras, a falta que virou atestado — e

@@ -16,8 +16,9 @@ import {
 import type { TratativaStatus } from "@/db/schema";
 import { exigirAcesso } from "@/features/auth/queries";
 import { competenciaDeEscrita } from "@/features/competencias/queries";
-import { formatarData, formatarPeriodo } from "@/features/competencias/periodo";
+import { diaAnterior, formatarData, formatarPeriodo } from "@/features/competencias/periodo";
 import { formatarTelefone } from "@/features/funcionarios/telefone";
+import { preencherComoEfeito } from "@/features/preenchimento/efetivo-e-ponto";
 import { ehViolacaoDeUnicidade, restricaoViolada } from "@/lib/postgres";
 
 import type { TipoDeDivergencia } from "./apuracao";
@@ -464,14 +465,25 @@ export async function importarMarcacoes(
       usuario.id,
     );
 
+    /*
+      O segundo ponto de verificacao do preenchimento automatico: o efetivo ja
+      confirmado no periodo do arquivo ganha o dia trabalhado na grade, agora
+      que ha batida. A vespera vai junto porque a cauda do turno noturno chega
+      no primeiro dia do arquivo.
+    */
+    const escala = await preencherComoEfeito(
+      { de: diaAnterior(plano.janela.inicio), ate: plano.janela.fim },
+      usuario.id,
+    );
+
     refresh();
 
     return {
       status: "success",
       mensagem:
-        modo === "substituir"
+        (modo === "substituir"
           ? `Marcacoes substituidas: ${gravadas} entraram e ${removidas} sairam.`
-          : `Carga concluida: ${gravadas} marcacoes gravadas.`,
+          : `Carga concluida: ${gravadas} marcacoes gravadas.`) + (escala ? ` ${escala}` : ""),
       resultado: {
         modo,
         periodo: plano.janela,

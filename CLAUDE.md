@@ -1089,6 +1089,7 @@ planilha de conferencia, dentro do portal.
 | `preenchimento/grade.ts`            | dias do periodo, leitura da celula e totais (modulo puro)                       |
 | `preenchimento/previsto.ts`         | vigencias, turmas e derivacao do previsto (modulo puro)                         |
 | `preenchimento/relogio.ts`          | batidas do ponto por turno e o sinal de cada dia (modulo puro)                  |
+| `preenchimento/lote.ts`             | `gravarDiasEmBranco`: lote e preenchimento automatico (`server-only`)           |
 | `preenchimento/queries.ts`          | `obterGrade` (do posto), `listarDisponiveis`, `resumo`                          |
 | `preenchimento/actions.ts`          | `salvarDia`, `limparDia`, `incluir*`, `preencherDias`, `definirPrevistoDaLinha` |
 | `src/db/schema/preenchimento.ts`    | `freelancers` + `preenchimento_linhas` + `preenchimento_dias`                   |
@@ -1313,7 +1314,9 @@ preenchimento_dias_nao_vazia`): ela seria indistinguivel de dia em branco e
   Marcar so ela mantem a celula (ela entra no `check
 preenchimento_dias_nao_vazia`): "nao teve intervalo" e uma coisa a dizer sobre
   o dia, mesmo sem sigla nenhuma.
-- **A grade le o relogio de ponto, mas nunca se preenche por ele.** Cada dia do
+- **A grade le o relogio de ponto, mas nunca se preenche so por ele.** Com o
+  efetivo confirmado ao lado, quem grava e o preenchimento automatico (secao
+  seguinte); o relogio sozinho continua so apontando. Cada dia do
   realizado ganha um **ponto** quando a grade e o relogio discordam — azul
   quando houve batida e o dia esta em branco, ambar quando o dia diz trabalho e
   nao houve batida, ou diz folga/falta/afastamento e houve. O modal mostra as
@@ -1362,6 +1365,56 @@ preenchimento_dias_nao_vazia`): "nao teve intervalo" e uma coisa a dizer sobre
 - **Os totais do rodape sao calculados a cada leitura**, nunca gravados: mudou
   uma celula, mudou o total. Mesma razao pela qual a apuracao do ponto nao tem
   coluna de falta.
+
+### Preenchimento automatico (efetivo + ponto)
+
+O dia do realizado vira "trabalhado" sozinho quando **dois** fatos
+independentes concordam: o **efetivo confirmado** (a pessoa estava no posto) e a
+**batida** do relogio no turno daquele dia (ela trabalhou). Um so nao basta — o
+efetivo e o que o lider mandou, e o relogio nao sabe de posto.
+
+| Arquivo                                           | Papel                                                         |
+| ------------------------------------------------- | ------------------------------------------------------------- |
+| `preenchimento/automatico.ts`                     | `decidirDia()`, motivos e resumo (modulo puro)                |
+| `preenchimento/efetivo-e-ponto.ts`                | `planejarPeloEfetivoEPonto`, `preencherComoEfeito` (servidor) |
+| `preenchimento/lote.ts`                           | `gravarDiasEmBranco`, a mesma gravacao do lote                |
+| `preenchimento/actions.ts`                        | `preencherPeloEfetivo` (o botao da tela)                      |
+| `src/app/(portal)/preenchimento/efetivo-e-ponto/` | as pendencias e o botao "Marcar N dias como trabalhado"       |
+| `src/db/schema/preenchimento.ts`                  | `preenchimento_alteracoes.automatico`                         |
+
+Regras:
+
+- **Os dois pontos de verificacao disparam a conta, e o ultimo a chegar
+  completa o dia.** Confirmar o efetivo (revisao, lancamento a mao, D-2) roda
+  para o posto, o dia e as pessoas confirmadas; importar o ponto roda para o
+  periodo do arquivo e a vespera (a cauda do noturno chega no primeiro dia).
+  Quase sempre o efetivo vem antes, e e a importacao que marca.
+- **E efeito, e nunca derruba a gravacao principal.** `preencherComoEfeito()`
+  nao lanca: o efetivo ou o ponto ja foram gravados, e a falha vira uma frase na
+  mensagem. Pelo mesmo motivo o disparo nao exige a area de preenchimento —
+  nada do que ele grava vem do formulario.
+- **A grade vem de `obterGrade()`**, e nao de uma conta refeita: previsto,
+  turma, sigla propria e as batidas ja atribuidas ao turno sao os da tela, como
+  no "Preencher varios dias". O 06:00 do 12x36 noturno conta para a vespera.
+- **Grava so a sigla do previsto de trabalho, so em dia branco, e nunca
+  desmarca.** Sem horario, como o lote. Dia com registro (ou o dia trabalhado de
+  uma TE) fica como esta; editar o lancamento, apagar o efetivo ou substituir as
+  marcacoes nao tira o dia ja marcado — ele passou a ser da grade, e quem o
+  corrige e o modal.
+- **O que pede decisao vira pendencia, e nao palpite**: freelancer (nao bate
+  ponto), efetivo com excecao que nao seja "simples" (falta, cobertura e troca
+  pedem quem e para onde, que sao do modal), pessoa fora da grade do posto ou em
+  duas funcoes dele, dia sem batida, previsto de folga (folga trabalhada ou
+  extra?) e sigla inativa. Fora da janela do ponto o dia so "aguarda o ponto".
+- **As pendencias nao sao gravadas.** A tela "Efetivo e ponto" refaz a leitura
+  a cada abertura com a mesma `planejarPeloEfetivoEPonto()` da gravacao. O botao
+  refaz a gravacao da competencia inteira: e a saida para o cadastro arrumado
+  depois (pessoa incluida na grade, vigencia que faltava), que nenhum disparo
+  veria. Rodar duas vezes nao muda nada.
+- **Datado como a grade**: so a competencia em vigor, e o botao manda o
+  `competenciaId` escondido. O efetivo continua valendo por data.
+- **O historico diz que o dia foi automatico** (`preenchimento_alteracoes.automatico`),
+  e `usuario_id` continua sendo quem disparou.
 
 ### Conferencia de horas extras
 
@@ -1716,6 +1769,7 @@ estao em `docs/efetivos/`.
 | `efetivos/coleta/coletar.ts`                      | gravacao crua: mensagem ou grupo detectado (`server-only`)   |
 | `efetivos/coleta/imagem.ts`                       | download da imagem para o banco (`server-only`)              |
 | `efetivos/coleta/receber.ts`                      | o ramo de grupo do webhook, com `after()` para a imagem      |
+| `efetivos/coleta/instantes.ts`                    | dia e hora das mensagens no fuso do portal (telas e job)     |
 | `efetivos/coleta/queries.ts`                      | grupos, grupos nao cadastrados, mensagens e a imagem         |
 | `efetivos/coleta/actions.ts`                      | `salvarGrupo`, `definirGrupoOculto`, `baixarImagemDeNovo`    |
 | `src/db/schema/coleta-efetivos.ts`                | `grupos_efetivo` + `grupos_detectados` + `mensagens_efetivo` |
@@ -1747,6 +1801,12 @@ Regras:
   desconhecido, desativado, `fromMe`, evento que nao e `ReceivedCallback`). Com
   o banco fora do ar a reentrega e o que salva a mensagem, e o indice unico
   impede que ela vire duas.
+- **Descarte fora da rotina deixa log, sem conteudo.** `fromMe` e evento que
+  nao e `ReceivedCallback` sao rotina e passam calados; payload sem
+  `messageId`/`phone`, que nao e de grupo ou de outra instancia gera um
+  `console.info` com o motivo e o formato (`formatoDoPayload()`, a mesma do
+  chatbot: tipo, status e chaves, sem valores). Sem ele, "a mensagem nao
+  chegou" e "chegou num formato que o leitor nao conhece" ficavam iguais.
 - **A imagem e baixada depois da resposta** (`after()`), e para o banco
   (`bytea`), como os documentos das movimentacoes: o link da Z-API expira, e no
   banco ela entra no backup. So `https`, ate 20 s e 10 MB, tipo pelos primeiros
@@ -1838,7 +1898,9 @@ Regras:
   nele a recusa vira `erro`.
 - **O prompt em uso esta em `prompt.ts`.** O de `docs/efetivos/` e a origem, e
   as diferencas estao anotadas la (regra 8 conforme o caso Treviso, posto do
-  grupo, ids numerados, sem cidade no catalogo).
+  grupo, ids numerados, sem cidade no catalogo, data escrita igual a de
+  recebimento nao e inferida, e `local_texto` com a grafia corrigida e sem o
+  numero da vaga, que vai em `vaga`).
 
 ### Revisao do efetivo extraido (fase 3)
 
@@ -1864,7 +1926,12 @@ Regras:
   pede quem faltou; troca pede com quem ou de que posto) e o conflito de
   horario pedindo "Confirmar mesmo assim". As conferencias moram em
   `efetivos/validacao.ts`, e nao em `actions.ts`: num arquivo `"use server"`
-  toda funcao exportada seria um endpoint publico.
+  toda funcao exportada seria um endpoint publico. Pessoas e locais sao
+  conferidos em lote (`ativosDoLote()`, como no D-2), e nao duas consultas por
+  linha.
+- **Confirmar dispara o preenchimento automatico da grade** para o posto, o dia
+  e as pessoas confirmadas (ver "Preenchimento automatico"). O lancamento a mao
+  e o D-2 tambem: os tres gravam efetivo confirmado.
 - **O formulario e a correcao.** Nao ha "aprovar linha" e "corrigir depois": a
   linha errada se arruma ali mesmo, a que nao deve entrar se desmarca, e a
   pessoa que a leitura esqueceu entra por "Adicionar linha". O erro volta por
@@ -1898,6 +1965,13 @@ Regras:
   Fica fora do `npm test`/CI de proposito. O caso pode trazer `mensagens` (a
   entrada partida em varias mensagens, como chega do grupo); sem o campo, vale
   `entrada` como uma mensagem so.
+- **O placar mede a leitura, e nao o catalogo de teste.** O nome conta como
+  acerto quando um contem o outro (duas palavras, a primeira igual: o
+  "Gustavo Venzer" da mensagem casado com o nome completo do cadastro), o local
+  e comparado sem caixa e sem o numero da vaga no fim, a vaga sem zero a
+  esquerda, e os alertas que so existem por causa do cadastro (sem
+  correspondencia, possivel freelancer, homonimo, cadastrado em outro posto)
+  ficam fora da contagem — eles mudam com o cadastro, e nao com o prompt.
 
 ### Apontamentos (fechamento da folha)
 
@@ -2232,10 +2306,11 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   confirmar em `/efetivos/revisao` e o que cria as linhas (com
   `relatorio_efetivo_id`). Relatorio `substituido` e uma leitura velha do mesmo
   dia, e nao erro.
-- **O prompt da extracao ainda nao foi medido contra os casos de teste com o
-  modelo de verdade.** O caminho inteiro foi conferido com um stub da API; com
-  `ANTHROPIC_API_KEY` no `.env`, `npm run efetivos:casos` faz essa medicao (e
-  gasta uma chamada por caso).
+- **O prompt da extracao foi medido uma vez com o modelo de verdade**
+  (2026-12-11, 177/192 no placar antigo, cerca de US$ 0,02 pelos seis casos).
+  As regras 3 e 5 e o placar novo vieram dessa medicao e ainda nao foram
+  medidos: `npm run efetivos:casos` no servidor, com `ANTHROPIC_API_KEY` no
+  `.env`, refaz a conta (uma chamada por caso).
 - **Mensagem de grupo nao cadastrado nao e recuperavel.** O portal so guarda o
   conteudo a partir do cadastro do grupo; `grupos_detectados` tem so o nome e a
   contagem.
@@ -2318,6 +2393,11 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 - **A grade nao abre posto nenhum sem funcao ativa.** E a funcao que vira faixa
   (e que declara o ciclo): um posto sem funcao nenhuma abre com o aviso, e nao
   com grade.
+- **O preenchimento automatico nunca desmarca um dia.** Apagar o efetivo,
+  mudar o lancamento de posto ou substituir as marcacoes deixa o dia marcado
+  como estava; corrigir e no modal. A tela "Efetivo e ponto" le uma grade por
+  posto com efetivo na competencia — e a tela cara do modulo, e por isso nao
+  esta na lista de postos.
 - **A grade nao tem campo de digitacao.** A faixa do previsto e texto, e a do
   realizado e um botao por dia que abre o modal.
 - **Funcao sem vigencia nao gera previsto**, e a faixa nasce em branco com "sem
@@ -2713,3 +2793,8 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-10 | Conferencias do lancamento em `efetivos/validacao.ts`                       | lancamento, D-2 e confirmacao gravam na mesma tabela; uma copia por action divergiria na primeira mudanca                                        |
 | 2026-12-10 | Lancamento e registro extraido ligados nos dois sentidos                    | "o que o Claude leu" x "o que foi gravado" e a correcao que a fase 4 usa como exemplo                                                            |
 | 2026-12-10 | Casos de teste do prompt num script manual, fora do CI                      | cada caso e uma chamada paga; o script usa o mesmo codigo do job e mede quando alguem pede                                                       |
+| 2026-12-11 | Placar dos casos tolerante a nome parcial, vaga e alertas do cadastro       | a primeira medicao (177/192) errava mais por artefato de contagem que por leitura; o placar precisa apontar o que o prompt erra                  |
+| 2026-12-11 | Descarte de mensagem de grupo fora da rotina vai para o log, sem conteudo   | o formato do payload de grupo nao foi conferido; sem log, mensagem descartada nao deixava rastro nenhum                                          |
+| 2026-12-14 | Grade preenchida pelo efetivo confirmado + batida (supera 09-13)            | um so dos dois nao prova o dia; os dois juntos dispensam o modal no caso comum, e o resto vira pendencia com motivo                              |
+| 2026-12-14 | Disparo nos dois pontos (confirmar efetivo, importar ponto) e um botao      | o que chegar por ultimo completa o dia; o botao cobre o cadastro arrumado depois, que nenhum dos dois veria                                      |
+| 2026-12-14 | Automatico so em dia branco, so a sigla do previsto, nunca desmarca         | o lancado a mao vale mais; excecao, freelancer, folga e duas funcoes pedem decisao humana e viram pendencia                                      |

@@ -8,7 +8,7 @@ import { env } from "@/lib/env";
 import { segredoConfere } from "@/lib/segredo";
 
 import { processarMensagem } from "./processar";
-import { lerWebhook } from "./webhook";
+import { formatoDoPayload, lerWebhook } from "./webhook";
 
 /**
  * O webhook "Ao receber" da Z-API: toda mensagem que chega ao WhatsApp do RH.
@@ -39,25 +39,6 @@ const CORPO_MAXIMO = 256 * 1024;
 
 function resposta(status: number, corpo: object) {
   return Response.json(corpo, { status, headers: { "Cache-Control": "no-store" } });
-}
-
-/** As chaves do payload (dois niveis) e os campos de tipo, sem nenhum valor pessoal. */
-function formatoDoPayload(corpo: unknown) {
-  if (typeof corpo !== "object" || corpo === null) {
-    return typeof corpo;
-  }
-
-  const registro = corpo as Record<string, unknown>;
-
-  return {
-    type: registro.type,
-    status: registro.status,
-    chaves: Object.entries(registro).map(([chave, valor]) =>
-      typeof valor === "object" && valor !== null && !Array.isArray(valor)
-        ? `${chave}{${Object.keys(valor).join(",")}}`
-        : chave,
-    ),
-  };
 }
 
 export async function receberWebhook(request: NextRequest, token: string | null) {
