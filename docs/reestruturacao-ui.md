@@ -203,7 +203,7 @@ cartão, com um parágrafo explicando o conceito.
    Aviso de contexto (ex.: "veio da grade") no topo do painel, em caixa neutra.
    **Em página própria**, o formulário fica centralizado no espaço livre, com
    largura limitada (~720px), e o bloco lateral vai junto, ao lado dele — e
-   não encostado na borda. O conteúdo começa a 56px da barra do topo, e não
+   não encostado na borda. O conteúdo começa a 96px da barra do topo, e não
    grudado nela. Listas e tabelas continuam na largura toda.
    **Bloco de edição lateral** (ex.: "Jornada e contato" na ficha do
    funcionário): fundo próprio, borda, título em negrito, campos com borda e
@@ -478,4 +478,4 @@ como botões soltos.
 | 2026-12-14 | Bloco lateral editável com cara de formulário e "Salva ao alterar" | como lista de propriedades parecia informação, e não área de edição                    |
 | 2026-12-14 | Nomes exibidos com iniciais maiúsculas, banco como veio da folha | tudo em maiúsculas pesava a lista inteira; mudar só a exibição não mexe na importação  |
 | 2026-12-14 | Ficha sem a linha cinza de CPF, empresa, matrícula e admissão  | repetia os campos logo abaixo                                                             |
-| 2026-12-14 | Formulário de página própria a 56px da barra do topo           | grudado no topo, o bloco parecia apertado contra a barra                                   |
+| 2026-12-14 | Formulário de página própria a 96px da barra do topo           | grudado no topo, o bloco parecia apertado contra a barra                                   |
