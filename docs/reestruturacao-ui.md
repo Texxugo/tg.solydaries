@@ -533,6 +533,53 @@ Abre no clique do cartão ou em "Adicionar função":
   situação do responsável (sem telefone, desativado) e quantas funções estão
   sem vigência. Filtro `?situacao=` na URL, com "ativos" como padrão.
 
+### Eventos
+
+Quadro "Cadastros › Eventos (lista e painel)" no protótipo. Eram três telas —
+lista com busca, e cadastro e edição em páginas próprias com cartão, "Voltar" e
+textos de ajuda — para um catálogo de umas quinze siglas que se mexe pouco.
+
+**Lista**
+
+- Barra do topo com o total e "Novo evento". Saem a busca e o cartão de vazio:
+  o catálogo cabe numa tela. Fica o chip **Situação: Ativos**, com "N
+  inativos" ao lado.
+- **Agrupada por natureza**, na ordem Trabalho, Folga, Falta, Afastamento,
+  Troca e Outro. Cada grupo abre com uma linha de seção: o nome, quantos e o
+  efeito na contagem ("Troca 2 · inverte o previsto do dia").
+- Uma linha por evento: **Sigla** na cor da célula, **Nome** com o selo
+  "padrão" e a descrição em cinza na mesma linha, e **Pede** em etiquetas
+  (horário, pessoa, posto, dia trabalhado). Clicar na linha abre o painel.
+- **Aviso só quando falta o padrão de Trabalho ou de Folga**, numa faixa âmbar
+  acima da tabela: "Sem padrão de Folga: o previsto da grade nasce em branco",
+  com o botão que abre o evento da natureza para marcar.
+
+**Cadastro e edição no painel lateral (~420px), sobre a lista**
+
+- Sigla e Nome na mesma linha; Descrição abaixo.
+- **Natureza** em seis botões de opção, com o efeito da escolhida embaixo
+  ("Folga: não entra em trabalho nem em falta.").
+- **Cor na grade**: as seis amostras, cada uma com a própria sigla, no lugar do
+  `select` e da fileira de amostras.
+- **O que o dia pede**: as quatro caixas.
+- **Padrão de [natureza]**, com a frase do que acontece: qual é o padrão hoje,
+  ou, em âmbar, "Hoje o padrão é D (Diurno): passa a ser este." Trocar a
+  natureza desmarca o padrão.
+- Rodapé: Desativar (só na edição, em texto vermelho), Cancelar e Salvar.
+
+**O que muda no código (quando implementar):**
+
+- As rotas `/eventos/novo` e `/eventos/[id]` saem; `NovoEventoForm` e
+  `EditarEventoForm` viram o painel, que reaproveita `CamposEvento` sem os
+  textos de ajuda. `criarEvento()` e `atualizarEvento()` não mudam — o "Ativo"
+  vira o Desativar do rodapé.
+- `BuscaEventos` sai; `listarEventos()` deixa de receber busca e ganha
+  `?situacao=`, com "ativos" como padrão. A lista agrupa por natureza na tela,
+  com Outro por último (em `NATUREZAS_EVENTO` ele vem antes de Troca).
+- O aviso de padrão sai da mesma lista (nenhum evento ativo `padrao` em
+  `trabalho` ou `folga`), sem consulta a mais.
+- Sem coluna "Em uso": contar os dias da competência por sigla ficou de fora.
+
 ## 6. Em aberto
 
 - **Onde ficam as subtelas que não entraram no menu:** Efetivo e ponto
@@ -587,3 +634,7 @@ Abre no clique do cartão ou em "Adicionar função":
 | 2026-12-14 | Ficha do posto sem abas: funções e grupo no centro, dados ao lado | três abas com cartão; a função e o grupo são o que se mexe, os dados quase nunca         |
 | 2026-12-14 | Função editada em painel lateral, com o editor de ciclo das escalas | formulários abertos na aba enchiam a tela; o mesmo editor de ciclo em dois lugares       |
 | 2026-12-14 | Faixa da função em barrinhas, sem letra por dia                  | trinta letras e dias da semana grudados poluíam o cartão; a sigla já está no topo         |
+| 2026-12-14 | Eventos numa tela só: lista por natureza e painel lateral       | três telas para um catálogo de quinze siglas; agrupado, o padrão de cada natureza fica à vista |
+| 2026-12-14 | Eventos sem busca e sem coluna "Em uso"                         | o catálogo cabe numa tela; contar os dias por sigla seria consulta a mais sem pedido      |
+| 2026-12-14 | Aviso na lista quando falta o padrão de Trabalho ou de Folga    | sem ele o previsto da grade nasce em branco, e hoje isso só se descobre na grade          |
+| 2026-12-14 | Cor do evento escolhida por amostras com a sigla                | o `select` com a fileira de amostras embaixo mostrava a mesma escolha duas vezes          |
