@@ -22,6 +22,8 @@ import { competenciaDeEscrita } from "@/features/competencias/queries";
 import { ehViolacaoDeUnicidade } from "@/lib/postgres";
 
 import { chaveDaCelula, diasTrabalhadosPorTroca, lerPessoaEscolhida } from "./grade";
+import { preencherPeloEfetivoEPonto } from "./efetivo-e-ponto";
+import { gravarDiasEmBranco } from "./lote";
 import { obterGrade } from "./queries";
 import {
   incluirFreelancerSchema,
@@ -785,40 +787,13 @@ export async function preencherDias(
     }
   }
 
-  let gravados = 0;
+  let gravados: number;
 
-  if (novos.length > 0) {
-    try {
-      gravados = await db.transaction(async (tx) => {
-        /*
-          `do nothing` no conflito, e nao `update`: entre a leitura da grade e
-          esta gravacao alguem pode ter preenchido um desses dias pelo modal, e
-          o que essa pessoa gravou vale mais do que o lote. So o que de fato
-          entrou ganha linha de historico — na mesma transacao, pelo mesmo
-          motivo de `salvarDia()`.
-        */
-        const inseridos = await tx
-          .insert(preenchimentoDias)
-          .values(novos)
-          .onConflictDoNothing({ target: [preenchimentoDias.linhaId, preenchimentoDias.data] })
-          .returning({
-            linhaId: preenchimentoDias.linhaId,
-            data: preenchimentoDias.data,
-            eventoId: preenchimentoDias.eventoId,
-          });
-
-        if (inseridos.length > 0) {
-          await tx
-            .insert(preenchimentoAlteracoes)
-            .values(inseridos.map((dia) => ({ ...dia, usuarioId: usuario.id })));
-        }
-
-        return inseridos.length;
-      });
-    } catch (erro) {
-      console.error("Falha ao preencher varios dias", erro);
-      return { status: "error", mensagem: FALHA_GENERICA };
-    }
+  try {
+    gravados = await gravarDiasEmBranco(novos, { usuarioId: usuario.id, automatico: false });
+  } catch (erro) {
+    console.error("Falha ao preencher varios dias", erro);
+    return { status: "error", mensagem: FALHA_GENERICA };
   }
 
   const intocados = jaPreenchidos + (novos.length - gravados);
@@ -844,6 +819,56 @@ export async function preencherDias(
     status: "success",
     preenchidos: gravados,
     mensagem: `${gravados} ${gravados === 1 ? "dia preenchido" : "dias preenchidos"}${detalhe}.`,
+  };
+}
+
+/**
+ * O botao da tela "Efetivo e ponto": refaz o preenchimento automatico da
+ * competencia inteira.
+ *
+ * Os dois pontos de verificacao ja disparam sozinhos (confirmar o efetivo,
+ * importar o ponto), mas a conta depende de cadastro que pode mudar depois: a
+ * pessoa incluida na grade no dia seguinte, a vigencia que faltava, o dia
+ * apagado por engano. Sem o botao, esse dia so entraria se alguem confirmasse
+ * o efetivo de novo. A regra e a mesma — so dia em branco, so previsto de
+ * trabalho —, entao rodar duas vezes nao muda nada.
+ *
+ * O formulario manda a competencia em que foi desenhado: sem data na entrada,
+ * e o campo escondido que impede a tela aberta antes de encerrar uma consulta
+ * de preencher a competencia errada.
+ */
+export async function preencherPeloEfetivo(
+  _estadoAnterior: PreencherDiasState,
+  formData: FormData,
+): Promise<PreencherDiasState> {
+  const usuario = await exigirAcesso(AREA);
+
+  const escrita = await competenciaDeEscrita(formData.get("competenciaId"));
+
+  if (!escrita.ok) {
+    return { status: "error", mensagem: escrita.mensagem };
+  }
+
+  let resultado: Awaited<ReturnType<typeof preencherPeloEfetivoEPonto>>;
+
+  try {
+    resultado = await preencherPeloEfetivoEPonto({}, usuario.id);
+  } catch (erro) {
+    console.error("Falha no preenchimento pelo efetivo e ponto", erro);
+    return { status: "error", mensagem: FALHA_GENERICA };
+  }
+
+  if (resultado.marcados > 0) {
+    refresh();
+  }
+
+  return {
+    status: "success",
+    preenchidos: resultado.marcados,
+    mensagem:
+      resultado.marcados > 0
+        ? `${resultado.marcados} ${resultado.marcados === 1 ? "dia marcado" : "dias marcados"} como trabalhado.`
+        : "Nenhum dia novo para marcar.",
   };
 }
 

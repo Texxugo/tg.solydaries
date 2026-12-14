@@ -1,12 +1,12 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, max, notExists, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, max, notExists, sql } from "drizzle-orm";
 import { connection } from "next/server";
 
 import { db } from "@/db";
 import { gruposDetectados, gruposEfetivo, mensagensEfetivo, postos } from "@/db/schema";
-import { FUSO_DO_PORTAL } from "@/features/competencias/periodo";
 
+import { enviadaNoDia, formatarInstante } from "./instantes";
 import {
   MENSAGENS_POR_PAGINA,
   type FiltrosDeMensagens,
@@ -21,17 +21,6 @@ import {
  * Grupos sao cadastro e mensagens valem pela data em que chegaram: nenhuma
  * leitura daqui passa pela competencia, como o lancamento de efetivo.
  */
-
-const formatador = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: FUSO_DO_PORTAL,
-  dateStyle: "short",
-  timeStyle: "short",
-});
-
-/** Data e hora no fuso do portal, formatadas no servidor (o cliente nao reformata). */
-function formatarInstante(instante: Date) {
-  return formatador.format(instante);
-}
 
 /** Os grupos cadastrados, ativos primeiro, com quantas mensagens cada um mandou. */
 export async function listarGruposMonitorados(): Promise<GrupoMonitorado[]> {
@@ -134,16 +123,6 @@ export async function obterGrupoMonitorado(id: string): Promise<GrupoMonitorado 
   return grupos.find((grupo) => grupo.id === id) ?? null;
 }
 
-/**
- * O dia de envio no fuso do portal, como intervalo de instantes: o indice
- * `(grupo, enviada_em)` serve a consulta, o que `(enviada_em at time zone
- * ...)::date = ...` nao faria.
- */
-function noDia(data: string): SQL {
-  return sql`${mensagensEfetivo.enviadaEm} >= (${data}::date)::timestamp at time zone ${FUSO_DO_PORTAL}
-    and ${mensagensEfetivo.enviadaEm} < (${data}::date + 1)::timestamp at time zone ${FUSO_DO_PORTAL}`;
-}
-
 /** As mensagens de um grupo, mais recentes primeiro, com os filtros da URL. */
 export async function listarMensagensDoGrupo(
   grupoEfetivoId: string,
@@ -153,7 +132,7 @@ export async function listarMensagensDoGrupo(
 
   const condicoes = [
     eq(mensagensEfetivo.grupoEfetivoId, grupoEfetivoId),
-    filtros.data ? noDia(filtros.data) : undefined,
+    filtros.data ? enviadaNoDia(filtros.data) : undefined,
     filtros.status ? eq(mensagensEfetivo.status, filtros.status) : undefined,
   ];
   const onde = and(...condicoes);

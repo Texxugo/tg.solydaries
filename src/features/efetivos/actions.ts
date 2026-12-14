@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 
@@ -9,17 +9,22 @@ import {
   efetivoTipos,
   efetivos,
   freelancers,
-  funcionarios,
   locais,
   postos,
   type EfetivoComportamento,
 } from "@/db/schema";
 import { exigirAcesso } from "@/features/auth/queries";
-import { valorDoFreelancer } from "@/features/extras/colaborador";
+import {
+  colunasDoColaborador,
+  valorDoColaborador,
+  valorDoFreelancer,
+} from "@/features/extras/colaborador";
+import { preencherComoEfeito } from "@/features/preenchimento/efetivo-e-ponto";
 import { ehViolacaoDeUnicidade } from "@/lib/postgres";
 
 import {
   SEM_EXCECAO,
+  ativosDoLote,
   cadastroValido,
   conferirExcecao,
   conflitosDosTurnos,
@@ -345,8 +350,7 @@ export async function salvarLancamento(
   const valores = {
     data,
     postoId,
-    funcionarioId: pessoa.tipo === "funcionario" ? pessoa.id : null,
-    freelancerId: pessoa.tipo === "freelancer" ? pessoa.id : null,
+    ...colunasDoColaborador(pessoa),
     localId,
     horaEntrada: entrada,
     horaSaida: saida,
@@ -403,11 +407,19 @@ export async function salvarLancamento(
     return { status: "error", mensagem: FALHA_GENERICA, versao: Date.now() };
   }
 
+  // O lancamento a mao tambem e efetivo confirmado: com batida no dia, a grade
+  // ganha o dia trabalhado. Nada e desmarcado se a edicao mudou o posto ou a data.
+  const escala = await preencherComoEfeito(
+    { de: data, ate: data, postoIds: [postoId], pessoas: [pessoa] },
+    usuario.id,
+  );
+
   refresh();
 
   return {
     status: "success",
-    mensagem: id ? "Lancamento atualizado." : "Lancamento adicionado.",
+    mensagem:
+      (id ? "Lancamento atualizado." : "Lancamento adicionado.") + (escala ? ` ${escala}` : ""),
     versao: Date.now(),
   };
 }
@@ -537,38 +549,9 @@ export async function confirmarRascunho(
     return { status: "error", mensagem: "Posto nao encontrado ou inativo.", versao: Date.now() };
   }
 
-  const idsDe = (tipo: "funcionario" | "freelancer") =>
-    resultado.data.itens.flatMap((item) => (item.pessoa.tipo === tipo ? [item.pessoa.id] : []));
-  const idsFuncionarios = idsDe("funcionario");
-  const idsFreelancers = idsDe("freelancer");
-  const idsLocais = [...new Set(resultado.data.itens.map((item) => item.localId))];
-
-  const [funcionariosAtivos, freelancersAtivos, locaisAtivos] = await Promise.all([
-    idsFuncionarios.length
-      ? db
-          .select({ id: funcionarios.id })
-          .from(funcionarios)
-          .where(and(inArray(funcionarios.id, idsFuncionarios), eq(funcionarios.ativo, true)))
-      : [],
-    idsFreelancers.length
-      ? db
-          .select({ id: freelancers.id })
-          .from(freelancers)
-          .where(and(inArray(freelancers.id, idsFreelancers), eq(freelancers.ativo, true)))
-      : [],
-    db
-      .select({ id: locais.id })
-      .from(locais)
-      .where(and(inArray(locais.id, idsLocais), eq(locais.ativo, true))),
-  ]);
-
-  const pessoasOk = new Set([
-    ...funcionariosAtivos.map((linha) => linha.id),
-    ...freelancersAtivos.map((linha) => linha.id),
-  ]);
-  const locaisOk = new Set(locaisAtivos.map((linha) => linha.id));
+  const { pessoaAtiva, localAtivo } = await ativosDoLote(resultado.data.itens);
   const validos = resultado.data.itens.filter(
-    (item) => pessoasOk.has(item.pessoa.id) && locaisOk.has(item.localId),
+    (item) => pessoaAtiva(item.pessoa) && localAtivo(item.localId),
   );
 
   if (formData.get("confirmarConflito") !== "1") {
@@ -576,7 +559,7 @@ export async function confirmarRascunho(
       data,
       validos.map((item) => ({
         lancamentoId: "novo",
-        pessoa: `${item.pessoa.tipo === "funcionario" ? "f" : "l"}:${item.pessoa.id}`,
+        pessoa: valorDoColaborador(item.pessoa),
         nome: "",
         data,
         entrada: item.entrada,
@@ -603,8 +586,7 @@ export async function confirmarRascunho(
           .values({
             data,
             postoId,
-            funcionarioId: item.pessoa.tipo === "funcionario" ? item.pessoa.id : null,
-            freelancerId: item.pessoa.tipo === "freelancer" ? item.pessoa.id : null,
+            ...colunasDoColaborador(item.pessoa),
             localId: item.localId,
             horaEntrada: item.entrada,
             horaSaida: item.saida,
@@ -621,6 +603,14 @@ export async function confirmarRascunho(
     return { status: "error", mensagem: FALHA_GENERICA, versao: Date.now() };
   }
 
+  const escala =
+    gravados > 0
+      ? await preencherComoEfeito(
+          { de: data, ate: data, postoIds: [postoId], pessoas: validos.map((item) => item.pessoa) },
+          usuario.id,
+        )
+      : null;
+
   refresh();
 
   const pulados = resultado.data.itens.length - gravados;
@@ -631,7 +621,8 @@ export async function confirmarRascunho(
       `${gravados} ${gravados === 1 ? "lancamento adicionado" : "lancamentos adicionados"}` +
       (pulados > 0
         ? ` (${pulados} ja lancado${pulados === 1 ? "" : "s"} ou inativo${pulados === 1 ? "" : "s"}).`
-        : "."),
+        : ".") +
+      (escala ? ` ${escala}` : ""),
     versao: Date.now(),
   };
 }

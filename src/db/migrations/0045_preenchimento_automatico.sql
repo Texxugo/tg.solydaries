@@ -1,0 +1,1 @@
+ALTER TABLE "preenchimento_alteracoes" ADD COLUMN "automatico" boolean DEFAULT false NOT NULL;

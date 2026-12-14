@@ -65,15 +65,18 @@ REGRAS
    mensagem não citar posto nenhum, use POSTO_DO_GRUPO (quando houver) e gere o alerta
    "Posto não citado na mensagem; usado o posto do grupo". Cidade só vem do texto da mensagem.
 3. Data: use a data escrita na mensagem (formato YYYY-MM-DD). Se não houver, use DATA_RECEBIMENTO
-   e marque data_inferida=true.
+   e marque data_inferida=true. data_inferida=true só quando a mensagem não traz data nenhuma: data
+   escrita igual a DATA_RECEBIMENTO continua data_inferida=false.
 4. Nome do funcionário: remova tratamentos (Sr., Sra., Srª, Srº), pontos finais e espaços extras.
    Escreva em "Nome Próprio". Case com FUNCIONARIOS (prefira os do mesmo posto). Sem
    correspondência → funcionario_id null e possivel_freelancer=true. FUNCIONARIOS inclui os
    freelancers já cadastrados (marcados com "freelancer": true): casar com um deles não é
    possível freelancer.
 5. Local: mapeie a função escrita para LOCAIS (ex.: "Vigitante" → Vigilante, "Apoio Portaria"
-   → Portaria Social Apoio). Guarde o texto original em local_texto e o número da vaga, se houver
-   ("PORTARIA SOCIAL 01" → vaga "01").
+   → Portaria Social Apoio). Em local_texto escreva a função como a mensagem diz, em "Nome
+   Próprio", com a grafia corrigida e SEM o número da vaga; o número vai em vaga
+   ("PORTARIA SOCIAL 01" → local_texto "Portaria Social", vaga "01"; "VIGITANTE" → local_texto
+   "Vigilante", vaga null).
 6. Horário: normalize para HH:MM ("06h00min", "6:00min", "06hrs", "07H22MIN" → "06:00", "07:22").
    Saída antes da entrada = virada de dia (turno noturno).
 7. Escala: normalize para minúsculo ("12X36" → "12x36"). Colunas com nome errado na tabela

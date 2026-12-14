@@ -45,6 +45,7 @@ type Esperado = {
   periodo: string | null;
   registros: {
     local_texto: string | null;
+    vaga?: string | null;
     funcionario_texto: string;
     entrada: string | null;
     saida: string | null;
@@ -118,6 +119,50 @@ function mesmoPosto(a: string | null, b: string | null) {
   return limpar(a) === limpar(b);
 }
 
+/**
+ * A mesma pessoa: o nome igual, ou um contido no outro com o mesmo primeiro
+ * nome e pelo menos duas palavras ("Gustavo Venzer Zacharias" e o "Gustavo
+ * Venzer Zacharias Paixao" do cadastro). O modelo pode devolver o nome inteiro
+ * da pessoa que casou, e isso nao e erro de leitura.
+ */
+function mesmaPessoa(a: string | null | undefined, b: string | null | undefined) {
+  const palavras = (texto: string | null | undefined) =>
+    normalizarTexto(texto ?? "")
+      .split(" ")
+      .filter(Boolean);
+  const [curto, longo] = [palavras(a), palavras(b)].sort((x, y) => x.length - y.length);
+
+  if (curto.join(" ") === longo.join(" ")) return true;
+  if (curto.length < 2 || curto[0] !== longo[0]) return false;
+  return curto.every((palavra) => longo.includes(palavra));
+}
+
+/** O local sem o numero da vaga no fim: "PORTARIA SOCIAL 01" = "Portaria Social". */
+function mesmoLocal(a: string | null | undefined, b: string | null | undefined) {
+  const limpar = (texto: string | null | undefined) =>
+    normalizarTexto(texto ?? "").replace(/ \d+$/, "");
+  return limpar(a) === limpar(b);
+}
+
+/** "01" = "1": a vaga e um numero escrito de varios jeitos. */
+function mesmaVaga(a: string | null | undefined, b: string | null | undefined) {
+  const limpar = (texto: string | null | undefined) =>
+    (texto ?? "").trim().replace(/^0+(?=\d)/, "");
+  return limpar(a) === limpar(b);
+}
+
+/**
+ * Os alertas que dependem do cadastro em que o script roda, e nao da mensagem:
+ * os casos usam nomes e locais de exemplo, que o cadastro de producao nao tem.
+ * Saem da contagem dos dois lados.
+ */
+const ALERTA_DO_CADASTRO =
+  /sem correspondencia|nao identificad|fora do cadastro|nao esta em locais|casa tambem|cadastrad[oa] no posto|possivel freelancer/;
+
+function alertasDaMensagem(alertas: string[]) {
+  return alertas.filter((alerta) => !ALERTA_DO_CADASTRO.test(normalizarTexto(alerta)));
+}
+
 function mesmaHora(a: string | null, b: string | null) {
   return (a ? interpretarHora(a) : null) === (b ? interpretarHora(b) : null);
 }
@@ -189,7 +234,7 @@ function compararRelatorio(
 
   for (const registro of esperado.registros) {
     const nome = registro.funcionario_texto;
-    const indice = sobrando.findIndex((outro) => mesmoTexto(outro.funcionario_texto, nome));
+    const indice = sobrando.findIndex((outro) => mesmaPessoa(outro.funcionario_texto, nome));
 
     if (indice < 0) {
       conferir(resultado, `${prefixo} pessoa`, false, nome, "(ausente)");
@@ -203,10 +248,20 @@ function compararRelatorio(
     conferir(
       resultado,
       `${onde}: local`,
-      mesmoTexto(registro.local_texto, achado.local_texto),
+      mesmoLocal(registro.local_texto, achado.local_texto),
       registro.local_texto,
       achado.local_texto,
     );
+
+    if ("vaga" in registro) {
+      conferir(
+        resultado,
+        `${onde}: vaga`,
+        mesmaVaga(registro.vaga, achado.vaga),
+        registro.vaga ?? null,
+        achado.vaga ?? null,
+      );
+    }
     conferir(
       resultado,
       `${onde}: entrada`,
@@ -265,13 +320,16 @@ function compararRelatorio(
     veio.lideranca,
   );
 
-  // Os alertas tem a redacao do modelo: so a quantidade e conferida.
+  // Os alertas tem a redacao do modelo: so a quantidade e conferida, e sem os
+  // que dependem do cadastro.
+  const alertasEsperados = alertasDaMensagem(esperado.alertas);
+  const alertasVindos = alertasDaMensagem(veio.alertas);
   conferir(
     resultado,
     `${prefixo} alertas`,
-    esperado.alertas.length === veio.alertas.length,
-    esperado.alertas,
-    veio.alertas,
+    alertasEsperados.length === alertasVindos.length,
+    alertasEsperados,
+    alertasVindos,
   );
 }
 

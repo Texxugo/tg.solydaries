@@ -18,7 +18,7 @@ import {
   relatoriosEfetivo,
   usuarios,
 } from "@/db/schema";
-import { FUSO_DO_PORTAL, formatarData } from "@/features/competencias/periodo";
+import { formatarData } from "@/features/competencias/periodo";
 import { EXCECOES_EXTRAIDAS } from "@/features/efetivos/extracao/types";
 import {
   listarLocaisDoPosto,
@@ -27,6 +27,7 @@ import {
 } from "@/features/efetivos/queries";
 import { valorDoFreelancer, valorDoFuncionario } from "@/features/extras/colaborador";
 
+import { formatarInstante, formatarInstanteCurto } from "@/features/efetivos/coleta/instantes";
 import { casarLocal, casarPorNome, casarPosto, sugerirTipo } from "./sugestoes";
 import {
   RELATORIOS_POR_PAGINA,
@@ -44,26 +45,6 @@ import {
  * Como o lancamento de efetivo, tudo vale por data: nada aqui passa pela
  * competencia.
  */
-
-const formatoCurto = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: FUSO_DO_PORTAL,
-  day: "2-digit",
-  month: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-const formatoDoInstante = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: FUSO_DO_PORTAL,
-  dateStyle: "short",
-  timeStyle: "short",
-});
-
-/** "10/12, 07:12" -> "10/12 07:12". */
-function curto(instante: Date) {
-  return formatoCurto.format(instante).replace(",", "");
-}
 
 /** "06:00:00" -> "06:00"; nulo vira campo vazio. */
 function hora(valor: string | null) {
@@ -172,12 +153,12 @@ export async function listarFila(filtro: {
       posto: linha.postoCodigo ?? (linha.postoTexto ? `"${linha.postoTexto}"` : "sem posto"),
       postoCasado: Boolean(linha.postoCodigo),
       grupo: linha.grupo,
-      recebida: linha.enviadaEm ? curto(linha.enviadaEm) : null,
+      recebida: linha.enviadaEm ? formatarInstanteCurto(linha.enviadaEm) : null,
       registros: linha.registros,
       pendencias: linha.pendencias,
       alertas: linha.alertas.length,
       revisao: linha.revisadoEm
-        ? { nome: linha.revisor, em: formatoDoInstante.format(linha.revisadoEm) }
+        ? { nome: linha.revisor, em: formatarInstante(linha.revisadoEm) }
         : null,
     })),
   };
@@ -496,7 +477,7 @@ export async function obterRelatorioParaRevisar(
       id: relatorio.id,
       status: relatorio.status,
       revisao: relatorio.revisadoEm
-        ? { nome: linha.revisor, em: formatoDoInstante.format(relatorio.revisadoEm) }
+        ? { nome: linha.revisor, em: formatarInstante(relatorio.revisadoEm) }
         : null,
       data: relatorio.data,
       dataInferida: relatorio.dataInferida,
@@ -524,7 +505,7 @@ export async function obterRelatorioParaRevisar(
               id: linha.mensagemId,
               texto: linha.texto,
               remetente: linha.remetenteNome ?? linha.remetenteTelefone,
-              recebida: formatoDoInstante.format(linha.enviadaEm),
+              recebida: formatarInstante(linha.enviadaEm),
               editada: Boolean(linha.editadaEm),
               imagem: linha.imagemStatus === "baixada",
             }
@@ -532,7 +513,7 @@ export async function obterRelatorioParaRevisar(
       jaConfirmadoAntes: jaConfirmado[0]
         ? {
             id: jaConfirmado[0].id,
-            em: jaConfirmado[0].em ? formatoDoInstante.format(jaConfirmado[0].em) : "",
+            em: jaConfirmado[0].em ? formatarInstante(jaConfirmado[0].em) : "",
           }
         : null,
       linhas,

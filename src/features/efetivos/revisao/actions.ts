@@ -8,20 +8,21 @@ import { db } from "@/db";
 import {
   efetivos,
   efetivosExtraidos,
-  locais,
   postos,
   relatoriosEfetivo,
   type EfetivoComportamento,
 } from "@/db/schema";
 import { exigirAcesso } from "@/features/auth/queries";
-import { ehConflito, type Turno } from "@/features/efetivos/conflitos";
+import { conflitosDoDia, type Turno } from "@/features/efetivos/conflitos";
 import { AREA_EFETIVOS } from "@/features/efetivos/types";
+import { colunasDoColaborador } from "@/features/extras/colaborador";
+import { preencherComoEfeito } from "@/features/preenchimento/efetivo-e-ponto";
 import {
   SEM_EXCECAO,
+  ativosDoLote,
   cadastroValido,
   conferirExcecao,
   conflitosDosTurnos,
-  pessoaValida,
   turnosDoLancamento,
   type DetalheDaExcecao,
 } from "@/features/efetivos/validacao";
@@ -56,15 +57,146 @@ async function destinoDepoisDe(id: string) {
 /** Recusa vinda de dentro da transacao, antes de qualquer escrita. */
 class RelatorioJaRevisado extends Error {}
 
+type LinhaLida = LinhaConfirmada & { nome: string };
+
+type LinhaConferida = {
+  linha: LinhaLida;
+  detalhe: DetalheDaExcecao;
+  comportamento: EfetivoComportamento | null;
+};
+
+/**
+ * As linhas do formulario, cada uma lida sozinha: o erro volta pela `chave`,
+ * no lugar certo, e as demais ficam como estavam. O nome e so para a mensagem
+ * de conflito — nada e gravado com ele.
+ */
+function lerLinhas(
+  formData: FormData,
+): { ok: true; linhas: LinhaLida[] } | { ok: false; estado: RevisaoState } {
+  let bruto: unknown;
+
+  try {
+    bruto = JSON.parse(String(formData.get("linhas") ?? "[]"));
+  } catch {
+    bruto = [];
+  }
+
+  const lista = linhasDaRevisaoSchema.safeParse(bruto);
+
+  if (!lista.success) {
+    return { ok: false, estado: erro(lista.error.issues[0]?.message ?? "Linhas invalidas.") };
+  }
+
+  const errosPorLinha: Record<string, string> = {};
+  const linhas: LinhaLida[] = [];
+
+  lista.data.forEach((item, indice) => {
+    const campos = typeof item === "object" && item ? (item as Record<string, unknown>) : {};
+    const lida = linhaDaRevisaoSchema.safeParse(item);
+
+    if (lida.success) {
+      linhas.push({ ...lida.data, nome: String(campos.nome ?? "").slice(0, 120) });
+    } else {
+      errosPorLinha[String(campos.chave ?? indice)] =
+        lida.error.issues[0]?.message ?? "Linha invalida";
+    }
+  });
+
+  return Object.keys(errosPorLinha).length > 0
+    ? { ok: false, estado: erroNasLinhas(errosPorLinha) }
+    : { ok: true, linhas };
+}
+
+function erroNasLinhas(errosPorLinha: Record<string, string>) {
+  return erro("Confira as linhas destacadas.", { erros: { linhas: errosPorLinha } });
+}
+
+/**
+ * As conferencias do lancamento um a um (`validacao.ts`), linha a linha: pessoa
+ * e local ativos (numa consulta so para o relatorio inteiro) e o que a excecao
+ * pede pelo comportamento do tipo.
+ */
+async function conferirLinhas(
+  linhas: LinhaLida[],
+  postoId: string,
+): Promise<{ ok: true; conferidas: LinhaConferida[] } | { ok: false; estado: RevisaoState }> {
+  const { pessoaAtiva, localAtivo } = await ativosDoLote(linhas);
+  const errosPorLinha: Record<string, string> = {};
+  const conferidas: LinhaConferida[] = [];
+
+  for (const linha of linhas) {
+    if (!pessoaAtiva(linha.pessoa)) {
+      errosPorLinha[linha.chave] = "Pessoa nao encontrada ou inativa";
+      continue;
+    }
+
+    if (!localAtivo(linha.localId)) {
+      errosPorLinha[linha.chave] = "Local nao encontrado ou inativo";
+      continue;
+    }
+
+    if (!linha.tipoId) {
+      conferidas.push({ linha, detalhe: SEM_EXCECAO, comportamento: null });
+      continue;
+    }
+
+    const excecao = await conferirExcecao(
+      {
+        tipoId: linha.tipoId,
+        contraparte: linha.contraparte,
+        postoOrigemId: linha.postoOrigemId,
+        observacao: linha.observacao,
+      },
+      { pessoaId: linha.pessoa.id, postoId },
+    );
+
+    if (excecao.ok) {
+      conferidas.push({ linha, detalhe: excecao.detalhe, comportamento: excecao.comportamento });
+    } else {
+      errosPorLinha[linha.chave] = excecao.mensagem;
+    }
+  }
+
+  return Object.keys(errosPorLinha).length > 0
+    ? { ok: false, estado: erroNasLinhas(errosPorLinha) }
+    : { ok: true, conferidas };
+}
+
+/**
+ * Os conflitos de horario do relatorio: contra o que ja esta lancado e, como
+ * so aqui pode acontecer, a mesma pessoa duas vezes no proprio relatorio.
+ */
+async function conflitosDoRelatorio(conferidas: LinhaConferida[], data: string, postoId: string) {
+  const turnos: Turno[] = conferidas.flatMap(({ linha, detalhe, comportamento }) =>
+    turnosDoLancamento({
+      lancamentoId: `revisao:${linha.chave}`,
+      data,
+      postoId,
+      pessoa: linha.pessoa,
+      entrada: linha.entrada,
+      saida: linha.saida,
+      comportamento,
+      detalhe,
+      nome: linha.nome,
+    }),
+  );
+
+  const repetidas = new Set(
+    conflitosDoDia(turnos, data).map(
+      ({ nome }) =>
+        `${nome || "Uma pessoa"} aparece duas vezes neste relatorio em horarios que se cruzam`,
+    ),
+  );
+
+  return [...repetidas, ...(await conflitosDosTurnos(data, turnos))];
+}
+
 /**
  * Confirma o relatorio: grava as linhas marcadas em `efetivos` e o relatorio
  * passa a `confirmado`.
  *
- * Cada linha passa pelas mesmas conferencias do lancamento um a um
- * (`validacao.ts`): pessoa, local e tipo ativos, e o que a excecao pede pelo
- * comportamento do tipo. O conflito de horario tambem e o mesmo — pede
- * confirmacao, e nao recusa — e alcanca ainda a mesma pessoa repetida no
- * proprio relatorio.
+ * Cada linha passa pelas mesmas conferencias do lancamento um a um, e o
+ * conflito de horario tambem e o mesmo — pede confirmacao, e nao recusa.
  *
  * A gravacao e uma transacao, com o relatorio travado (`for update`): duas
  * abas confirmando o mesmo relatorio gravam uma vez so. Linha que ja estava
@@ -95,40 +227,10 @@ export async function confirmarRelatorio(
 
   const { relatorioId, data, postoId } = cabecalho.data;
 
-  let bruto: unknown;
+  const lidas = lerLinhas(formData);
 
-  try {
-    bruto = JSON.parse(String(formData.get("linhas") ?? "[]"));
-  } catch {
-    bruto = [];
-  }
-
-  const lista = linhasDaRevisaoSchema.safeParse(bruto);
-
-  if (!lista.success) {
-    return erro(lista.error.issues[0]?.message ?? "Linhas invalidas.");
-  }
-
-  // --- cada linha sozinha, para o erro voltar no lugar certo ----------------
-  const errosPorLinha: Record<string, string> = {};
-  const linhas: (LinhaConfirmada & { nome: string })[] = [];
-
-  lista.data.forEach((item, indice) => {
-    const chave =
-      typeof item === "object" && item && "chave" in item ? String(item.chave) : `${indice}`;
-    const nome =
-      typeof item === "object" && item && "nome" in item ? String(item.nome).slice(0, 120) : "";
-    const lida = linhaDaRevisaoSchema.safeParse(item);
-
-    if (lida.success) {
-      linhas.push({ ...lida.data, nome });
-    } else {
-      errosPorLinha[chave] = lida.error.issues[0]?.message ?? "Linha invalida";
-    }
-  });
-
-  if (Object.keys(errosPorLinha).length > 0) {
-    return erro("Confira as linhas destacadas.", { erros: { linhas: errosPorLinha } });
+  if (!lidas.ok) {
+    return lidas.estado;
   }
 
   if (!(await cadastroValido(postos, postoId, false))) {
@@ -137,85 +239,16 @@ export async function confirmarRelatorio(
     });
   }
 
-  const conferidas: {
-    linha: (typeof linhas)[number];
-    detalhe: DetalheDaExcecao;
-    comportamento: EfetivoComportamento | null;
-  }[] = [];
+  const conferencia = await conferirLinhas(lidas.linhas, postoId);
 
-  for (const linha of linhas) {
-    const [pessoaOk, localOk] = await Promise.all([
-      pessoaValida(linha.pessoa, false),
-      cadastroValido(locais, linha.localId, false),
-    ]);
-
-    if (!pessoaOk) {
-      errosPorLinha[linha.chave] = "Pessoa nao encontrada ou inativa";
-      continue;
-    }
-
-    if (!localOk) {
-      errosPorLinha[linha.chave] = "Local nao encontrado ou inativo";
-      continue;
-    }
-
-    if (!linha.tipoId) {
-      conferidas.push({ linha, detalhe: SEM_EXCECAO, comportamento: null });
-      continue;
-    }
-
-    const excecao = await conferirExcecao(
-      {
-        tipoId: linha.tipoId,
-        contraparte: linha.contraparte,
-        postoOrigemId: linha.postoOrigemId,
-        observacao: linha.observacao,
-      },
-      { pessoaId: linha.pessoa.id, postoId },
-    );
-
-    if (!excecao.ok) {
-      errosPorLinha[linha.chave] = excecao.mensagem;
-      continue;
-    }
-
-    conferidas.push({ linha, detalhe: excecao.detalhe, comportamento: excecao.comportamento });
+  if (!conferencia.ok) {
+    return conferencia.estado;
   }
 
-  if (Object.keys(errosPorLinha).length > 0) {
-    return erro("Confira as linhas destacadas.", { erros: { linhas: errosPorLinha } });
-  }
+  const { conferidas } = conferencia;
 
-  // --- conflito de horario --------------------------------------------------
   if (formData.get("confirmarConflito") !== "1") {
-    const turnos: Turno[] = conferidas.flatMap(({ linha, detalhe, comportamento }) =>
-      turnosDoLancamento({
-        lancamentoId: `revisao:${linha.chave}`,
-        data,
-        postoId,
-        pessoa: linha.pessoa,
-        entrada: linha.entrada,
-        saida: linha.saida,
-        comportamento,
-        detalhe,
-        nome: linha.nome,
-      }),
-    );
-
-    // A mesma pessoa duas vezes no relatorio, em horarios que se cruzam.
-    const repetidas = new Set<string>();
-
-    turnos.forEach((a, i) => {
-      turnos.slice(i + 1).forEach((b) => {
-        if (ehConflito(a, b)) {
-          repetidas.add(
-            `${a.nome || b.nome || "Uma pessoa"} aparece duas vezes neste relatorio em horarios que se cruzam`,
-          );
-        }
-      });
-    });
-
-    const conflitos = [...repetidas, ...(await conflitosDosTurnos(data, turnos))];
+    const conflitos = await conflitosDoRelatorio(conferidas, data, postoId);
 
     if (conflitos.length > 0) {
       return erro("Conflito de horario.", { conflitos });
@@ -243,8 +276,7 @@ export async function confirmarRelatorio(
           .values({
             data,
             postoId,
-            funcionarioId: linha.pessoa.tipo === "funcionario" ? linha.pessoa.id : null,
-            freelancerId: linha.pessoa.tipo === "freelancer" ? linha.pessoa.id : null,
+            ...colunasDoColaborador(linha.pessoa),
             localId: linha.localId,
             horaEntrada: linha.entrada,
             horaSaida: linha.saida,
@@ -292,6 +324,20 @@ export async function confirmarRelatorio(
   }
 
   const pulados = conferidas.length - gravados;
+  // O primeiro ponto de verificacao do preenchimento automatico: quem ja tem
+  // batida neste dia ganha o dia trabalhado na grade do posto.
+  const escala =
+    gravados > 0
+      ? await preencherComoEfeito(
+          {
+            de: data,
+            ate: data,
+            postoIds: [postoId],
+            pessoas: conferidas.map(({ linha }) => linha.pessoa),
+          },
+          usuario.id,
+        )
+      : null;
 
   return {
     status: "success",
@@ -299,7 +345,8 @@ export async function confirmarRelatorio(
       `${gravados} ${gravados === 1 ? "lancamento gravado" : "lancamentos gravados"}` +
       (pulados > 0
         ? ` (${pulados} ja ${pulados === 1 ? "estava lancado" : "estavam lancados"}).`
-        : "."),
+        : ".") +
+      (escala ? ` ${escala}` : ""),
     destino: await destinoDepoisDe(relatorioId),
     versao: Date.now(),
   };

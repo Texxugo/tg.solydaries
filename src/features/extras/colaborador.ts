@@ -52,3 +52,21 @@ export function lerColaborador(valor: string): ColaboradorEscolhido | null {
 
   return null;
 }
+
+/** O valor do campo (`f:`/`l:`) a partir da pessoa ja lida. */
+export function valorDoColaborador(pessoa: ColaboradorEscolhido) {
+  return pessoa.tipo === "funcionario"
+    ? valorDoFuncionario(pessoa.id)
+    : valorDoFreelancer(pessoa.id);
+}
+
+/**
+ * O par de colunas de dono das tabelas que aceitam as duas origens (extras,
+ * grade, movimentacoes, efetivos): uma preenchida, a outra nula.
+ */
+export function colunasDoColaborador(pessoa: ColaboradorEscolhido) {
+  return {
+    funcionarioId: pessoa.tipo === "funcionario" ? pessoa.id : null,
+    freelancerId: pessoa.tipo === "freelancer" ? pessoa.id : null,
+  };
+}

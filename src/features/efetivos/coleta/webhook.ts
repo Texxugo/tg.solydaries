@@ -68,7 +68,13 @@ export type MensagemDeGrupo = {
 };
 
 export type LeituraDeGrupo =
-  { tipo: "mensagem"; mensagem: MensagemDeGrupo } | { tipo: "ignorada"; motivo: string };
+  | { tipo: "mensagem"; mensagem: MensagemDeGrupo }
+  /**
+   * `rotina` e o descarte de todo dia — o aviso de entrega, o proprio numero
+   * falando no grupo —, que nao vai para o log; o resto e o que alguem precisa
+   * ver quando a mensagem "nao apareceu".
+   */
+  | { tipo: "ignorada"; motivo: string; rotina: boolean };
 
 /**
  * O maior texto guardado. Um efetivo colado como tabela tem poucos KB; isto so
@@ -100,23 +106,23 @@ export function lerMensagemDeGrupo(corpo: unknown, agora: Date): LeituraDeGrupo 
   const lido = payloadSchema.safeParse(corpo);
 
   if (!lido.success) {
-    return { tipo: "ignorada", motivo: "payload sem messageId ou phone" };
+    return { tipo: "ignorada", motivo: "payload sem messageId ou phone", rotina: false };
   }
 
   const payload = lido.data;
 
   if (payload.type && payload.type !== TIPO_RECEBIDA) {
-    return { tipo: "ignorada", motivo: `evento ${payload.type}` };
+    return { tipo: "ignorada", motivo: `evento ${payload.type}`, rotina: true };
   }
 
   if (!payload.isGroup || payload.broadcast || payload.isNewsletter) {
-    return { tipo: "ignorada", motivo: "nao e mensagem de grupo" };
+    return { tipo: "ignorada", motivo: "nao e mensagem de grupo", rotina: false };
   }
 
   // O proprio numero falando no grupo (inclusive o que o portal um dia enviar):
   // nao e o efetivo de nenhum lider.
   if (payload.fromMe) {
-    return { tipo: "ignorada", motivo: "mensagem enviada pelo proprio numero" };
+    return { tipo: "ignorada", motivo: "mensagem enviada pelo proprio numero", rotina: true };
   }
 
   // O print da planilha chega como imagem; as vezes, como documento com tipo de

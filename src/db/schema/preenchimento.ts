@@ -416,6 +416,13 @@ export const preenchimentoAlteracoes = pgTable(
      * foi marcada ou desmarcada.
      */
     intrajornada: boolean("intrajornada").notNull().default(false),
+    /**
+     * Gravada pelo preenchimento automatico (efetivo confirmado + batida de
+     * ponto), e nao por alguem no modal ou no lote. `usuario_id` continua sendo
+     * quem disparou — quem confirmou o efetivo ou importou o ponto —, e esta
+     * coluna diz que o dia nao foi escolhido a mao.
+     */
+    automatico: boolean("automatico").notNull().default(false),
     /** Quem alterou. `set null` porque a alteracao aconteceu mesmo que a conta suma. */
     usuarioId: uuid("usuario_id").references(() => usuarios.id, { onDelete: "set null" }),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
