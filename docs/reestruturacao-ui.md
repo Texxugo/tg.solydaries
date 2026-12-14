@@ -201,6 +201,14 @@ cartão, com um parágrafo explicando o conceito.
    esquerda (texto vermelho, sem fundo); Cancelar e Salvar à direita, com a
    dica "Ctrl Enter". Erro embaixo do campo; mensagem geral em aviso no canto.
    Aviso de contexto (ex.: "veio da grade") no topo do painel, em caixa neutra.
+   **Em página própria**, o formulário fica centralizado no espaço livre, com
+   largura limitada (~720px), e o bloco lateral vai junto, ao lado dele — e
+   não encostado na borda. Listas e tabelas continuam na largura toda.
+   **Bloco de edição lateral** (ex.: "Jornada e contato" na ficha do
+   funcionário): fundo próprio, borda, título em negrito, campos com borda e
+   rótulo em cima, e a linha "Salva ao alterar" — precisa parecer área de
+   edição, e não só informação. Ele grava a cada alteração, sem botão, e
+   confirma com "✓ … salva" ao lado do título.
 7. **Abas** como botões em linha na faixa abaixo da barra, com a contagem ao
    lado ("Abertas 12"). Continuam com `forceMount` para não perder o que foi
    digitado.
@@ -351,11 +359,73 @@ protótipo.
 - Campos de minutos (intervalo, extras previstas) lidos e escritos como
   `H:MM`, como as horas do apontamento; o banco continua em minutos.
 
+### Funcionários
+
+Quadros "Cadastros › Funcionários (lista)" e "Cadastros › Funcionários ›
+ficha" no protótipo. O problema era ruído: a lista mostrava tudo o tempo todo,
+a ficha empilhava abas, cartões e títulos repetidos, e as subtelas entravam
+como botões soltos.
+
+**Lista**
+
+- Barra do topo com o total, "Novo funcionário" e "⋯" com **"Importar
+  relatório da folha…"** (gesto mensal, não precisa de botão).
+- Busca e chips: **Cadastro: Ativos** por padrão, Empresa, Situação na folha e
+  Escala. O botão "Sem escala (303)" vira o valor "Sem escala" do filtro de
+  Escala; à direita da faixa de filtros, o atalho "303 sem escala" o liga.
+- **"Sugerir pelo ponto" só aparece com o filtro "Sem escala" ligado**, numa
+  faixa acima da tabela com "Conferir sugestões" — é ali que ele resolve algo.
+- Uma linha por pessoa: **Nome** (selo só quando foge do normal: Férias, INSS,
+  Atestado, Inativo), **Matrícula**, **Empresa**, **Cargo**, **Escala** ("Sem
+  escala" em âmbar) e **Hoje** (bolinha de Trabalha/Folga). Saem da lista CPF,
+  admissão, horário da escala e "dia N do ciclo" — vão para a ficha; o CPF
+  continua valendo na busca.
+- **A atribuição em lote só aparece com seleção**: as caixas ficam na linha, e
+  marcar alguém faz surgir no rodapé "N selecionados · Atribuir escala…", que
+  abre o modal com escala e início do ciclo. O modal diz quantos dos marcados
+  já têm escala e vão trocar por esta.
+
+**Ficha (página própria, sem abas e sem cartões)**
+
+- Barra do topo: `Funcionários › Nome`, selos, Salvar e "⋯" com Desativar.
+  Abaixo, uma linha cinza: CPF · empresa · matrícula · admissão.
+- Coluna principal, centralizada: **Dados da folha** (um formulário, com
+  "A próxima importação sobrescreve o que for corrigido aqui.") e
+  **Afastamentos** em tabela, com o atual marcado "Em curso". "Registrar
+  afastamento" abre o painel lateral.
+- Ao lado, o bloco **Jornada e contato**: Escala (lista com busca), Início do
+  ciclo, a faixa "Hoje: …" (só leitura) e o **WhatsApp** — que sai dos dados
+  da folha, porque é o único campo que a importação não toca. Salva ao alterar.
+- **Cadastro novo**: a mesma página, sem Afastamentos.
+
+**O que muda no código (quando implementar):**
+
+- Filtros na URL: `?situacao=`, `?escala=` (id ou `sem`, no lugar de
+  `?pendentes=1`) e `?cadastro=` com "ativos" como padrão. A contagem de "sem
+  escala" continua ignorando os filtros.
+- A faixa das sugestões aponta para `/funcionarios/escalas-sugeridas`. Contar
+  quantas o ponto sugere exige rodar a inferência na lista; se pesar, a faixa
+  sai sem o número.
+- `AtribuirEscalaEmLote` vira a barra de seleção + modal; `atribuirEscala()`
+  não muda (ele já substitui a escala de quem tinha).
+- A ficha deixa de usar `Tabs`. `atualizarFuncionario()` e `definirJornada()`
+  continuam separados — o bloco lateral chama `definirJornada()` a cada
+  alteração, e corrigir um cargo não reenvia a escala. Como escala e início
+  andam juntos (`check`), escolher escala sem início destaca o campo de início
+  e só grava quando os dois estiverem preenchidos.
+- O telefone sai de `atualizarFuncionario()` para uma action própria
+  (`definirTelefone()`), chamada pelo bloco.
+- `AfastamentosForm` vira tabela + painel lateral; `registrarAfastamento()` e
+  `removerAfastamento()` não mudam.
+
 ## 6. Em aberto
 
-- **Onde ficam as subtelas que não entraram no menu:** Importar funcionários,
-  Escalas sugeridas, Efetivo e ponto (preenchimento automático) e responsáveis
-  das sinalizações.
+- **Onde ficam as subtelas que não entraram no menu:** Efetivo e ponto
+  (preenchimento automático) e responsáveis das sinalizações. Importar
+  funcionários e Escalas sugeridas já têm lugar (ver Funcionários); as telas
+  delas por dentro ainda não foram revistas.
+- **Funcionários:** nomes da folha vêm em maiúsculas; o protótipo mostra só as
+  iniciais maiúsculas ("Carla Regina Mendes"), só na exibição. Não confirmado.
 - **Escalas:** "Duplicar escala" no "⋯" e o link "Ver na lista de
   funcionários" (filtro por escala) estão no protótipo, mas não foram
   confirmados.
@@ -390,3 +460,9 @@ protótipo.
 | 2026-12-14 | "Vira o dia" sai das telas                                     | o horário já mostra a saída antes da entrada; a informação repetida não servia            |
 | 2026-12-14 | Escala num formulário só, com o ciclo editado por dia          | dados e dias do ciclo em dois formulários pediam dois Salvar para a mesma escala          |
 | 2026-12-14 | Textos de ajuda dos campos trocados por um resumo calculado    | o resumo mostra a consequência do que foi digitado; o texto explicava o campo toda vez    |
+| 2026-12-14 | Funcionários: uma linha por pessoa, CPF e admissão só na ficha | duas linhas por pessoa e cinco controles de filtro deixavam a lista poluída             |
+| 2026-12-14 | Sugestão pelo ponto só com o filtro "Sem escala"                | é ali que ela resolve algo; fora disso era um botão a mais                                |
+| 2026-12-14 | Atribuição em lote só com seleção, em barra no rodapé           | o formulário de lote sempre visível ocupava a tela de quem só queria consultar            |
+| 2026-12-14 | Ficha sem abas: dados e afastamentos no centro, jornada ao lado | três abas com cartão e título repetiam o nome da aba; tudo cabe numa página               |
+| 2026-12-14 | Formulário de página própria centralizado no espaço livre       | encostado à esquerda sobrava um vão grande até a borda                                    |
+| 2026-12-14 | Bloco lateral editável com cara de formulário e "Salva ao alterar" | como lista de propriedades parecia informação, e não área de edição                    |
