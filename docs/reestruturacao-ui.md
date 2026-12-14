@@ -461,6 +461,78 @@ tocados" e o texto de ajuda do campo de arquivo.
 - Uma função pura `nomeParaExibir()` (em `src/lib/`), usada por toda tela que
   desenha nome de pessoa, empresa ou cargo.
 
+### Postos de trabalho
+
+Quadros "Cadastros › Postos (lista)" e "Cadastros › Postos › ficha" no
+protótipo. A ficha seguia o arranjo antigo — abas Dados, Funções e
+Responsável, cada uma num cartão, mais a linha "Dias desenhados" — e a função
+se editava em formulários abertos dentro da própria aba.
+
+**Lista**
+
+- Barra do topo com o total e "Novo posto"; busca e o chip **Situação:
+  Ativos** por padrão.
+- Uma linha por posto: **Código** (mono), **Nome**, **Empresa**, **Funções**
+  (quantidade e nomes: "4 · Portaria, Portaria noturna, Líder, CCO"),
+  **Responsável** e **Grupo** (quantas pessoas). O responsável fica em âmbar
+  com "· sem telefone" ou "· desativado" — é o que trava as mensagens do grupo.
+  Na última coluna, em âmbar, "N sem escala": funções sem vigência, que fazem a
+  faixa nascer em branco na grade.
+
+**Ficha (página própria, sem abas e sem cartões de seção)**
+
+- Barra do topo: `Postos › GP01 Base operacional` e "⋯" com Desativar.
+- Coluna principal, centralizada e a 96px do topo, como a ficha do
+  funcionário:
+  - **Funções**, com "Adicionar função". Um cartão clicável por função: nome e
+    sigla na primeira linha, o contrato em cinza na segunda ("Escala 12x36 ·
+    06:00–18:00 até 27/11 → 4x2 · 06:00–18:00 desde 28/11") e a **faixa da
+    competência** — uma barrinha por dia, preenchida no trabalho e só com o
+    contorno na folga, sem letra (a sigla já está no topo), com um vão antes
+    de cada segunda e os números do fim de semana em destaque. Escala e
+    contraescala são duas faixas; a troca de vigência é um traço vertical no
+    dia. Passar o mouse diz o dia e se é trabalho ou folga. Função sem
+    vigência não tem faixa: só "Sem escala definida — a faixa nasce em branco
+    na grade", em âmbar.
+  - **Grupo de contato**: "Incluir colaborador…" (busca), "Trazer quem está na
+    grade" e a tabela Nome, Cargo e WhatsApp ("sem telefone" em âmbar), com ×
+    para tirar do grupo.
+- Ao lado, o bloco **Dados e responsável**: Código, Nome, Empresa e
+  Responsável, com "Recebe as ocorrências de ponto de quem está no grupo" e o
+  telefone dele. Salva ao alterar.
+- Sai a linha "Dias desenhados: …" — a faixa já mostra o período.
+- **Cadastro novo**: a mesma página, só com o bloco de dados; funções e grupo
+  aparecem depois de criado.
+
+**Painel da função (lateral, ~480px)**
+
+Abre no clique do cartão ou em "Adicionar função":
+
+- Nome, sigla e observação.
+- **Escala**: as vigências em linha, a substituída apagada ("Desde sempre ·
+  12x36"); a aberta para edição mostra "Vale a partir de", Entrada, Saída,
+  "Dia 1 do ciclo cai em", os modelos e os quadradinhos do ciclo (o mesmo
+  editor das escalas), com Remover, Cancelar e "Gravar vigência". Embaixo,
+  "+ Mudança de escala a partir de uma data".
+- **Contraescala**: "Esta função não tem contraescala. Adicionar
+  contraescala", ou as vigências dela no mesmo formato.
+- Rodapé: "Desativar função", Cancelar e "Salvar função".
+
+**O que muda no código (quando implementar):**
+
+- A página do posto deixa de usar `Tabs`. `EditarPostoForm` e
+  `ResponsavelDoPosto` viram o bloco lateral, chamando `atualizarPosto()` e
+  `definirResponsavel()` a cada alteração; o grupo (`incluirNoGrupo`,
+  `retirarDoGrupo`, `trazerDaGrade`) sobe para a coluna principal.
+- `FuncoesDoPosto` vira a lista de cartões + painel lateral; o painel reúne
+  `CamposFuncao` e `VigenciasDaFuncao`, e as vigências usam o editor de ciclo
+  por quadradinhos das escalas. `criar/atualizarFuncao()` e
+  `salvar/removerVigencia()` não mudam.
+- `DiasDasTurmas` vira a faixa de barrinhas, sem letra por dia.
+- `listarPostos()` passa a trazer os nomes das funções, o tamanho do grupo, a
+  situação do responsável (sem telefone, desativado) e quantas funções estão
+  sem vigência. Filtro `?situacao=` na URL, com "ativos" como padrão.
+
 ## 6. Em aberto
 
 - **Onde ficam as subtelas que não entraram no menu:** Efetivo e ponto
@@ -511,3 +583,7 @@ tocados" e o texto de ajuda do campo de arquivo.
 | 2026-12-14 | Formulário de página própria a 96px da barra do topo           | grudado no topo, o bloco parecia apertado contra a barra                                   |
 | 2026-12-14 | Importação da folha em modal sobre a lista, e não em tela      | é um gesto curto de uma vez por mês; tela própria com cartão e voltar era peso à toa      |
 | 2026-12-14 | Escalas sugeridas pelo ponto removidas (supera "só com o filtro") | decisão do usuário: não usa o recurso; a escala se define em lote ou na ficha             |
+| 2026-12-14 | Postos: lista com funções, responsável, grupo e "sem escala"   | é o que se confere antes de abrir o posto; responsável sem contato trava o grupo inteiro   |
+| 2026-12-14 | Ficha do posto sem abas: funções e grupo no centro, dados ao lado | três abas com cartão; a função e o grupo são o que se mexe, os dados quase nunca         |
+| 2026-12-14 | Função editada em painel lateral, com o editor de ciclo das escalas | formulários abertos na aba enchiam a tela; o mesmo editor de ciclo em dois lugares       |
+| 2026-12-14 | Faixa da função em barrinhas, sem letra por dia                  | trinta letras e dias da semana grudados poluíam o cartão; a sigla já está no topo         |
