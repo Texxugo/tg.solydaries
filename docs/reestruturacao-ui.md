@@ -247,13 +247,58 @@ Mudam quando a implementação acontecer:
   nenhum) e o **sexto passo** de área nova — voltam a ser cinco (enum, `areas.ts`,
   catálogo do menu, ícone e `exigirAcesso`).
 - **Home:** `areasVisiveis()` deixa de ser o conteúdo da página.
+- **Competências — a consulta é do usuário, e não da sessão.** Caem as regras
+  "a consulta é da sessão de login" e "dura até alguém clicar em Voltar ou a
+  sessão acabar": ela dura até o toggle ser desligado, inclusive depois de sair
+  e entrar. Continua valendo que consultar é trabalhar (leitura e escrita) e
+  que a aberta do portal não muda.
 - **Busca e paginação na URL (escalas, extras, movimentações...):** os
   parâmetros continuam, mas o "funciona sem JavaScript" deixa de valer para os
   filtros.
 - **Edição em página própria** (`/extras/[id]`, `/extras/novo`) vira painel
   lateral nas telas de registro simples.
 
-## 5. Em aberto
+## 5. Telas
+
+### Competências
+
+Quadro "Administração › Competências" no protótipo. A tela já atendia; o
+ajuste é de organização e de texto.
+
+- **A tabela é a tela.** Colunas: Competência, Período, Situação e **Em
+  vigor**. Saem o cartão "Competência ativa", o subtítulo "Abrir a próxima
+  encerra…" e os títulos de seção ("Abrir nova competência", "Histórico").
+- **Cada informação num lugar só:** a competência em vigor na barra do topo;
+  período e situação só na tabela ("Aberta" em chip, "Encerrada em 25/11/2026"
+  em cinza); a consequência de abrir e a regra do nome só no modal.
+- **"Consultar" vira o toggle "Em vigor"**, um ligado por vez. Ligar uma
+  encerrada faz o portal inteiro ler **e gravar** nela (o que a consulta já
+  faz hoje); desligar, ou religar a aberta, volta para a aberta. A linha em
+  vigor fica marcada.
+- **O toggle fica ligado até ser desligado** — não acaba mais com a sessão de
+  login. Enquanto estiver ligado: faixa âmbar abaixo da barra do topo em toda
+  tela ("Trabalhando em Novembro/2026, encerrada…", com "Voltar para
+  Dezembro/2026") e a bolinha da competência na barra fica âmbar.
+- **"Abrir competência" é botão da barra do topo**, e abre um modal: Início
+  (sugerido: dia seguinte ao fim da última) e Fim, o nome que ela vai ter
+  calculado na hora ("Vai se chamar Janeiro/2027"), a consequência
+  ("Dezembro/2026 é encerrada ao abrir") e o botão com o nome ("Abrir
+  Janeiro/2027").
+
+**O que muda no código (quando implementar):**
+
+- `consultas_competencia` deixa de ser presa à sessão: a chave passa de
+  `sessao_id` (com `cascade` de `sessoes`) para `usuario_id` (com `cascade` de
+  `usuarios`). Migration nova; as consultas abertas na hora da troca podem ser
+  descartadas.
+- `consultarCompetencia()` e `encerrarConsulta()` continuam; o toggle chama
+  uma ou outra. Ligar a aberta é `encerrarConsulta()`.
+- O `competenciaId` escondido nos formulários sem data continua necessário:
+  uma aba aberta antes de desligar o toggle ainda gravaria no lugar errado.
+- Componente `switch` novo em `src/components/ui/` (Radix), que o portal ainda
+  não tem.
+
+## 6. Em aberto
 
 - **Onde ficam as subtelas que não entraram no menu:** Importar funcionários,
   Escalas sugeridas, Efetivo e ponto (preenchimento automático) e responsáveis
@@ -281,3 +326,7 @@ Mudam quando a implementação acontecer:
 | 2026-12-14 | Início como painel de acompanhamento, igual para todos         | a home era só navegação; o menu já navega, e o que falta é ver o que pede resolução       |
 | 2026-12-14 | Fila zerada fica no painel com "Em dia"                        | sumir com o cartão seria indistinguível de leitura que falhou                             |
 | 2026-12-14 | Sem "atividade recente" no Início                              | não há registro geral de atividade; seria trabalho novo sem fila de ação                  |
+| 2026-12-14 | Competências: a tabela é a tela, cada informação num lugar só  | cartão, subtítulo e tabela repetiam a mesma competência e o mesmo período                 |
+| 2026-12-14 | "Consultar" vira o toggle "Em vigor"                           | um ligado por vez diz qual está em uso e como voltar, no mesmo controle                   |
+| 2026-12-14 | Consulta fica até ser desligada, e não até o fim da sessão     | decisão do usuário (único do portal); a faixa âmbar em toda tela é a proteção contra esquecer |
+| 2026-12-14 | Abrir competência em modal, com o nome calculado na hora       | a consequência (encerrar a atual) e o nome aparecem antes de confirmar, e só ali          |
