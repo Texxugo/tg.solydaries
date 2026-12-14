@@ -192,7 +192,9 @@ cartão, com um parágrafo explicando o conceito.
    - **página própria** para registro com abas: funcionário, posto, escala,
      regra de apontamento;
    - **modal** só para confirmação e ação curta. O dia da grade é discutido na
-     tela dele.
+     tela dele. **Exceção: importação** (ex.: relatório da folha) é modal
+     largo sobre a própria lista, com arquivo, prévia e resultado — é um
+     gesto curto, e não uma tela a que se volta.
 5. **Confirmação única para o que não se desfaz.** Modal com a pergunta
    ("Excluir este extra?"), a consequência em uma frase e o botão vermelho com
    o verbo ("Excluir extra"). O "segundo clique" deixa de existir.
@@ -256,6 +258,12 @@ Mudam quando a implementação acontecer:
   nenhum) e o **sexto passo** de área nova — voltam a ser cinco (enum, `areas.ts`,
   catálogo do menu, ícone e `exigirAcesso`).
 - **Home:** `areasVisiveis()` deixa de ser o conteúdo da página.
+- **Escalas sugeridas pelo ponto saem do sistema.** Somem a tela
+  `/funcionarios/escalas-sugeridas`, `ponto/inferencia.ts`,
+  `sugerirEscalasDoPonto()`, `definirEscalasSugeridas()`,
+  `ponto/components/escalas-sugeridas.tsx`, a seção "Escalas sugeridas pelo
+  ponto" do CLAUDE.md e o ponto de atenção sobre ela. Fica
+  `preenchimento/relogio.ts`, que a grade e o preenchimento automático usam.
 - **Competências — a consulta é do usuário, e não da sessão.** Caem as regras
   "a consulta é da sessão de login" e "dura até alguém clicar em Voltar ou a
   sessão acabar": ela dura até o toggle ser desligado, inclusive depois de sair
@@ -374,8 +382,9 @@ como botões soltos.
 - Busca e chips: **Cadastro: Ativos** por padrão, Empresa, Situação na folha e
   Escala. O botão "Sem escala (303)" vira o valor "Sem escala" do filtro de
   Escala; à direita da faixa de filtros, o atalho "303 sem escala" o liga.
-- **"Sugerir pelo ponto" só aparece com o filtro "Sem escala" ligado**, numa
-  faixa acima da tabela com "Conferir sugestões" — é ali que ele resolve algo.
+- **A sugestão de escala pelo ponto sai do sistema** (ver "Impacto nas
+  convenções"). Quem está sem escala é resolvido pela atribuição em lote ou na
+  ficha.
 - Uma linha por pessoa: **Nome** (selo só quando foge do normal: Férias, INSS,
   Atestado, Inativo), **Matrícula**, **Empresa**, **Cargo**, **Escala** ("Sem
   escala" em âmbar) e **Hoje** (bolinha de Trabalha/Folga). Saem da lista CPF,
@@ -399,6 +408,27 @@ como botões soltos.
   ciclo, a faixa "Hoje: …" (só leitura) e o **WhatsApp** — que sai dos dados
   da folha, porque é o único campo que a importação não toca. Salva ao alterar.
 - **Cadastro novo**: a mesma página, sem Afastamentos.
+
+**Importar relatório da folha (modal sobre a lista)**
+
+Deixa de ser tela (`/funcionarios/importar`): abre pelo "⋯" da lista, num
+modal de ~780px, em três etapas.
+
+1. **Arquivo:** área de arrastar ou clicar, com uma linha ("Relação de
+   Empregados, exportada da folha"). Escolher o arquivo já confere — some o
+   botão "Conferir arquivo" e, com ele, o aviso "esta prévia é de outro
+   arquivo".
+2. **Prévia:** o nome do arquivo no topo, com "Trocar"; empresa nova numa
+   linha neutra ("1 empresa nova: … — o nome vem cortado em 40 caracteres");
+   abas **Recusadas · Cadastrar · Atualizar · Sem mudança** com a contagem,
+   cada uma com a tabela (Linha, Nome, Empresa e o motivo, o cargo ou o que
+   muda). Abre em Recusadas quando há recusa. Rodapé: "As N recusadas ficam
+   de fora", Cancelar e "Importar 42".
+3. **Concluído:** uma linha com o resultado e "Definir a escala de quem
+   entrou", que fecha o modal e liga o filtro Sem escala.
+
+Saem os avisos "Nada foi gravado ainda", "Escala e início de ciclo não são
+tocados" e o texto de ajuda do campo de arquivo.
 - **Nomes com iniciais maiúsculas, em todas as telas.** A folha manda tudo em
   maiúsculas ("CARLA REGINA MENDES"); a tela mostra "Carla Regina Mendes".
   Vale para pessoa, empresa e cargo, onde quer que apareçam (lista, grade,
@@ -413,9 +443,6 @@ como botões soltos.
 - Filtros na URL: `?situacao=`, `?escala=` (id ou `sem`, no lugar de
   `?pendentes=1`) e `?cadastro=` com "ativos" como padrão. A contagem de "sem
   escala" continua ignorando os filtros.
-- A faixa das sugestões aponta para `/funcionarios/escalas-sugeridas`. Contar
-  quantas o ponto sugere exige rodar a inferência na lista; se pesar, a faixa
-  sai sem o número.
 - `AtribuirEscalaEmLote` vira a barra de seleção + modal; `atribuirEscala()`
   não muda (ele já substitui a escala de quem tinha).
 - A ficha deixa de usar `Tabs`. `atualizarFuncionario()` e `definirJornada()`
@@ -425,6 +452,10 @@ como botões soltos.
   e só grava quando os dois estiverem preenchidos.
 - O telefone sai de `atualizarFuncionario()` para uma action própria
   (`definirTelefone()`), chamada pelo bloco.
+- A rota `/funcionarios/importar` sai; `ImportarFuncionariosForm` vira o
+  conteúdo do modal. `importarFuncionarios()` e as duas etapas (prévia e
+  confirmação reenviando o arquivo) não mudam; o envio da prévia passa a
+  acontecer no `onChange` do campo.
 - `AfastamentosForm` vira tabela + painel lateral; `registrarAfastamento()` e
   `removerAfastamento()` não mudam.
 - Uma função pura `nomeParaExibir()` (em `src/lib/`), usada por toda tela que
@@ -433,9 +464,8 @@ como botões soltos.
 ## 6. Em aberto
 
 - **Onde ficam as subtelas que não entraram no menu:** Efetivo e ponto
-  (preenchimento automático) e responsáveis das sinalizações. Importar
-  funcionários e Escalas sugeridas já têm lugar (ver Funcionários); as telas
-  delas por dentro ainda não foram revistas.
+  (preenchimento automático) e responsáveis das sinalizações. (Importar
+  funcionários virou modal da lista; Escalas sugeridas saiu.)
 - **Escalas:** "Duplicar escala" no "⋯" e o link "Ver na lista de
   funcionários" (filtro por escala) estão no protótipo, mas não foram
   confirmados.
@@ -479,3 +509,5 @@ como botões soltos.
 | 2026-12-14 | Nomes exibidos com iniciais maiúsculas, banco como veio da folha | tudo em maiúsculas pesava a lista inteira; mudar só a exibição não mexe na importação  |
 | 2026-12-14 | Ficha sem a linha cinza de CPF, empresa, matrícula e admissão  | repetia os campos logo abaixo                                                             |
 | 2026-12-14 | Formulário de página própria a 96px da barra do topo           | grudado no topo, o bloco parecia apertado contra a barra                                   |
+| 2026-12-14 | Importação da folha em modal sobre a lista, e não em tela      | é um gesto curto de uma vez por mês; tela própria com cartão e voltar era peso à toa      |
+| 2026-12-14 | Escalas sugeridas pelo ponto removidas (supera "só com o filtro") | decisão do usuário: não usa o recurso; a escala se define em lote ou na ficha             |
