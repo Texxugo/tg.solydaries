@@ -298,11 +298,67 @@ ajuste é de organização e de texto.
 - Componente `switch` novo em `src/components/ui/` (Radix), que o portal ainda
   não tem.
 
+### Escalas
+
+Quadros "Cadastros › Escalas (lista)" e "Cadastros › Escalas › editar" no
+protótipo.
+
+**Lista**
+
+- Barra do topo com o total e "Nova escala"; busca e o chip **"Situação:
+  Ativas"**, ligado por padrão. As inativas saem da lista e aparecem tirando
+  o chip; um aviso no canto diz quantas ficaram de fora.
+- Uma linha por escala: **Escala** (nome, com a descrição em cinza ao lado),
+  **Horário**, **Ciclo** (o rótulo e uma faixa de quadradinhos — cheio é
+  trabalho, contorno é folga), **Jornada** e **Intervalo** em `H:MM`,
+  **Marcações** e **Em uso** (quantos funcionários têm a escala). Saem a
+  coluna Situação (o chip já diz) e o "Editar" (a linha é o clique).
+- **"Vira o dia" não aparece em lugar nenhum**: o horário já mostra a saída
+  antes da entrada. A coluna gerada `virada_turno` continua no banco — é a
+  apuração que a usa.
+- A tabela ocupa a altura do painel, com cabeçalho fixo e rolagem só nas
+  linhas; 50 por página, como no padrão.
+
+**Cadastro e edição (página própria)**
+
+- **Um formulário só, um Salvar**: Identificação (nome, descrição), Jornada
+  padrão e Ciclo na mesma página. Cancelar, Salvar (Ctrl+Enter) e "⋯" na
+  barra do topo.
+- **Os textos de ajuda dos campos saem.** No lugar, uma linha de resumo que
+  se recalcula ("8:48 de jornada · 4 marcações por dia").
+- **Intervalo e extras previstas em `H:MM`**, e não em minutos.
+- **O ciclo é editado visualmente**: modelos (5x2, 6x1, 12x36, 4x2, 5x1) em
+  botões, "Dias no ciclo" com − e +, e um quadradinho por dia. Clicar num
+  dia o seleciona: Trabalho/Folga e, se for trabalho, os campos daquele dia.
+  Dia que difere do padrão ganha um ponto âmbar e o botão "Voltar ao padrão".
+  Abaixo, o rótulo e a contagem ("5x2 · 5 dias de trabalho, 2 de folga · 1
+  ajustado").
+- **Coluna à direita**: Em uso (quantos funcionários), Situação e as horas
+  do ciclo inteiro ("43:00 em 7 dias").
+- **Desativar fica no "⋯"**, com o modal de confirmação dizendo quantos
+  funcionários usam a escala e que eles continuam com ela.
+
+**O que muda no código (quando implementar):**
+
+- `atualizarEscala()` e `definirDiasDoCiclo()` viram uma action só, numa
+  transação: dados, ciclo e dias ajustados. As regras continuam as mesmas —
+  exceção só onde difere do padrão (`mesmaJornada()`), nunca em dia de folga,
+  e encurtar o ciclo apaga as que sobraram. No cadastro, a escala nasce já
+  com os dias ajustados (hoje eles só se definem depois de criada).
+- Contagem de funcionários ativos por `escala_id` na lista e na edição.
+- Filtro de situação na URL (`?situacao=`), com "ativas" como padrão;
+  `ESCALAS_POR_PAGINA` passa a 50.
+- Campos de minutos (intervalo, extras previstas) lidos e escritos como
+  `H:MM`, como as horas do apontamento; o banco continua em minutos.
+
 ## 6. Em aberto
 
 - **Onde ficam as subtelas que não entraram no menu:** Importar funcionários,
   Escalas sugeridas, Efetivo e ponto (preenchimento automático) e responsáveis
   das sinalizações.
+- **Escalas:** "Duplicar escala" no "⋯" e o link "Ver na lista de
+  funcionários" (filtro por escala) estão no protótipo, mas não foram
+  confirmados.
 - **Telas, uma a uma**, na ordem que o uso pedir.
 
 ## Histórico de decisões
@@ -330,3 +386,7 @@ ajuste é de organização e de texto.
 | 2026-12-14 | "Consultar" vira o toggle "Em vigor"                           | um ligado por vez diz qual está em uso e como voltar, no mesmo controle                   |
 | 2026-12-14 | Consulta fica até ser desligada, e não até o fim da sessão     | decisão do usuário (único do portal); a faixa âmbar em toda tela é a proteção contra esquecer |
 | 2026-12-14 | Abrir competência em modal, com o nome calculado na hora       | a consequência (encerrar a atual) e o nome aparecem antes de confirmar, e só ali          |
+| 2026-12-14 | Escalas: só as ativas por padrão, com "Em uso" na lista       | inativa é exceção; quantos usam a escala é o que se quer saber antes de mexer nela        |
+| 2026-12-14 | "Vira o dia" sai das telas                                     | o horário já mostra a saída antes da entrada; a informação repetida não servia            |
+| 2026-12-14 | Escala num formulário só, com o ciclo editado por dia          | dados e dias do ciclo em dois formulários pediam dois Salvar para a mesma escala          |
+| 2026-12-14 | Textos de ajuda dos campos trocados por um resumo calculado    | o resumo mostra a consequência do que foi digitado; o texto explicava o campo toda vez    |
