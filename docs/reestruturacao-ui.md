@@ -397,6 +397,14 @@ como botões soltos.
   ciclo, a faixa "Hoje: …" (só leitura) e o **WhatsApp** — que sai dos dados
   da folha, porque é o único campo que a importação não toca. Salva ao alterar.
 - **Cadastro novo**: a mesma página, sem Afastamentos.
+- **Nomes com iniciais maiúsculas, em todas as telas.** A folha manda tudo em
+  maiúsculas ("CARLA REGINA MENDES"); a tela mostra "Carla Regina Mendes".
+  Vale para pessoa, empresa e cargo, onde quer que apareçam (lista, grade,
+  efetivos, apontamentos). Preposições ficam minúsculas ("de", "da", "dos",
+  "e") e siglas de razão social continuam em maiúsculas (LTDA, ME, EPP, S/A).
+  **Só a exibição muda**: o banco guarda como veio, a busca continua sem
+  diferenciar caixa, e as exportações (Word, Excel) seguem o que a folha
+  espera.
 
 **O que muda no código (quando implementar):**
 
@@ -417,6 +425,8 @@ como botões soltos.
   (`definirTelefone()`), chamada pelo bloco.
 - `AfastamentosForm` vira tabela + painel lateral; `registrarAfastamento()` e
   `removerAfastamento()` não mudam.
+- Uma função pura `nomeParaExibir()` (em `src/lib/`), usada por toda tela que
+  desenha nome de pessoa, empresa ou cargo.
 
 ## 6. Em aberto
 
@@ -424,8 +434,6 @@ como botões soltos.
   (preenchimento automático) e responsáveis das sinalizações. Importar
   funcionários e Escalas sugeridas já têm lugar (ver Funcionários); as telas
   delas por dentro ainda não foram revistas.
-- **Funcionários:** nomes da folha vêm em maiúsculas; o protótipo mostra só as
-  iniciais maiúsculas ("Carla Regina Mendes"), só na exibição. Não confirmado.
 - **Escalas:** "Duplicar escala" no "⋯" e o link "Ver na lista de
   funcionários" (filtro por escala) estão no protótipo, mas não foram
   confirmados.
@@ -466,3 +474,4 @@ como botões soltos.
 | 2026-12-14 | Ficha sem abas: dados e afastamentos no centro, jornada ao lado | três abas com cartão e título repetiam o nome da aba; tudo cabe numa página               |
 | 2026-12-14 | Formulário de página própria centralizado no espaço livre       | encostado à esquerda sobrava um vão grande até a borda                                    |
 | 2026-12-14 | Bloco lateral editável com cara de formulário e "Salva ao alterar" | como lista de propriedades parecia informação, e não área de edição                    |
+| 2026-12-14 | Nomes exibidos com iniciais maiúsculas, banco como veio da folha | tudo em maiúsculas pesava a lista inteira; mudar só a exibição não mexe na importação  |
