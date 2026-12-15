@@ -8,19 +8,26 @@ import { db } from "@/db";
 import {
   efetivoTipos,
   efetivos,
+  efetivosExtraidos,
   freelancers,
   funcionarios,
+  gruposEfetivo,
   locais,
+  mensagensEfetivo,
   postos,
+  relatoriosEfetivo,
   usuarios,
 } from "@/db/schema";
 import { diaAnterior, diaSeguinte } from "@/features/competencias/periodo";
 import { duracaoEmMinutos, formatarHora, temViradaDeTurno } from "@/features/escalas/jornada";
 
-import { conflitosDoDia, type Turno } from "./conflitos";
+import { formatarHoraDoInstante } from "./coleta/instantes";
+import { conflitosDoDia, conflitosPorLancamento, type Turno } from "./conflitos";
 
 import type {
+  DiaDoPosto,
   ItemDoCatalogo,
+  PostoDoDia,
   LancamentoDoPeriodo,
   PainelDoDia,
   LancamentoDoDia,
@@ -189,6 +196,8 @@ export async function listarLancamentos(filtro: {
       postoOrigemId: efetivos.postoOrigemId,
       postoOrigemCodigo: postoOrigem.codigo,
       observacao: efetivos.observacao,
+      relatorioId: efetivos.relatorioEfetivoId,
+      mensagemEm: mensagensEfetivo.enviadaEm,
     })
     .from(efetivos)
     .innerJoin(postos, eq(postos.id, efetivos.postoId))
@@ -204,6 +213,8 @@ export async function listarLancamentos(filtro: {
     )
     .leftJoin(contraparteFreelancer, eq(contraparteFreelancer.id, efetivos.contraparteFreelancerId))
     .leftJoin(postoOrigem, eq(postoOrigem.id, efetivos.postoOrigemId))
+    .leftJoin(relatoriosEfetivo, eq(relatoriosEfetivo.id, efetivos.relatorioEfetivoId))
+    .leftJoin(mensagensEfetivo, eq(mensagensEfetivo.id, relatoriosEfetivo.mensagemId))
     .where(
       and(
         between(efetivos.data, filtro.de, filtro.ate),
@@ -266,6 +277,9 @@ export async function listarLancamentos(filtro: {
               observacao: linha.observacao,
             }
           : null,
+      viaWhatsApp: linha.relatorioId
+        ? { hora: linha.mensagemEm ? formatarHoraDoInstante(linha.mensagemEm) : null }
+        : null,
     };
   });
 }
@@ -425,5 +439,127 @@ export async function obterPainelDoDia(data: string): Promise<PainelDoDia> {
     faltasSemCobertura: faltas.filter((falta) => !falta.cobertoPor),
     faltasCobertas: faltas.filter((falta) => falta.cobertoPor),
     conflitos: conflitosDoDia(turnos, data),
+  };
+}
+
+/**
+ * Os postos ativos no dia, cada um com o resumo da linha da lista: quantos
+ * foram lancados, relatorios do WhatsApp a confirmar (e quantas pessoas eles
+ * leram), faltas sem cobertura e lancamentos em conflito. Os turnos sao os
+ * mesmos do conflito do lancamento (`listarTurnosAoRedor`).
+ */
+export async function listarPostosDoDia(data: string): Promise<PostoDoDia[]> {
+  await connection();
+
+  const [lista, lancados, pendentes, turnos] = await Promise.all([
+    listarPostosDoLancamento(),
+    db
+      .select({ postoId: efetivos.postoId, total: sql<number>`count(*)::int` })
+      .from(efetivos)
+      .where(eq(efetivos.data, data))
+      .groupBy(efetivos.postoId),
+    db
+      .select({
+        postoId: relatoriosEfetivo.postoId,
+        relatorios: sql<number>`count(distinct ${relatoriosEfetivo.id})::int`,
+        lidas: sql<number>`count(${efetivosExtraidos.id})::int`,
+      })
+      .from(relatoriosEfetivo)
+      .leftJoin(efetivosExtraidos, eq(efetivosExtraidos.relatorioId, relatoriosEfetivo.id))
+      .where(and(eq(relatoriosEfetivo.status, "a_confirmar"), eq(relatoriosEfetivo.data, data)))
+      .groupBy(relatoriosEfetivo.postoId),
+    listarTurnosAoRedor(data),
+  ]);
+
+  const porPosto = new Map(lancados.map((linha) => [linha.postoId, linha.total]));
+  const pendentesPorPosto = new Map(pendentes.map((linha) => [linha.postoId, linha]));
+  const faltas = new Map<string, number>();
+  const conflitos = new Map<string, Set<string>>();
+  const emConflito = conflitosPorLancamento(turnos, data);
+
+  for (const turno of turnos) {
+    if (turno.data !== data) {
+      continue;
+    }
+
+    if (!turno.presente && !turno.cobertoPor) {
+      faltas.set(turno.postoId, (faltas.get(turno.postoId) ?? 0) + 1);
+    }
+
+    if (turno.presente && emConflito.has(turno.lancamentoId)) {
+      conflitos.set(
+        turno.postoId,
+        (conflitos.get(turno.postoId) ?? new Set()).add(turno.lancamentoId),
+      );
+    }
+  }
+
+  return lista.map((posto) => ({
+    ...posto,
+    lancados: porPosto.get(posto.id) ?? 0,
+    aConfirmar: pendentesPorPosto.get(posto.id)?.relatorios ?? 0,
+    lidas: pendentesPorPosto.get(posto.id)?.lidas ?? 0,
+    faltas: faltas.get(posto.id) ?? 0,
+    conflitos: conflitos.get(posto.id)?.size ?? 0,
+  }));
+}
+
+/**
+ * O posto escolhido no dia: os lancamentos, o conflito de cada um, as faltas
+ * cobertas, os relatorios a confirmar e o grupo de WhatsApp do posto.
+ */
+export async function obterDiaDoPosto(data: string, postoId: string): Promise<DiaDoPosto> {
+  await connection();
+
+  const [lancamentos, turnos, relatorios, grupo] = await Promise.all([
+    listarLancamentosDoDia(data, postoId),
+    listarTurnosAoRedor(data),
+    db
+      .select({
+        id: relatoriosEfetivo.id,
+        alertas: relatoriosEfetivo.alertas,
+        remetenteNome: mensagensEfetivo.remetenteNome,
+        remetenteTelefone: mensagensEfetivo.remetenteTelefone,
+        enviadaEm: mensagensEfetivo.enviadaEm,
+        pessoas: sql<number>`(
+          select count(*)::int from ${efetivosExtraidos}
+          where ${efetivosExtraidos.relatorioId} = ${relatoriosEfetivo.id}
+        )`,
+      })
+      .from(relatoriosEfetivo)
+      .leftJoin(mensagensEfetivo, eq(mensagensEfetivo.id, relatoriosEfetivo.mensagemId))
+      .where(
+        and(
+          eq(relatoriosEfetivo.status, "a_confirmar"),
+          eq(relatoriosEfetivo.data, data),
+          eq(relatoriosEfetivo.postoId, postoId),
+        ),
+      )
+      .orderBy(asc(mensagensEfetivo.enviadaEm), asc(relatoriosEfetivo.ordem)),
+    db
+      .select({ id: gruposEfetivo.id })
+      .from(gruposEfetivo)
+      .where(and(eq(gruposEfetivo.postoId, postoId), eq(gruposEfetivo.ativo, true)))
+      .orderBy(asc(gruposEfetivo.nome))
+      .limit(1),
+  ]);
+
+  return {
+    lancamentos,
+    conflitos: Object.fromEntries(conflitosPorLancamento(turnos, data)),
+    faltasCobertas: turnos
+      .filter(
+        (turno) =>
+          turno.data === data && turno.postoId === postoId && !turno.presente && turno.cobertoPor,
+      )
+      .map((turno) => ({ nome: turno.nome, cobertoPor: turno.cobertoPor ?? "" })),
+    relatorios: relatorios.map((relatorio) => ({
+      id: relatorio.id,
+      pessoas: relatorio.pessoas,
+      remetente: relatorio.remetenteNome ?? relatorio.remetenteTelefone,
+      hora: relatorio.enviadaEm ? formatarHoraDoInstante(relatorio.enviadaEm) : null,
+      alertas: relatorio.alertas.length,
+    })),
+    grupoId: grupo[0]?.id ?? null,
   };
 }

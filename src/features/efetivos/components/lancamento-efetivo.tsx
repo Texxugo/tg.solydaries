@@ -1,7 +1,6 @@
 "use client";
 
-import { LoaderCircle, Plus, Save, X } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
+import { LoaderCircle, X } from "lucide-react";
 import {
   useActionState,
   useRef,
@@ -15,13 +14,14 @@ import {
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 
+import { Tecla } from "@/components/tecla";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import { diaDaSemana } from "@/features/competencias/periodo";
 import { salvarLancamento } from "@/features/efetivos/actions";
+import { AvisoDeConflito } from "@/features/efetivos/components/aviso-de-conflito";
 import {
   CaixaDeBusca,
   normalizarBusca as normalizar,
@@ -31,12 +31,8 @@ import {
   CampoPessoaDoEfetivo,
   type PessoaEscolhida,
 } from "@/features/efetivos/components/campo-pessoa-do-efetivo";
-import { AvisoDeConflito } from "@/features/efetivos/components/aviso-de-conflito";
-import { CopiarD2 } from "@/features/efetivos/components/copiar-d2";
-import { ListaDoDia } from "@/features/efetivos/components/lista-do-dia";
 import { interpretarHora } from "@/features/efetivos/horario";
 import {
-  ROTA_EFETIVOS,
   estadoInicialLancamento,
   type CamposDoLancamento,
   type LancamentoDoDia,
@@ -45,13 +41,14 @@ import {
   type PostoDoLancamento,
   type TipoDoLancamento,
 } from "@/features/efetivos/types";
-import { duracaoEmMinutos, formatarDuracao, temViradaDeTurno } from "@/features/escalas/jornada";
+import { duracaoEmMinutos, formatarDuracao } from "@/features/escalas/jornada";
+import { nomeParaExibir } from "@/lib/nome";
+import { cn } from "@/lib/utils";
 
 type Erros = Partial<Record<CamposDoLancamento, string>>;
 
 /** A ordem dos campos na tela: o primeiro com erro recebe o foco. */
 const ORDEM_DOS_CAMPOS = [
-  "postoId",
   "pessoa",
   "localId",
   "entrada",
@@ -63,108 +60,80 @@ const ORDEM_DOS_CAMPOS = [
 ] as const;
 
 function rotuloDoPosto(posto: PostoDoLancamento) {
-  return `${posto.codigo} — ${posto.nome}`;
+  return `${posto.codigo} · ${nomeParaExibir(posto.nome)}`;
 }
 
 /**
- * O lancamento do efetivo de um posto num dia, e a lista do que ja foi lancado.
+ * Uma pessoa lancada a mao no posto e no dia da tela: a linha que "+ Lancar
+ * pessoa" abre no pe da tabela, e a mesma linha no lugar de um lancamento
+ * quando ele e corrigido (`inicial`).
  *
- * O fluxo e de teclado, na ordem da tela: data, posto, pessoa, local, entrada,
- * saida, Enter — e, quando o dia teve algo fora do normal, a caixa Excecao
- * (Espaco) antes do Enter, com o tipo e o que ele pede. Cada escolha leva o foco ao campo seguinte; depois de
- * adicionar, data e posto ficam e o foco volta para a pessoa — o posto inteiro
- * se lanca em sequencia sem tocar no mouse.
+ * O fluxo e de teclado: pessoa, local, entrada, saida, Enter — e, quando o dia
+ * teve algo fora do normal, a caixa Excecao (Espaco) antes do Enter, com o
+ * tipo e o que ele pede. Cada escolha leva o foco ao campo seguinte; depois de
+ * adicionar, a linha fica aberta e o foco volta para a pessoa. Esc fecha.
  *
- * Data e posto moram tambem na URL (`?data=&posto=`): sao eles que decidem a
- * lista e a ordem dos locais, que o servidor le, e recarregar a pagina nao pode
- * perder onde se estava.
+ * Data e posto nao sao campos: vem da barra e da lista de postos.
  */
 export function LancamentoEfetivo({
-  data: dataDaUrl,
-  postoId: postoDaUrl,
+  data,
+  postoId,
   postos,
   locais,
   tipos,
-  lancamentos,
+  inicial,
+  aoFechar,
 }: {
   data: string;
-  postoId: string | null;
+  postoId: string;
   postos: PostoDoLancamento[];
   locais: LocalDoPosto[];
   tipos: TipoDoLancamento[];
-  lancamentos: LancamentoDoDia[];
+  /** O lancamento sendo corrigido; sem ele, e uma pessoa nova. */
+  inicial: LancamentoDoDia | null;
+  aoFechar: () => void;
 }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const [navegando, iniciarNavegacao] = useTransition();
   const [, iniciarEnvio] = useTransition();
+  const editandoId = inicial?.id ?? null;
+  const doDia = inicial?.excecao ?? null;
 
-  // --- data e posto -------------------------------------------------------
-  const [data, setData] = useState(dataDaUrl);
-  const [postoId, setPostoId] = useState(postoDaUrl);
-  const [postoTexto, setPostoTexto] = useState(() => {
-    const posto = postos.find((item) => item.id === postoDaUrl);
-    return posto ? rotuloDoPosto(posto) : "";
-  });
-
-  /*
-    A URL pode mudar por fora (o link do menu, o voltar do navegador). Quando
-    muda para algo diferente do que esta tela escolheu, o estado segue a URL —
-    ajustado no render, e nao num efeito, como o modulo aberto do menu lateral.
-  */
-  const [urlVista, setUrlVista] = useState({ data: dataDaUrl, postoId: postoDaUrl });
-
-  if (urlVista.data !== dataDaUrl || urlVista.postoId !== postoDaUrl) {
-    setUrlVista({ data: dataDaUrl, postoId: postoDaUrl });
-
-    if (dataDaUrl !== data) {
-      setData(dataDaUrl);
-    }
-
-    if (postoDaUrl !== postoId) {
-      const posto = postos.find((item) => item.id === postoDaUrl);
-      setPostoId(postoDaUrl);
-      setPostoTexto(posto ? rotuloDoPosto(posto) : "");
-    }
-  }
-
-  function irPara(proximaData: string, proximoPosto: string | null) {
-    const parametros = new URLSearchParams({ data: proximaData });
-
-    if (proximoPosto) {
-      parametros.set("posto", proximoPosto);
-    }
-
-    iniciarNavegacao(() => {
-      router.replace(`${pathname ?? ROTA_EFETIVOS}?${parametros}`, { scroll: false });
-    });
-  }
-
-  // --- os campos do lancamento --------------------------------------------
-  const [editandoId, setEditandoId] = useState<string | null>(null);
-  const [pessoaTexto, setPessoaTexto] = useState("");
-  const [pessoa, setPessoa] = useState<PessoaEscolhida | null>(null);
-  const [localTexto, setLocalTexto] = useState("");
-  const [localId, setLocalId] = useState<string | null>(null);
-  const [entrada, setEntrada] = useState("");
-  const [saida, setSaida] = useState("");
+  const [pessoaTexto, setPessoaTexto] = useState(inicial ? nomeParaExibir(inicial.nome) : "");
+  const [pessoa, setPessoa] = useState<PessoaEscolhida | null>(
+    inicial ? { valor: inicial.pessoa, nome: inicial.nome } : null,
+  );
+  const [localTexto, setLocalTexto] = useState(inicial?.local ?? "");
+  const [localId, setLocalId] = useState<string | null>(inicial?.localId ?? null);
+  const [entrada, setEntrada] = useState(inicial?.entrada ?? "");
+  const [saida, setSaida] = useState(inicial?.saida ?? "");
   const [erros, setErros] = useState<Erros>({});
 
   // A excecao do dia. Desmarcada a caixa, nada daqui vai para o servidor.
-  const [excecao, setExcecao] = useState(false);
-  const [tipoId, setTipoId] = useState("");
-  const [contraparteTexto, setContraparteTexto] = useState("");
-  const [contraparte, setContraparte] = useState<PessoaEscolhida | null>(null);
-  const [origemTexto, setOrigemTexto] = useState("");
-  const [origemId, setOrigemId] = useState<string | null>(null);
-  const [observacao, setObservacao] = useState("");
+  const [excecao, setExcecao] = useState(Boolean(doDia));
+  const [tipoId, setTipoId] = useState(doDia?.tipoId ?? "");
+  const [contraparteTexto, setContraparteTexto] = useState(
+    doDia?.contraparte ? nomeParaExibir(doDia.contraparte.nome) : "",
+  );
+  const [contraparte, setContraparte] = useState<PessoaEscolhida | null>(
+    doDia?.contraparte ?? null,
+  );
+  const [origemId, setOrigemId] = useState<string | null>(doDia?.postoOrigem?.id ?? null);
+  const [origemTexto, setOrigemTexto] = useState(() => {
+    const origem = doDia?.postoOrigem;
+
+    if (!origem) {
+      return "";
+    }
+
+    const posto = postos.find((item) => item.id === origem.id);
+    return posto ? rotuloDoPosto(posto) : origem.codigo;
+  });
+  const [observacao, setObservacao] = useState(doDia?.observacao ?? "");
 
   /** Conflito de horario devolvido pela action, esperando a decisao. */
   const [conflitos, setConflitos] = useState<string[] | null>(null);
   /** O ultimo envio, para "Lancar mesmo assim" reenviar exatamente o mesmo. */
   const ultimoEnvio = useRef<FormData | null>(null);
 
-  const campoPosto = useRef<HTMLInputElement>(null);
   const campoPessoa = useRef<HTMLInputElement>(null);
   const campoLocal = useRef<HTMLInputElement>(null);
   const campoEntrada = useRef<HTMLInputElement>(null);
@@ -175,7 +144,6 @@ export function LancamentoEfetivo({
   const campoObservacao = useRef<HTMLInputElement>(null);
 
   const alvos: Record<(typeof ORDEM_DOS_CAMPOS)[number], RefObject<HTMLElement | null>> = {
-    postoId: campoPosto,
     pessoa: campoPessoa,
     localId: campoLocal,
     entrada: campoEntrada,
@@ -189,15 +157,13 @@ export function LancamentoEfetivo({
   /**
    * Leva o foco ao campo seguinte **na hora**, e nao no proximo quadro: quem
    * digita rapido ja esta na tecla seguinte, e o "07" da entrada cairia no campo
-   * do local. Todos os campos existem desde o primeiro render, entao nao ha o
-   * que esperar.
+   * do local.
    */
   function focar(campo: RefObject<HTMLElement | null>) {
     campo.current?.focus();
   }
 
   function limparCampos() {
-    setEditandoId(null);
     setPessoaTexto("");
     setPessoa(null);
     setLocalTexto("");
@@ -222,46 +188,12 @@ export function LancamentoEfetivo({
 
   function escolherPessoa(escolhida: PessoaEscolhida) {
     setPessoa(escolhida);
-    setPessoaTexto(escolhida.nome);
+    setPessoaTexto(nomeParaExibir(escolhida.nome));
     setErros((atuais) => ({ ...atuais, pessoa: undefined }));
     focar(campoLocal);
   }
 
-  // --- posto e local (listas que ja vieram com a pagina) -------------------
-  const postoSelecionado = postos.find((item) => item.id === postoId) ?? null;
-  const filtroPosto =
-    postoSelecionado && postoTexto === rotuloDoPosto(postoSelecionado)
-      ? ""
-      : normalizar(postoTexto);
-  const opcoesDePosto: OpcaoDaBusca[] = postos
-    .filter(
-      (item) =>
-        !filtroPosto ||
-        normalizar(item.codigo).includes(filtroPosto) ||
-        normalizar(item.nome).includes(filtroPosto),
-    )
-    .map((item) => ({ valor: item.id, rotulo: item.codigo, detalhe: item.nome }));
-
-  function escolherPosto(opcao: OpcaoDaBusca) {
-    const posto = postos.find((item) => item.id === opcao.valor);
-
-    if (!posto) {
-      return;
-    }
-
-    setPostoTexto(rotuloDoPosto(posto));
-    setErros((atuais) => ({ ...atuais, postoId: undefined }));
-
-    if (posto.id !== postoId) {
-      // Outro posto, outra lista: o que estava sendo editado era do anterior.
-      setPostoId(posto.id);
-      limparCampos();
-      irPara(data, posto.id);
-    }
-
-    focar(campoPessoa);
-  }
-
+  // --- local (lista que ja veio com a pagina) ------------------------------
   const localSelecionado = locais.find((item) => item.id === localId) ?? null;
   const filtroLocal =
     localSelecionado && localTexto === localSelecionado.nome ? "" : normalizar(localTexto);
@@ -298,18 +230,15 @@ export function LancamentoEfetivo({
 
   const entradaLida = interpretarHora(entrada);
   const saidaLida = interpretarHora(saida);
-  const turno =
+  const duracao =
     entradaLida && saidaLida && entradaLida !== saidaLida
-      ? {
-          duracao: formatarDuracao(duracaoEmMinutos(entradaLida, saidaLida)),
-          viraODia: temViradaDeTurno(entradaLida, saidaLida),
-        }
+      ? formatarDuracao(duracaoEmMinutos(entradaLida, saidaLida))
       : null;
   const erroEntrada =
     erros.entrada ??
-    (tocados.entrada && entrada.trim() && !entradaLida ? "Horario invalido" : undefined);
+    (tocados.entrada && entrada.trim() && !entradaLida ? "Horário inválido" : undefined);
   const erroSaida =
-    erros.saida ?? (tocados.saida && saida.trim() && !saidaLida ? "Horario invalido" : undefined);
+    erros.saida ?? (tocados.saida && saida.trim() && !saidaLida ? "Horário inválido" : undefined);
 
   // --- excecao ------------------------------------------------------------
   const tipo = tipos.find((item) => item.id === tipoId) ?? null;
@@ -330,7 +259,7 @@ export function LancamentoEfetivo({
         normalizar(item.codigo).includes(filtroOrigem) ||
         normalizar(item.nome).includes(filtroOrigem),
     )
-    .map((item) => ({ valor: item.id, rotulo: item.codigo, detalhe: item.nome }));
+    .map((item) => ({ valor: item.id, rotulo: item.codigo, detalhe: nomeParaExibir(item.nome) }));
 
   /**
    * Marcar a caixa leva o foco ao tipo. `flushSync` porque o `<select>` so
@@ -378,8 +307,13 @@ export function LancamentoEfetivo({
       if (resultado.status === "success") {
         toast.success(resultado.mensagem);
         setConflitos(null);
-        limparCampos();
-        focar(campoPessoa);
+
+        if (editandoId) {
+          aoFechar();
+        } else {
+          limparCampos();
+          focar(campoPessoa);
+        }
       } else if (resultado.conflitos) {
         setConflitos(resultado.conflitos);
       } else if (resultado.erros) {
@@ -392,6 +326,8 @@ export function LancamentoEfetivo({
 
         if (primeiro) {
           focar(alvos[primeiro]);
+        } else if (recebidos.data || recebidos.postoId) {
+          toast.error(recebidos.data ?? recebidos.postoId);
         }
       } else {
         toast.error(resultado.mensagem);
@@ -409,18 +345,17 @@ export function LancamentoEfetivo({
     // obvio — e para levar o foco ao primeiro campo que falta.
     const faltando: Erros = {};
 
-    if (!postoId) faltando.postoId = "Escolha o posto";
     if (!pessoa) faltando.pessoa = "Escolha a pessoa";
     if (!localId) faltando.localId = "Escolha o local";
-    if (!entradaLida) faltando.entrada = entrada.trim() ? "Horario invalido" : "Informe a entrada";
-    if (!saidaLida) faltando.saida = saida.trim() ? "Horario invalido" : "Informe a saida";
+    if (!entradaLida) faltando.entrada = entrada.trim() ? "Horário inválido" : "Informe a entrada";
+    if (!saidaLida) faltando.saida = saida.trim() ? "Horário inválido" : "Informe a saída";
     if (entradaLida && saidaLida && entradaLida === saidaLida) {
-      faltando.saida = "A saida nao pode ser igual a entrada";
+      faltando.saida = "A saída não pode ser igual à entrada";
     }
 
     if (excecao) {
       if (!tipo) {
-        faltando.tipoId = "Escolha o tipo de excecao";
+        faltando.tipoId = "Escolha o tipo de exceção";
       } else if (comportamento === "cobertura" && !contraparte) {
         faltando.contraparte = contraparteTexto.trim()
           ? "Escolha quem faltou na lista"
@@ -432,8 +367,8 @@ export function LancamentoEfetivo({
       if (pedeContraparte && contraparte && pessoa && contraparte.valor === pessoa.valor) {
         faltando.contraparte =
           comportamento === "cobertura"
-            ? "Quem faltou nao pode ser quem esta cobrindo"
-            : "A pessoa nao pode trocar com ela mesma";
+            ? "Quem faltou não pode ser quem está cobrindo"
+            : "A pessoa não pode trocar com ela mesma";
       }
     }
 
@@ -451,7 +386,7 @@ export function LancamentoEfetivo({
     const formData = new FormData();
     formData.set("id", editandoId ?? "");
     formData.set("data", data);
-    formData.set("postoId", postoId ?? "");
+    formData.set("postoId", postoId);
     formData.set("pessoa", pessoa?.valor ?? "");
     formData.set("localId", localId ?? "");
     formData.set("entrada", entradaLida ?? "");
@@ -483,381 +418,281 @@ export function LancamentoEfetivo({
     iniciarEnvio(() => enviar(formData));
   }
 
-  function corrigirConflito() {
-    setConflitos(null);
-    focar(campoEntrada);
-  }
-
-  function editar(lancamento: LancamentoDoDia) {
-    setEditandoId(lancamento.id);
-    setPessoa({ valor: lancamento.pessoa, nome: lancamento.nome });
-    setPessoaTexto(lancamento.nome);
-    setLocalId(lancamento.localId);
-    setLocalTexto(lancamento.local);
-    setEntrada(lancamento.entrada);
-    setSaida(lancamento.saida);
-    setTocados({ entrada: false, saida: false });
-
-    const doDia = lancamento.excecao;
-    setExcecao(Boolean(doDia));
-    setTipoId(doDia?.tipoId ?? "");
-    setContraparte(doDia?.contraparte ?? null);
-    setContraparteTexto(doDia?.contraparte?.nome ?? "");
-    setOrigemId(doDia?.postoOrigem?.id ?? null);
-    setOrigemTexto(
-      doDia?.postoOrigem
-        ? rotuloDoPosto(
-            postos.find((item) => item.id === doDia.postoOrigem?.id) ?? {
-              id: doDia.postoOrigem.id,
-              codigo: doDia.postoOrigem.codigo,
-              nome: "inativo",
-            },
-          )
-        : "",
-    );
-    setObservacao(doDia?.observacao ?? "");
-    setErros({});
-    focar(campoPessoa);
-  }
-
-  function cancelarEdicao() {
-    limparCampos();
-    focar(campoPessoa);
-  }
+  const prefixo = editandoId ? `efetivo-${editandoId}` : "efetivo-novo";
 
   return (
-    <div className="space-y-6">
-      <form
-        onSubmit={aoEnviar}
-        onKeyDown={(evento) => {
-          if (evento.key === "Escape" && editandoId) {
-            cancelarEdicao();
-          }
-        }}
-        className="bg-card space-y-4 rounded-xl border p-4"
-        noValidate
-      >
-        <div className="grid gap-3 sm:grid-cols-[11rem_1fr]">
-          <Campo id="efetivo-data" rotulo="Data" erro={erros.data}>
-            <div className="flex items-center gap-2">
-              <Input
-                id="efetivo-data"
-                type="date"
-                value={data}
-                onChange={(evento) => {
-                  const nova = evento.target.value;
-
-                  if (!nova) {
-                    return;
-                  }
-
-                  setData(nova);
-                  limparCampos();
-                  irPara(nova, postoId);
-                }}
-                required
-              />
-              <span className="text-muted-foreground w-8 shrink-0 text-sm">
-                {diaDaSemana(data)}
-              </span>
-            </div>
-          </Campo>
-
-          <Campo id="efetivo-posto" rotulo="Posto" erro={erros.postoId}>
-            <CaixaDeBusca
-              ref={campoPosto}
-              id="efetivo-posto"
-              texto={postoTexto}
-              aoDigitar={setPostoTexto}
-              opcoes={opcoesDePosto}
-              aoEscolher={escolherPosto}
-              aviso={opcoesDePosto.length === 0 ? "Nenhum posto ativo com este codigo" : null}
-              abrirAoFocar
-              placeholder="Codigo ou nome do posto"
-              invalido={Boolean(erros.postoId)}
-              descritoPor={erros.postoId ? "efetivo-posto-erro" : undefined}
-              autoFocus={!postoDaUrl}
-            />
-          </Campo>
-        </div>
-
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_7rem_7rem]">
-          <Campo
-            id="efetivo-pessoa"
-            rotulo={editandoId ? "Funcionario (editando)" : "Funcionario"}
-            erro={erros.pessoa}
-          >
-            <CampoPessoaDoEfetivo
-              ref={campoPessoa}
-              id="efetivo-pessoa"
-              texto={pessoaTexto}
-              pessoa={pessoa}
-              aoDigitar={(texto) => {
-                setPessoaTexto(texto);
-                setPessoa(null);
-              }}
-              aoEscolher={escolherPessoa}
-              aoErro={(mensagem) => {
-                setErros((atuais) => ({ ...atuais, pessoa: mensagem }));
-                focar(campoPessoa);
-              }}
-              permitirFreelancer
-              invalido={Boolean(erros.pessoa)}
-              descritoPor={erros.pessoa ? "efetivo-pessoa-erro" : undefined}
-              autoFocus={Boolean(postoDaUrl)}
-            />
-          </Campo>
-
-          <Campo id="efetivo-local" rotulo="Local" erro={erros.localId}>
-            <CaixaDeBusca
-              ref={campoLocal}
-              id="efetivo-local"
-              texto={localTexto}
-              aoDigitar={(texto) => {
-                setLocalTexto(texto);
-                setLocalId(null);
-              }}
-              opcoes={opcoesDeLocal}
-              aoEscolher={escolherLocal}
-              aviso={opcoesDeLocal.length === 0 ? "Nenhum local ativo com este nome" : null}
-              abrirAoFocar
-              placeholder="Portaria, Ronda..."
-              invalido={Boolean(erros.localId)}
-              descritoPor={erros.localId ? "efetivo-local-erro" : undefined}
-            />
-          </Campo>
-
-          <Campo id="efetivo-entrada" rotulo="Entrada" erro={erroEntrada}>
-            <Input
-              ref={campoEntrada}
-              id="efetivo-entrada"
-              value={entrada}
-              onChange={(evento) => {
-                setEntrada(evento.target.value);
-                setErros((atuais) => ({ ...atuais, entrada: undefined }));
-              }}
-              onBlur={() => normalizarHora("entrada")}
-              onFocus={(evento) => evento.target.select()}
-              placeholder="07"
-              inputMode="numeric"
-              autoComplete="off"
-              aria-invalid={Boolean(erroEntrada)}
-              aria-describedby={erroEntrada ? "efetivo-entrada-erro" : undefined}
-            />
-          </Campo>
-
-          <Campo id="efetivo-saida" rotulo="Saida" erro={erroSaida}>
-            <Input
-              ref={campoSaida}
-              id="efetivo-saida"
-              value={saida}
-              onChange={(evento) => {
-                setSaida(evento.target.value);
-                setErros((atuais) => ({ ...atuais, saida: undefined }));
-              }}
-              onBlur={() => normalizarHora("saida")}
-              onFocus={(evento) => evento.target.select()}
-              placeholder="19"
-              inputMode="numeric"
-              autoComplete="off"
-              aria-invalid={Boolean(erroSaida)}
-              aria-describedby={erroSaida ? "efetivo-saida-erro" : undefined}
-            />
-          </Campo>
-        </div>
-
-        <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-          <div className="flex h-8 items-center gap-2 pt-6">
-            <Checkbox
-              id="efetivo-excecao"
-              checked={excecao}
-              onCheckedChange={(marcada) => alternarExcecao(marcada === true)}
-              onKeyDown={enviarComEnter}
-            />
-            <Label htmlFor="efetivo-excecao">Excecao</Label>
-          </div>
-
-          {excecao ? (
-            <>
-              <div className="w-56">
-                <Campo id="efetivo-tipo" rotulo="Tipo" erro={erros.tipoId}>
-                  <NativeSelect
-                    ref={campoTipo}
-                    id="efetivo-tipo"
-                    value={tipoId}
-                    onChange={(evento) => {
-                      setTipoId(evento.target.value);
-                      // Os detalhes sao de um tipo: o de cobertura nao serve a troca.
-                      setContraparteTexto("");
-                      setContraparte(null);
-                      setOrigemTexto("");
-                      setOrigemId(null);
-                      setErros((atuais) => ({
-                        ...atuais,
-                        tipoId: undefined,
-                        contraparte: undefined,
-                        postoOrigemId: undefined,
-                      }));
-                    }}
-                    onKeyDown={enviarComEnter}
-                    aria-invalid={Boolean(erros.tipoId)}
-                  >
-                    <option value="" disabled>
-                      Escolha...
-                    </option>
-                    {tipos.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.rotulo}
-                        {item.ativo ? "" : " (inativo)"}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Campo>
-              </div>
-
-              {pedeContraparte ? (
-                <div className="w-72">
-                  <Campo
-                    id="efetivo-contraparte"
-                    rotulo={comportamento === "cobertura" ? "Quem faltou" : "Trocou com"}
-                    erro={erros.contraparte}
-                  >
-                    <CampoPessoaDoEfetivo
-                      ref={campoContraparte}
-                      id="efetivo-contraparte"
-                      texto={contraparteTexto}
-                      pessoa={contraparte}
-                      aoDigitar={(texto) => {
-                        setContraparteTexto(texto);
-                        setContraparte(null);
-                      }}
-                      aoEscolher={(escolhida) => {
-                        setContraparte(escolhida);
-                        setContraparteTexto(escolhida.nome);
-                        setErros((atuais) => ({ ...atuais, contraparte: undefined }));
-                        focar(pedeOrigem ? campoOrigem : campoObservacao);
-                      }}
-                      aoErro={(mensagem) =>
-                        setErros((atuais) => ({ ...atuais, contraparte: mensagem }))
-                      }
-                      invalido={Boolean(erros.contraparte)}
-                      descritoPor={erros.contraparte ? "efetivo-contraparte-erro" : undefined}
-                    />
-                  </Campo>
-                </div>
-              ) : null}
-
-              {pedeOrigem ? (
-                <div className="w-64">
-                  <Campo id="efetivo-origem" rotulo="Veio do posto" erro={erros.postoOrigemId}>
-                    <CaixaDeBusca
-                      ref={campoOrigem}
-                      id="efetivo-origem"
-                      texto={origemTexto}
-                      aoDigitar={(texto) => {
-                        setOrigemTexto(texto);
-                        setOrigemId(null);
-                      }}
-                      opcoes={opcoesDeOrigem}
-                      aoEscolher={(opcao) => {
-                        const posto = postos.find((item) => item.id === opcao.valor);
-                        setOrigemId(opcao.valor);
-                        setOrigemTexto(posto ? rotuloDoPosto(posto) : opcao.rotulo);
-                        setErros((atuais) => ({
-                          ...atuais,
-                          contraparte: undefined,
-                          postoOrigemId: undefined,
-                        }));
-                        focar(campoObservacao);
-                      }}
-                      aviso={opcoesDeOrigem.length === 0 ? "Nenhum outro posto ativo" : null}
-                      placeholder="Opcional"
-                      invalido={Boolean(erros.postoOrigemId)}
-                    />
-                  </Campo>
-                </div>
-              ) : null}
-
-              {tipo ? (
-                <div className="min-w-56 flex-1">
-                  <Campo id="efetivo-observacao" rotulo="Observacao" erro={erros.observacao}>
-                    <Input
-                      ref={campoObservacao}
-                      id="efetivo-observacao"
-                      value={observacao}
-                      onChange={(evento) => setObservacao(evento.target.value)}
-                      placeholder="Opcional"
-                      maxLength={280}
-                      autoComplete="off"
-                    />
-                  </Campo>
-                </div>
-              ) : null}
-            </>
-          ) : null}
-
-          {/* Depois da excecao, e nao ao lado da saida: e a ordem do Tab. Saida,
-              Tab, Espaco marca a excecao; com o botao no meio, o Espaco
-              adicionaria sem ela. */}
-          <div className="ml-auto flex items-end gap-2 self-end">
-            <Button type="submit" disabled={enviando}>
-              {enviando ? (
-                <LoaderCircle className="animate-spin" />
-              ) : editandoId ? (
-                <Save aria-hidden />
-              ) : (
-                <Plus aria-hidden />
-              )}
-              {editandoId ? "Salvar" : "Adicionar"}
-            </Button>
-            {editandoId ? (
-              <Button type="button" variant="ghost" onClick={cancelarEdicao}>
-                <X aria-hidden />
-                Cancelar
-              </Button>
-            ) : null}
-          </div>
-        </div>
-
-        {conflitos ? (
-          <AvisoDeConflito
-            conflitos={conflitos}
-            aoConfirmar={confirmarConflito}
-            aoCorrigir={corrigirConflito}
-            enviando={enviando}
+    <form
+      onSubmit={aoEnviar}
+      onKeyDown={(evento) => {
+        // Esc dentro de uma lista aberta so fecha a lista (a caixa o consome);
+        // aqui chega o Esc de quem quer sair da linha.
+        if (evento.key === "Escape" && !conflitos && !evento.defaultPrevented) {
+          aoFechar();
+        }
+      }}
+      className="border-primary/30 bg-primary/5 space-y-3 rounded-md border p-3"
+      noValidate
+    >
+      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_4.5rem_4.5rem_auto_auto] items-start gap-2">
+        <Campo id={`${prefixo}-pessoa`} rotulo="Pessoa" erro={erros.pessoa}>
+          <CampoPessoaDoEfetivo
+            ref={campoPessoa}
+            id={`${prefixo}-pessoa`}
+            texto={pessoaTexto}
+            pessoa={pessoa}
+            aoDigitar={(texto) => {
+              setPessoaTexto(texto);
+              setPessoa(null);
+            }}
+            aoEscolher={escolherPessoa}
+            aoErro={(mensagem) => {
+              setErros((atuais) => ({ ...atuais, pessoa: mensagem }));
+              focar(campoPessoa);
+            }}
+            permitirFreelancer
+            invalido={Boolean(erros.pessoa)}
+            descritoPor={erros.pessoa ? `${prefixo}-pessoa-erro` : undefined}
+            autoFocus
           />
-        ) : null}
+        </Campo>
 
-        <p className="text-muted-foreground min-h-5 text-sm" aria-live="polite">
-          {turno ? (
-            <>
-              Turno de {turno.duracao}
-              {turno.viraODia ? (
-                <span className="text-amber-700 dark:text-amber-400"> · vira o dia</span>
-              ) : null}
-            </>
+        <Campo id={`${prefixo}-local`} rotulo="Local" erro={erros.localId}>
+          <CaixaDeBusca
+            ref={campoLocal}
+            id={`${prefixo}-local`}
+            texto={localTexto}
+            aoDigitar={(texto) => {
+              setLocalTexto(texto);
+              setLocalId(null);
+            }}
+            opcoes={opcoesDeLocal}
+            aoEscolher={escolherLocal}
+            aviso={opcoesDeLocal.length === 0 ? "Nenhum local ativo com este nome" : null}
+            abrirAoFocar
+            placeholder="Portaria, Ronda…"
+            invalido={Boolean(erros.localId)}
+            descritoPor={erros.localId ? `${prefixo}-local-erro` : undefined}
+          />
+        </Campo>
+
+        <Campo id={`${prefixo}-entrada`} rotulo="Entrada" erro={erroEntrada}>
+          <Input
+            ref={campoEntrada}
+            id={`${prefixo}-entrada`}
+            value={entrada}
+            onChange={(evento) => {
+              setEntrada(evento.target.value);
+              setErros((atuais) => ({ ...atuais, entrada: undefined }));
+            }}
+            onBlur={() => normalizarHora("entrada")}
+            onFocus={(evento) => evento.target.select()}
+            placeholder="07"
+            inputMode="numeric"
+            autoComplete="off"
+            className="bg-background text-center tabular-nums"
+            aria-invalid={Boolean(erroEntrada)}
+            aria-describedby={erroEntrada ? `${prefixo}-entrada-erro` : undefined}
+          />
+        </Campo>
+
+        <Campo id={`${prefixo}-saida`} rotulo="Saída" erro={erroSaida}>
+          <Input
+            ref={campoSaida}
+            id={`${prefixo}-saida`}
+            value={saida}
+            onChange={(evento) => {
+              setSaida(evento.target.value);
+              setErros((atuais) => ({ ...atuais, saida: undefined }));
+            }}
+            onBlur={() => normalizarHora("saida")}
+            onFocus={(evento) => evento.target.select()}
+            placeholder="19"
+            inputMode="numeric"
+            autoComplete="off"
+            className="bg-background text-center tabular-nums"
+            aria-invalid={Boolean(erroSaida)}
+            aria-describedby={erroSaida ? `${prefixo}-saida-erro` : undefined}
+          />
+        </Campo>
+
+        <div className="flex h-7 items-center gap-1.5 self-end pb-px">
+          <Checkbox
+            id={`${prefixo}-excecao`}
+            checked={excecao}
+            onCheckedChange={(marcada) => alternarExcecao(marcada === true)}
+            onKeyDown={enviarComEnter}
+          />
+          <Label htmlFor={`${prefixo}-excecao`}>Exceção</Label>
+        </div>
+
+        {/* Depois da excecao, e nao ao lado da saida: e a ordem do Tab. Saida,
+            Tab, Espaco marca a excecao; com o botao no meio, o Espaco
+            adicionaria sem ela. */}
+        <div className="flex items-center gap-1 self-end">
+          <Button type="submit" size="sm" disabled={enviando}>
+            {enviando ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
+            {editandoId ? "Salvar" : "Adicionar"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={aoFechar}
+            aria-label="Fechar"
+          >
+            <X aria-hidden />
+          </Button>
+        </div>
+      </div>
+
+      {excecao ? (
+        <div className="bg-background flex flex-wrap items-start gap-3 rounded-md border px-3 py-2">
+          <div className="w-52">
+            <Campo id={`${prefixo}-tipo`} rotulo="Tipo" erro={erros.tipoId}>
+              <NativeSelect
+                ref={campoTipo}
+                id={`${prefixo}-tipo`}
+                value={tipoId}
+                onChange={(evento) => {
+                  setTipoId(evento.target.value);
+                  // Os detalhes sao de um tipo: o de cobertura nao serve a troca.
+                  setContraparteTexto("");
+                  setContraparte(null);
+                  setOrigemTexto("");
+                  setOrigemId(null);
+                  setErros((atuais) => ({
+                    ...atuais,
+                    tipoId: undefined,
+                    contraparte: undefined,
+                    postoOrigemId: undefined,
+                  }));
+                }}
+                onKeyDown={enviarComEnter}
+                aria-invalid={Boolean(erros.tipoId)}
+              >
+                <option value="" disabled>
+                  Escolha…
+                </option>
+                {tipos.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.rotulo}
+                    {item.ativo ? "" : " (inativo)"}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Campo>
+          </div>
+
+          {pedeContraparte ? (
+            <div className="w-64">
+              <Campo
+                id={`${prefixo}-contraparte`}
+                rotulo={comportamento === "cobertura" ? "Quem faltou" : "Com quem"}
+                erro={erros.contraparte}
+              >
+                <CampoPessoaDoEfetivo
+                  ref={campoContraparte}
+                  id={`${prefixo}-contraparte`}
+                  texto={contraparteTexto}
+                  pessoa={contraparte}
+                  aoDigitar={(texto) => {
+                    setContraparteTexto(texto);
+                    setContraparte(null);
+                  }}
+                  aoEscolher={(escolhida) => {
+                    setContraparte(escolhida);
+                    setContraparteTexto(nomeParaExibir(escolhida.nome));
+                    setErros((atuais) => ({ ...atuais, contraparte: undefined }));
+                    focar(pedeOrigem ? campoOrigem : campoObservacao);
+                  }}
+                  aoErro={(mensagem) =>
+                    setErros((atuais) => ({ ...atuais, contraparte: mensagem }))
+                  }
+                  placeholder={comportamento === "troca" ? "Opcional" : "Nome ou matrícula"}
+                  invalido={Boolean(erros.contraparte)}
+                  descritoPor={erros.contraparte ? `${prefixo}-contraparte-erro` : undefined}
+                />
+              </Campo>
+            </div>
           ) : null}
-        </p>
-      </form>
 
-      {postoId ? (
-        // `key`: outro dia ou outro posto, outro rascunho — o aberto e descartado.
-        <CopiarD2
-          key={`${data}|${postoId}`}
-          data={data}
-          postoId={postoId}
-          aoConcluir={() => focar(campoPessoa)}
+          {pedeOrigem ? (
+            <div className="w-56">
+              <Campo id={`${prefixo}-origem`} rotulo="De que posto" erro={erros.postoOrigemId}>
+                <CaixaDeBusca
+                  ref={campoOrigem}
+                  id={`${prefixo}-origem`}
+                  texto={origemTexto}
+                  aoDigitar={(texto) => {
+                    setOrigemTexto(texto);
+                    setOrigemId(null);
+                  }}
+                  opcoes={opcoesDeOrigem}
+                  aoEscolher={(opcao) => {
+                    const posto = postos.find((item) => item.id === opcao.valor);
+                    setOrigemId(opcao.valor);
+                    setOrigemTexto(posto ? rotuloDoPosto(posto) : opcao.rotulo);
+                    setErros((atuais) => ({
+                      ...atuais,
+                      contraparte: undefined,
+                      postoOrigemId: undefined,
+                    }));
+                    focar(campoObservacao);
+                  }}
+                  aviso={opcoesDeOrigem.length === 0 ? "Nenhum outro posto ativo" : null}
+                  placeholder="Opcional"
+                  invalido={Boolean(erros.postoOrigemId)}
+                />
+              </Campo>
+            </div>
+          ) : null}
+
+          {tipo ? (
+            <div className="min-w-48 flex-1">
+              <Campo id={`${prefixo}-observacao`} rotulo="Observação" erro={erros.observacao}>
+                <Input
+                  ref={campoObservacao}
+                  id={`${prefixo}-observacao`}
+                  value={observacao}
+                  onChange={(evento) => setObservacao(evento.target.value)}
+                  placeholder="Opcional"
+                  maxLength={280}
+                  autoComplete="off"
+                />
+              </Campo>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {conflitos ? (
+        <AvisoDeConflito
+          conflitos={conflitos}
+          aoConfirmar={confirmarConflito}
+          aoCorrigir={() => {
+            setConflitos(null);
+            focar(campoEntrada);
+          }}
+          enviando={enviando}
         />
       ) : null}
 
-      <ListaDoDia
-        lancamentos={lancamentos}
-        temPosto={Boolean(postoDaUrl)}
-        editandoId={editandoId}
-        aoEditar={editar}
-        atualizando={navegando}
-      />
-    </div>
+      <p
+        className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+        aria-live="polite"
+      >
+        <span>
+          <Tecla>Tab</Tecla> próximo campo
+        </span>
+        <span>
+          <Tecla>Enter</Tecla> {editandoId ? "salva" : "adiciona e volta para a pessoa"}
+        </span>
+        <span>
+          <Tecla>Esc</Tecla> fecha
+        </span>
+        {duracao ? <span className="ml-auto">Turno de {duracao}</span> : null}
+      </p>
+    </form>
   );
 }
 
@@ -873,11 +708,13 @@ function Campo({
   children: ReactNode;
 }) {
   return (
-    <div className="min-w-0 space-y-1.5">
-      <Label htmlFor={id}>{rotulo}</Label>
+    <div className={cn("min-w-0 space-y-1")}>
+      <Label htmlFor={id} className="text-muted-foreground text-xs font-normal">
+        {rotulo}
+      </Label>
       {children}
       {erro ? (
-        <p id={`${id}-erro`} className="text-destructive text-sm">
+        <p id={`${id}-erro`} className="text-destructive text-xs">
           {erro}
         </p>
       ) : null}

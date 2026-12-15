@@ -196,13 +196,13 @@ export async function conferirExcecao(
   const { anterior } = contexto;
 
   if (!tipoId) {
-    return { ok: false, campo: "tipoId", mensagem: "Escolha o tipo de excecao" };
+    return { ok: false, campo: "tipoId", mensagem: "Escolha o tipo de exceção" };
   }
 
   const tipo = await tipoValido(tipoId, anterior?.tipoId === tipoId);
 
   if (!tipo) {
-    return { ok: false, campo: "tipoId", mensagem: "Tipo de excecao nao encontrado ou inativo" };
+    return { ok: false, campo: "tipoId", mensagem: "Tipo de exceção não encontrado ou inativo" };
   }
 
   const pedeContraparte = tipo.comportamento === "cobertura";
@@ -228,8 +228,8 @@ export async function conferirExcecao(
       ok: false,
       campo: "contraparte",
       mensagem: pedeContraparte
-        ? "Quem faltou nao pode ser quem esta cobrindo"
-        : "A pessoa nao pode trocar com ela mesma",
+        ? "Quem faltou não pode ser quem está cobrindo"
+        : "A pessoa não pode trocar com ela mesma",
     };
   }
 
@@ -243,11 +243,11 @@ export async function conferirExcecao(
   ]);
 
   if (!contraparteOk) {
-    return { ok: false, campo: "contraparte", mensagem: "Pessoa nao encontrada ou inativa" };
+    return { ok: false, campo: "contraparte", mensagem: "Pessoa não encontrada ou inativa" };
   }
 
   if (!origemOk) {
-    return { ok: false, campo: "postoOrigemId", mensagem: "Posto nao encontrado ou inativo" };
+    return { ok: false, campo: "postoOrigemId", mensagem: "Posto não encontrado ou inativo" };
   }
 
   return {

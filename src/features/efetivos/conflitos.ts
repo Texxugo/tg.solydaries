@@ -82,7 +82,7 @@ export function descreverTurno(turno: Turno) {
   const onde = `${turno.posto} · ${turno.local} · ${turno.entrada}-${turno.saida} de ${formatarData(turno.data).slice(0, 5)}`;
 
   return turno.presente
-    ? `lancado em ${onde}`
+    ? `lançado em ${onde}`
     : `consta como falta em ${onde}${turno.cobertoPor ? ` (coberto por ${turno.cobertoPor})` : ""}`;
 }
 
@@ -117,4 +117,49 @@ export function conflitosDoDia(turnos: Turno[], data: string) {
   }
 
   return conflitos;
+}
+
+/**
+ * Os conflitos do dia, por lancamento: cada lancamento desta data que conflita
+ * com outro turno da mesma pessoa, com o outro turno em poucas palavras
+ * ("GP08 13:00-21:00", ou "falta em GP08 13:00-21:00"). E o que a linha da
+ * tabela do dia mostra, e o que conta os conflitos de cada posto.
+ */
+export function conflitosPorLancamento(turnos: Turno[], data: string) {
+  const porLancamento = new Map<string, string[]>();
+  const porPessoa = new Map<string, Turno[]>();
+
+  for (const turno of turnos) {
+    porPessoa.set(turno.pessoa, [...(porPessoa.get(turno.pessoa) ?? []), turno]);
+  }
+
+  function anotar(turno: Turno, outro: Turno) {
+    // So o turno de presenca desta data e linha da tabela do dia.
+    if (turno.data !== data || !turno.presente) {
+      return;
+    }
+
+    const quando = outro.data === data ? "" : ` de ${formatarData(outro.data).slice(0, 5)}`;
+    const descricao = `${outro.presente ? "" : "falta em "}${outro.posto} ${outro.entrada}–${outro.saida}${quando}`;
+    const atuais = porLancamento.get(turno.lancamentoId) ?? [];
+
+    if (!atuais.includes(descricao)) {
+      porLancamento.set(turno.lancamentoId, [...atuais, descricao]);
+    }
+  }
+
+  for (const deles of porPessoa.values()) {
+    for (let i = 0; i < deles.length; i += 1) {
+      for (let j = i + 1; j < deles.length; j += 1) {
+        const [a, b] = [deles[i], deles[j]];
+
+        if (ehConflito(a, b)) {
+          anotar(a, b);
+          anotar(b, a);
+        }
+      }
+    }
+  }
+
+  return porLancamento;
 }

@@ -116,6 +116,12 @@ export type LancamentoDoDia = {
   alterado: Autoria | null;
   /** `null` e o dia normal, sem excecao. */
   excecao: ExcecaoDoLancamento | null;
+  /**
+   * Veio de um relatorio do WhatsApp confirmado na revisao, com a hora da
+   * mensagem ("06:51"). `null` e o lancado a mao (ou copiado de D-2, que nao
+   * deixa marca propria).
+   */
+  viaWhatsApp: { hora: string | null } | null;
 };
 
 /** A excecao de um lancamento, como a lista e o formulario de edicao a leem. */
@@ -262,4 +268,68 @@ export function hrefDaExportacaoDeEfetivos(filtro: {
   }
 
   return `${ROTA_EXPORTAR_EFETIVOS}?${parametros}`;
+}
+
+/** Os recortes da lista de postos do dia (`?filtro=`). */
+export const FILTROS_DOS_POSTOS = ["a_confirmar", "sem_efetivo", "faltas", "conflitos"] as const;
+
+export type FiltroDosPostos = (typeof FILTROS_DOS_POSTOS)[number];
+
+export const ROTULOS_DOS_FILTROS: Record<FiltroDosPostos, string> = {
+  a_confirmar: "A confirmar",
+  sem_efetivo: "Sem efetivo",
+  faltas: "Faltas",
+  conflitos: "Conflitos",
+};
+
+/** Um posto ativo na lista do dia, com o resumo que a linha mostra. */
+export type PostoDoDia = PostoDoLancamento & {
+  lancados: number;
+  /** Relatorios do WhatsApp a confirmar deste posto e dia, e quantas pessoas eles leram. */
+  aConfirmar: number;
+  lidas: number;
+  /** Faltas sem cobertura. */
+  faltas: number;
+  /** Lancamentos do posto que conflitam com outro turno da mesma pessoa. */
+  conflitos: number;
+};
+
+/** Um relatorio a confirmar do posto e do dia, para a faixa acima da tabela. */
+export type RelatorioPendenteDoPosto = {
+  id: string;
+  pessoas: number;
+  remetente: string | null;
+  hora: string | null;
+  alertas: number;
+};
+
+/** O posto escolhido no dia: a tabela e o que a cerca. */
+export type DiaDoPosto = {
+  lancamentos: LancamentoDoDia[];
+  /** Por lancamento: com que outro turno ele conflita. */
+  conflitos: Record<string, string[]>;
+  /** Quem faltou e foi coberto, para a nota sob a tabela. */
+  faltasCobertas: { nome: string; cobertoPor: string }[];
+  relatorios: RelatorioPendenteDoPosto[];
+  /** O grupo de WhatsApp que tem este posto como padrao, se houver. */
+  grupoId: string | null;
+};
+
+/** O link da tela do dia, com data, posto e filtro. */
+export function hrefDoDiaDeEfetivo(destino: {
+  data: string;
+  postoId?: string | null;
+  filtro?: FiltroDosPostos | null;
+}) {
+  const parametros = new URLSearchParams({ data: destino.data });
+
+  if (destino.postoId) {
+    parametros.set("posto", destino.postoId);
+  }
+
+  if (destino.filtro) {
+    parametros.set("filtro", destino.filtro);
+  }
+
+  return `${ROTA_EFETIVOS}?${parametros}`;
 }

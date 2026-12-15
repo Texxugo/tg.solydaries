@@ -1688,11 +1688,13 @@ exportacao XLS entrega os lancamentos de um periodo para quem monta a escala.
 | `efetivos/rascunho.ts`                            | monta o rascunho "Copiar da mesma equipe (D-2)", sem gravar            |
 | `efetivos/components/copiar-d2.tsx`               | o botao, o rascunho com caixas e a confirmacao                         |
 | `efetivos/conflitos.ts`                           | turno, sobreposicao com virada do dia e conflitos do dia (modulo puro) |
-| `efetivos/components/painel-do-dia.tsx`           | postos sem efetivo, faltas e conflitos da data                         |
+| `efetivos/components/postos-do-dia.tsx`           | a lista dos postos do dia, com filtros em chips e o ponto de estado    |
+| `efetivos/components/dia-do-posto.tsx`            | o posto escolhido: relatorio a confirmar, tabela e "+ Lancar pessoa"   |
+| `efetivos/components/barra-dos-efetivos.tsx`      | o dia na barra (anterior, seguinte, calendario) e o "⋯" com Exportar   |
 | `efetivos/components/aviso-de-conflito.tsx`       | o aviso que pede "Lancar mesmo assim"                                  |
 | `efetivos/exportacao.ts`                          | a planilha dos lancamentos de um periodo (`server-only`)               |
 | `efetivos/validacao.ts`                           | conferencias do lancamento: pessoa, excecao, turnos (`server-only`)    |
-| `efetivos/components/exportar-efetivos.tsx`       | o botao "Exportar XLS": periodo, posto e o download                    |
+| `efetivos/components/exportar-efetivos.tsx`       | o modal "Exportar XLS…": periodo, posto e o download                   |
 | `src/db/schema/efetivos.ts`                       | `locais` + `efetivo_tipos` + `efetivos` (os lancamentos)               |
 | `src/app/(portal)/efetivos/**`                    | lancamento, exportacao (`/exportar`) e cadastros                       |
 
@@ -1725,9 +1727,23 @@ nothing`, para chegarem tambem a producao.
 - **O lancamento vale por data, e nao por competencia** — como os afastamentos.
   O D-2 do dia 21 cai na competencia anterior, e a semana atravessa a virada;
   nenhuma leitura ou escrita do lancamento passa por `competenciaEmVigor()`.
-- **Data e posto moram na URL** (`?data=&posto=`): sao eles que decidem a lista
-  e a ordem dos locais, que o servidor le. A tela ajusta o estado no render
-  quando a URL muda por fora (menu, voltar).
+- **A tela e o dia: a lista dos postos a esquerda e o posto escolhido a
+  direita.** Data, posto e filtro moram na URL (`?data=&posto=&filtro=`); a
+  data anda pela barra (‹ ›, o rotulo abre o calendario do navegador) e leva
+  posto e filtro junto. Cada posto da lista tem um ponto de estado (falta >
+  conflito > a confirmar > lancado > sem efetivo) e o resumo; os filtros (A
+  confirmar, Sem efetivo, Faltas, Conflitos) sao chips com a contagem, lidos de
+  `listarPostosDoDia()`. O conteudo do posto remonta (`key`) a cada dia e posto.
+- **O que chega pelo WhatsApp vem antes do formulario.** O relatorio a
+  confirmar do posto e do dia aparece numa faixa azul com "Revisar →"; a
+  tabela diz a origem de cada linha ("WhatsApp · 06:51", lida de
+  `relatorio_efetivo_id`, ou "À mão"). O copiado de D-2 nao deixa marca e sai
+  como "À mão". O conflito marca a linha em ambar com o outro turno, e a falta
+  coberta vira nota sob a tabela.
+- **O formulario fica recolhido.** "+ Lancar pessoa" o abre no pe da tabela;
+  clicar numa linha a troca pelo mesmo formulario, ja preenchido (Enter salva,
+  Esc fecha). Posto sem nenhum lancamento mostra o quadro vazio com "Copiar a
+  equipe de Dom 13/12" (D-2) em destaque.
 - **O campo de busca e o proprio `<input>`** (`CaixaDeBusca`), e nao o botao com
   popover de `CampoPessoa`: lanca-se dezenas por dia, e abrir antes de digitar
   seria uma tecla a mais por pessoa. Enter e Tab escolhem o destacado so depois
@@ -1737,9 +1753,7 @@ nothing`, para chegarem tambem a producao.
 - **O horario normaliza no blur lendo o estado, e nao o DOM**: depois de
   adicionar, o foco salta para a pessoa antes de o React redesenhar os campos
   limpos, e o `blur` reescreveria o valor velho.
-- **Excluir: botao sempre `submit`, o primeiro clique cancela o envio.** Trocar
-  o `type` no clique nao serve — o React redesenha antes de o navegador executar
-  o clique, e o primeiro clique ja apagava.
+- **Excluir e o "⋯" da linha, com confirmacao** (`excluirLancamento()`).
 - **Freelancer nasce no campo de pessoa**, com o mesmo criterio de nome
   (`lower(nome)`) da grade e dos extras; desativado nao e reativado em silencio.
 - **Quem lancou e quem editou ficam na linha** (`criado_por`/`atualizado_por`).
@@ -1781,8 +1795,9 @@ nothing` (quem ja foi lancado com a mesma entrada fica como esta) e pulando
 - **O botao do aviso foca quando o envio termina**, e nao com `autoFocus`: o
   aviso nasce dentro da resposta da action, com o envio pendente e o botao
   `disabled`, e botao desabilitado nao recebe foco.
-- **O painel do dia e uma leitura so** (`obterPainelDoDia`): postos ativos sem
-  lancamento, faltas (dos mesmos turnos do conflito) e os conflitos ja gravados.
+- **A lista dos postos e uma leitura so** (`listarPostosDoDia`): lancados,
+  relatorios a confirmar, faltas (dos mesmos turnos do conflito) e conflitos
+  por posto. `obterPainelDoDia` continua servindo o cartao da Inicio.
 - **Nao ha consulta semanal.** A tela `/efetivos/semana` (grade de segunda a
   domingo por posto) foi removida: nao atendia ao uso. O que sai do modulo e a
   planilha dos lancamentos.
@@ -1795,7 +1810,8 @@ nothing` (quem ja foi lancado com a mesma entrada fica como esta) e pulando
   Handler GET (`/efetivos/exportar?de=&ate=&posto=`), `no-store`, como as
   outras exportacoes. Gera `.xlsx`, e nao o `.xls` binario antigo: e o formato
   que o `exceljs` escreve e que qualquer Excel abre.
-- **O periodo da exportacao nasce na data e no posto da tela** e vai ate
+- **O periodo da exportacao nasce na data e no posto da tela** (o modal
+  remonta a cada abertura pelo "⋯") e vai ate
   `MAXIMO_DIAS_DA_EXPORTACAO` (93) dias. O modal confere antes de baixar, para
   ninguem cair numa pagina de erro; quem vale e o `exportacaoEfetivosSchema` da
   rota. Posto torto ou desativado e "todos os postos".
@@ -2889,3 +2905,4 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-15 | Locais e tipos lado a lado, editados no proprio nome                        | dois catalogos de um nome so; abas, cartoes e botoes em toda linha pesavam mais que o conteudo                                                   |
 | 2026-12-15 | Grupo de WhatsApp lido por dia: mensagens e extracao lado a lado            | a extracao le o dia inteiro do grupo; abas separavam o que se confere junto, e o filtro de status e a paginacao nao cabem num dia                |
 | 2026-12-15 | Revisao do relatorio em tabela, com a posicao na fila na barra              | um cartao por pessoa virava rolagem longa; as marcas de celula mostram o que a tela sugeriu e o que impede confirmar                             |
+| 2026-12-15 | Efetivos como lista de postos do dia e o posto escolhido, sem painel        | os postos sao a fila do dia; o WhatsApp chega como relatorio a confirmar, e o formulario so abre para o que a mensagem nao trouxe                |

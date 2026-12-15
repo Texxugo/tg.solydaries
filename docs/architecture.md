@@ -1671,6 +1671,13 @@ confirmacao: as tres portas de entrada em `efetivos` conferem igual. O D-2 e a
 confirmacao conferem pessoas e locais em lote (`ativosDoLote()`, uma consulta
 por tabela), e nao duas consultas por linha.
 
+A tela do dia (`/efetivos?data=&posto=&filtro=`) le `listarPostosDoDia()` para
+a lista da esquerda (lancados, relatorios a confirmar, faltas e conflitos por
+posto) e, com um posto escolhido, `obterDiaDoPosto()`: os lancamentos com a
+origem (`relatorio_efetivo_id` -> WhatsApp e a hora da mensagem), os conflitos
+por lancamento (`conflitosPorLancamento()`), as faltas cobertas, os relatorios a
+confirmar e o grupo do posto.
+
 As tres terminam chamando o preenchimento automatico da grade para o posto, o
 dia e as pessoas que acabaram de gravar (ver "Preenchimento automatico pelo
 efetivo e pelo ponto").

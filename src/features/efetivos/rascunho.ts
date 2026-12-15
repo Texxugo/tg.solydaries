@@ -49,7 +49,7 @@ export async function montarRascunhoDaEquipe(
   if (deOrigem.length === 0) {
     return {
       ok: false,
-      mensagem: `Nenhum lancamento neste posto em ${formatarData(dataOrigem)} (D-2).`,
+      mensagem: `Nenhum lançamento neste posto em ${formatarData(dataOrigem)} (D-2).`,
     };
   }
 

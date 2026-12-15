@@ -819,6 +819,12 @@ formulário fica recolhido.
 - `salvarLancamento`, `excluirLancamento`, `confirmarRascunho` e as
   conferências de `efetivos/validacao.ts` não mudam.
 
+**Implementada em 2026-12-15**, com duas diferenças: "Copiado de D-2" não é
+gravado (a linha sai como "À mão", sem migration), e o quadro vazio não diz qual
+foi a última equipe registrada — o botão já diz de que dia copia. A leitura por
+posto ficou em `listarPostosDoDia()`, e `obterPainelDoDia()` continua servindo a
+Início.
+
 ### Escala dos postos
 
 Quadros "Operação › Escala dos postos" (lista) e "Escala · GP03" (grade) no
