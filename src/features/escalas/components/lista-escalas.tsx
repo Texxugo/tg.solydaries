@@ -1,9 +1,10 @@
 import { CalendarOff, SearchX } from "lucide-react";
 import Link from "next/link";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { ChipSituacao } from "@/components/chip-situacao";
+import { EstadoVazio } from "@/components/estado-vazio";
+import { CABECALHO_FIXO, ROLAGEM_DA_TABELA } from "@/components/lista/faixa-da-lista";
+import { LinhaClicavel } from "@/components/lista/linha-clicavel";
 import {
   Table,
   TableBody,
@@ -12,133 +13,109 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  descricaoDoCiclo,
-  formatarDuracao,
-  jornadaLiquidaEmMinutos,
-  rotuloDoCiclo,
-} from "@/features/escalas/jornada";
-import type { EscalaResumo } from "@/features/escalas/types";
+import { jornadaLiquidaEmMinutos, rotuloDoCiclo } from "@/features/escalas/jornada";
+import { ROTA_ESCALAS, type EscalaResumo } from "@/features/escalas/types";
+import { formatarHoras } from "@/lib/horas";
 
-/** Server Component: so exibe. Toda escrita passa pelos formularios da feature. */
+import { FaixaDoCiclo } from "./faixa-do-ciclo";
+
+/**
+ * A lista de escalas: uma linha por escala, e a linha e o clique. "Vira o dia"
+ * nao aparece — o horario ja mostra a saida antes da entrada.
+ */
 export function ListaEscalas({
   escalas,
-  busca = "",
+  busca,
+  hrefLimpar,
 }: {
   escalas: EscalaResumo[];
-  /** Termo em vigor, so para o estado vazio saber por que a lista esta vazia. */
-  busca?: string;
+  busca: string;
+  hrefLimpar: string;
 }) {
   if (escalas.length === 0) {
-    return (
-      <Card>
-        <CardContent className="text-muted-foreground flex flex-col items-center gap-2 py-10 text-center text-sm">
-          {/* O texto vai num `p` proprio: solto, cada trecho vira um item do
-              flex e a frase quebra a cada palavra em negrito. */}
-          {busca ? (
-            <>
-              <SearchX className="size-6" aria-hidden />
-              <p>
-                Nenhuma escala encontrada para <span className="font-medium">{busca}</span>.
-              </p>
-            </>
-          ) : (
-            <>
-              <CalendarOff className="size-6" aria-hidden />
-              <p>
-                Nenhuma escala cadastrada ainda. A primeira delas ja serve para interpretar a
-                jornada de quem a seguir.
-              </p>
-            </>
-          )}
-        </CardContent>
-      </Card>
+    return busca ? (
+      <EstadoVazio
+        icone={SearchX}
+        titulo="Nenhuma escala encontrada"
+        motivo={`Nada casa com "${busca}" no nome, na descrição ou no ciclo.`}
+        acao={
+          <Link href={hrefLimpar} className="text-primary hover:underline">
+            Limpar filtros
+          </Link>
+        }
+      />
+    ) : (
+      <EstadoVazio
+        icone={CalendarOff}
+        titulo="Nenhuma escala aqui"
+        acao={
+          <Link href={`${ROTA_ESCALAS}/nova`} className="text-primary hover:underline">
+            Nova escala
+          </Link>
+        }
+      />
     );
   }
 
   return (
-    <Table>
-      <TableHeader>
+    <Table containerClassName={ROLAGEM_DA_TABELA}>
+      <TableHeader className={CABECALHO_FIXO}>
         <TableRow>
           <TableHead>Escala</TableHead>
-          <TableHead>Horario</TableHead>
+          <TableHead>Horário</TableHead>
           <TableHead>Ciclo</TableHead>
-          <TableHead>Jornada</TableHead>
-          <TableHead>Marcacoes</TableHead>
-          <TableHead>Situacao</TableHead>
-          <TableHead className="sr-only">Acoes</TableHead>
+          <TableHead className="text-right">Jornada</TableHead>
+          <TableHead className="text-right">Intervalo</TableHead>
+          <TableHead className="text-right">Marcações</TableHead>
+          <TableHead className="text-right">Em uso</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {escalas.map((escala) => {
-          const liquida = jornadaLiquidaEmMinutos(
-            escala.entrada,
-            escala.saida,
-            escala.intrajornadaMinutos,
-          );
-
-          return (
-            <TableRow key={escala.id}>
-              <TableCell className="whitespace-normal">
-                <div className="font-medium">{escala.nome}</div>
+        {escalas.map((escala) => (
+          <LinhaClicavel key={escala.id} href={`${ROTA_ESCALAS}/${escala.id}`}>
+            <TableCell className="max-w-96">
+              <div className="flex min-w-0 items-center gap-2">
+                <Link
+                  href={`${ROTA_ESCALAS}/${escala.id}`}
+                  className="shrink-0 font-medium hover:underline"
+                >
+                  {escala.nome}
+                </Link>
                 {escala.descricao ? (
-                  <p className="text-muted-foreground text-sm">{escala.descricao}</p>
+                  <span className="text-muted-foreground truncate">{escala.descricao}</span>
                 ) : null}
-              </TableCell>
-
-              <TableCell>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span>
-                    {escala.entrada} as {escala.saida}
+                {escala.ativa ? null : <ChipSituacao tom="neutro">Inativa</ChipSituacao>}
+              </div>
+            </TableCell>
+            <TableCell className="tabular-nums">
+              {escala.entrada} – {escala.saida}
+            </TableCell>
+            <TableCell>
+              <span className="flex items-center gap-2">
+                <span className="w-14 tabular-nums">{rotuloDoCiclo(escala)}</span>
+                <FaixaDoCiclo ciclo={escala} />
+                {escala.excecoes.length > 0 ? (
+                  <span className="text-muted-foreground text-xs">
+                    {escala.excecoes.length}{" "}
+                    {escala.excecoes.length === 1 ? "ajustado" : "ajustados"}
                   </span>
-                  {/* Vem da coluna gerada: e consequencia dos horarios, nao um campo. */}
-                  {escala.viradaTurno ? <Badge variant="outline">Vira o turno</Badge> : null}
-                </div>
-              </TableCell>
-
-              <TableCell>
-                <div>{rotuloDoCiclo(escala)}</div>
-                <p className="text-muted-foreground text-sm">
-                  {escala.excecoes.length === 0
-                    ? descricaoDoCiclo(escala)
-                    : `${escala.excecoes.length} ${
-                        escala.excecoes.length === 1 ? "dia ajustado" : "dias ajustados"
-                      }: ${escala.excecoes.map((dia) => dia.diaCiclo).join(", ")}`}
-                </p>
-              </TableCell>
-
-              <TableCell>
-                <div>{formatarDuracao(liquida)}</div>
-                <p className="text-muted-foreground text-sm">
-                  {escala.intrajornadaMinutos > 0
-                    ? `Intervalo de ${formatarDuracao(escala.intrajornadaMinutos)}`
-                    : "Sem intervalo"}
-                  {escala.horasExtrasMinutos > 0
-                    ? ` · ${formatarDuracao(escala.horasExtrasMinutos)} de extra`
-                    : null}
-                </p>
-              </TableCell>
-
-              <TableCell>{escala.marcacoesEsperadas}</TableCell>
-
-              <TableCell>
-                {escala.ativa ? (
-                  <span className="text-sm">Ativa</span>
-                ) : (
-                  <Badge variant="destructive">Inativa</Badge>
-                )}
-              </TableCell>
-
-              <TableCell className="text-right">
-                <Button asChild variant="ghost" size="sm">
-                  <Link href={`/escalas/${escala.id}`}>
-                    Editar<span className="sr-only"> a escala {escala.nome}</span>
-                  </Link>
-                </Button>
-              </TableCell>
-            </TableRow>
-          );
-        })}
+                ) : null}
+              </span>
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {formatarHoras(
+                jornadaLiquidaEmMinutos(escala.entrada, escala.saida, escala.intrajornadaMinutos),
+              )}
+            </TableCell>
+            <TableCell className="text-muted-foreground text-right tabular-nums">
+              {escala.intrajornadaMinutos > 0 ? formatarHoras(escala.intrajornadaMinutos) : "—"}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">{escala.marcacoesEsperadas}</TableCell>
+            <TableCell className="text-right tabular-nums">
+              {escala.emUso > 0 ? escala.emUso : <span className="text-muted-foreground">—</span>}
+            </TableCell>
+          </LinhaClicavel>
+        ))}
       </TableBody>
     </Table>
   );

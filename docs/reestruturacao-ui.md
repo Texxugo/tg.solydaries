@@ -319,7 +319,7 @@ ajuste é de organização e de texto. **Implementada em 2026-12-15.**
 ### Escalas
 
 Quadros "Cadastros › Escalas (lista)" e "Cadastros › Escalas › editar" no
-protótipo.
+protótipo. **Implementada em 2026-12-15.**
 
 **Lista**
 

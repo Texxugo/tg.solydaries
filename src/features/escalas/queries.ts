@@ -1,10 +1,10 @@
 import "server-only";
 
-import { asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { connection } from "next/server";
 
 import { db } from "@/db";
-import { escalaExcecoes, escalaFolgas, escalas } from "@/db/schema";
+import { escalaExcecoes, escalaFolgas, escalas, funcionarios } from "@/db/schema";
 
 import { formatarHora, type ExcecaoDoCiclo } from "./jornada";
 import { idEscalaSchema } from "./schema";
@@ -13,6 +13,7 @@ import {
   type EscalaParaAtribuicao,
   type EscalaResumo,
   type PaginaDeEscalas,
+  type SituacaoDaLista,
 } from "./types";
 
 /**
@@ -78,6 +79,11 @@ const colunas = {
   horasExtrasMinutos: escalas.horasExtrasMinutos,
   viradaTurno: escalas.viradaTurno,
   ativa: escalas.ativa,
+  /** Quem a usa hoje: funcionarios ativos com a escala atribuida. */
+  emUso: sql<number>`(
+    select cast(count(*) as int) from ${funcionarios}
+    where ${funcionarios.escalaId} = ${escalas.id} and ${funcionarios.ativo}
+  )`,
 };
 
 const colunasExcecao = {
@@ -121,25 +127,31 @@ function padraoDeBusca(busca?: string) {
 }
 
 /**
- * Uma pagina de escalas: as ativas primeiro, cada bloco em ordem alfabetica.
+ * Uma pagina de escalas, em ordem alfabetica (as ativas primeiro quando a
+ * situacao e "todas").
  *
- * Busca e recorte acontecem no banco, e nao na tela — carregar tudo para
- * mostrar dez seria o mesmo custo do primeiro dia ate a lista crescer, e
- * nenhum aviso quando crescesse.
+ * Busca e recorte acontecem no banco, e nao na tela. A busca casa com nome,
+ * descricao e o rotulo do ciclo: "5x2" e o que a coluna mostra, entao e o que a
+ * pessoa digita. A situacao nasce "ativas" (o chip ligado por padrao), e a
+ * contagem do que ela deixou de fora vai para o aviso da lista.
  *
- * A busca casa com nome, descricao e o rotulo do ciclo: "5x2" e o que a coluna
- * mostra, entao e o que a pessoa digita.
- *
- * Paginacao por `offset` (e nao por cursor) porque a tela mostra numero de
- * pagina e total: as duas coisas que cursor nao da. O custo do `offset` cresce
- * com a pagina, e aqui a lista e de cadastro — dezenas de linhas, nao milhoes.
+ * Paginacao por `offset` (e nao por cursor) porque a tela mostra a posicao e o
+ * total: as duas coisas que cursor nao da.
  */
-export async function listarEscalas(busca?: string, pagina = 1): Promise<PaginaDeEscalas> {
+export async function listarEscalas({
+  busca,
+  pagina = 1,
+  situacao = "ativas",
+}: {
+  busca?: string;
+  pagina?: number;
+  situacao?: SituacaoDaLista;
+}): Promise<PaginaDeEscalas> {
   await connection();
 
   const padrao = padraoDeBusca(busca);
 
-  const filtro = padrao
+  const filtroDaBusca = padrao
     ? or(
         ilike(escalas.nome, padrao),
         ilike(escalas.descricao, padrao),
@@ -147,12 +159,19 @@ export async function listarEscalas(busca?: string, pagina = 1): Promise<PaginaD
       )
     : undefined;
 
+  const filtroDaSituacao =
+    situacao === "todas" ? undefined : eq(escalas.ativa, situacao === "ativas");
+  const filtro = and(filtroDaBusca, filtroDaSituacao);
+
   // `count(*)` volta como bigint, que o driver entrega em string; o cast evita
   // que "10" > 9 seja comparacao de texto la na frente.
   const [contagem] = await db
-    .select({ total: sql<number>`cast(count(*) as int)` })
+    .select({
+      total: sql<number>`cast(count(*) filter (where ${filtroDaSituacao ?? sql`true`}) as int)`,
+      fora: sql<number>`cast(count(*) filter (where not (${filtroDaSituacao ?? sql`true`})) as int)`,
+    })
     .from(escalas)
-    .where(filtro);
+    .where(filtroDaBusca);
 
   const total = contagem?.total ?? 0;
   const paginas = Math.max(1, Math.ceil(total / ESCALAS_POR_PAGINA));
@@ -169,8 +188,10 @@ export async function listarEscalas(busca?: string, pagina = 1): Promise<PaginaD
     .limit(ESCALAS_POR_PAGINA)
     .offset((paginaAtual - 1) * ESCALAS_POR_PAGINA);
 
+  const foraPelaSituacao = contagem?.fora ?? 0;
+
   if (linhas.length === 0) {
-    return { escalas: [], total, pagina: paginaAtual, paginas };
+    return { escalas: [], total, pagina: paginaAtual, paginas, foraPelaSituacao };
   }
 
   // Duas consultas em vez de um join: o join repetiria a escala uma vez por dia
@@ -196,6 +217,7 @@ export async function listarEscalas(busca?: string, pagina = 1): Promise<PaginaD
     total,
     pagina: paginaAtual,
     paginas,
+    foraPelaSituacao,
   };
 }
 

@@ -425,46 +425,39 @@ inicioCiclo, ciclo)` recebe o inicio de fora: a mesma 12x36 serve todas as
    turmas, e a coluna com essa data nasce junto do cadastro de funcionarios.
 3. `listarEscalas()` e `obterEscala()` sao um `select` so — o ciclo sao duas
    colunas, entao nao ha tabela filha a juntar. As ativas vem primeiro.
-4. `criarEscala()` / `atualizarEscala()` validam com o mesmo bloco de campos
-   (`camposDaEscala` em `schema.ts`): a edicao acrescenta id e situacao, nunca
-   uma regra diferente.
-5. `virada_turno` nao chega do formulario: e coluna gerada (`saida < entrada`).
-   A tela mostra o efeito antes de gravar chamando `temViradaDeTurno()` do mesmo
-   modulo puro que a UI usa para duracao e rotulos.
+4. `salvarEscala()` cadastra e edita com o mesmo schema (`salvarEscalaSchema`,
+   sobre `camposDaEscala`): dados, ciclo e dias ajustados num envio e numa
+   transacao. A situacao e outra action (`definirSituacaoEscala()`), no "⋯".
+5. `virada_turno` nao chega do formulario: e coluna gerada (`saida < entrada`),
+   e nenhuma tela a mostra — o horario ja diz que a saida e antes da entrada.
 6. Nao ha exclusao. `ativa = false` tira a escala das escolhas novas e a mantem
    disponivel para explicar as jornadas que ja foram interpretadas por ela.
 7. Um dia do ciclo pode fugir do padrao — sair mais cedo, ser meio periodo, ter
    outro intervalo. Esse ajuste vira linha em `escala_excecoes`, presa a
    **posicao no ciclo** (`dia_ciclo`), e nao ao dia da semana: e o ciclo que diz
    o que e dia de trabalho, e a excecao so ajusta um desses dias.
-8. `definirDiasDoCiclo()` recebe **todos** os dias trabalhados, cada um com a
+8. `salvarEscala()` recebe os dias ajustados (`dia-N-*`), cada um com a
    jornada inteira, e grava como excecao apenas os que diferem do padrao
    (`mesmaJornada()`). Devolver um dia aos valores da escala apaga o ajuste — nao
    ha checkbox de "este dia e diferente" a manter em dia com os campos.
-9. Quais dias existem — e quais deles sao de trabalho — vem do banco
-   (`dias_ciclo` + `escala_folgas`), e nao do formulario: campo `dia-6-*`
-   postado na mao num 5x2, ou num dia de folga, e simplesmente ignorado. E
-   encurtar o ciclo (ou marcar como folga um dia que era trabalhado) apaga, na
-   mesma transacao do update, as excecoes que ficaram sem dia a que se referir.
+9. Quais dias existem — e quais deles sao de trabalho — vem do ciclo validado
+   no mesmo envio, e nao dos campos dos dias: `dia-6-*` postado na mao num 5x2,
+   ou num dia de folga, e simplesmente ignorado. As excecoes sao substituidas em
+   bloco, entao encurtar o ciclo leva junto as que ficaram sem dia.
 
-A lista trabalha com dois parametros de URL: `?busca=` (um `<form method="get">`
-em Server Component) e `?pagina=` (links de verdade). `listarEscalas(busca,
-pagina)` faz o filtro e o recorte no banco e devolve `{ escalas, total, pagina,
-paginas }`:
+A lista trabalha com tres parametros de URL — `?busca=` (o campo navega
+enquanto se digita), `?situacao=` (chip, "ativas" por padrao) e `?pagina=` —
+lidos pelo Zod na pagina. `listarEscalas({ busca, situacao, pagina })` faz o
+filtro e o recorte no banco e devolve `{ escalas, total, pagina, paginas,
+foraPelaSituacao }`:
 
 - a busca casa com nome, descricao e o rotulo do ciclo, montado em SQL — "5x2" e
   o que a coluna mostra, entao e o que a pessoa digita. `%` e `_` sao escapados
-  antes de virar `ilike`: sao curingas do LIKE, e buscar "%" devolveria a tabela
-  inteira;
-- a pagina traz dez linhas por `limit/offset`. Offset, e nao cursor, porque a
-  tela mostra numero de pagina e total — as duas coisas que cursor nao da — e a
-  lista e de cadastro, com dezenas de linhas. `count(*)` vem com `cast(... as
-int)`: o driver entrega bigint como string, e "10" > 9 compararia como texto;
-- pagina alem do fim e presa na ultima, entao link velho nao abre tela vazia, e
-  cada link carrega o termo de busca junto.
-
-Estado em URL, e nao em estado de componente: o resultado cabe em um link,
-sobrevive ao recarregar e a tela nao passa a depender de JavaScript.
+  antes de virar `ilike`;
+- a contagem sai de um `count(*) filter (...)` so: quantas atendem a situacao e
+  quantas a busca acharia mas a situacao deixou de fora (o aviso da faixa);
+- a pagina traz 50 linhas por `limit/offset`, com "Em uso" (funcionarios ativos
+  com a escala) numa subconsulta da linha. Pagina alem do fim e presa na ultima.
 
 `regraDoDia(data, inicioCiclo, escala, excecoes)` fecha o modelo: devolve `null`
 em dia de folga e, em dia de trabalho, a excecao daquele dia do ciclo ou o

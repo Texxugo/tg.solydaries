@@ -219,38 +219,8 @@ export const APONTAMENTO_VAZIO: ApontamentoDaFolha = {
   observacao: null,
 };
 
-/**
- * Horas digitadas -> minutos. Aceita `12:30`, `0:45` e horas inteiras (`12`);
- * vazio e zero. `null` para o que nao e hora.
- *
- * **Nao aceita decimal** ("1,5", "1.30") de proposito: na folha "1,30" e lido
- * ora como uma hora e meia, ora como uma hora e trinta, e escolher uma das duas
- * gravaria a outra para metade de quem digita. Com dois pontos nao ha duvida.
- */
-export function lerHoras(texto: string): number | null {
-  const valor = texto.trim();
-
-  if (valor === "") {
-    return 0;
-  }
-
-  const partes = /^(\d{1,3})(?::([0-5]\d))?$/.exec(valor);
-
-  if (!partes) {
-    return null;
-  }
-
-  return Number(partes[1]) * 60 + Number(partes[2] ?? "0");
-}
-
-/** Minutos -> o que o campo mostra (`12:30`). Zero e campo vazio, e nao `0:00`. */
-export function horasParaCampo(minutos: number) {
-  if (minutos === 0) {
-    return "";
-  }
-
-  return `${Math.floor(minutos / 60)}:${String(minutos % 60).padStart(2, "0")}`;
-}
+// As horas digitadas `HH:MM` sao lidas igual em todo o portal.
+export { horasParaCampo, lerHoras } from "@/lib/horas";
 
 /**
  * Percentual digitado -> numero. Aceita virgula ou ponto e ate duas casas

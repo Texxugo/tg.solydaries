@@ -291,13 +291,14 @@ ter e se o turno vira o dia. E contra ela que a marcacao de cada funcionario
 sera interpretada — o que e trabalho previsto, o que e intervalo e o que sobra
 como extra.
 
-| Arquivo                       | Papel                                                  |
-| ----------------------------- | ------------------------------------------------------ |
-| `escalas/jornada.ts`          | ciclo, regra do dia, duracao e virada (modulo puro)    |
-| `escalas/queries.ts`          | `listarEscalas`, `obterEscala`                         |
-| `escalas/actions.ts`          | `criarEscala`, `atualizarEscala`, `definirDiasDoCiclo` |
-| `src/db/schema/escalas.ts`    | `escalas` + `escala_folgas` + `escala_excecoes`        |
-| `src/app/(portal)/escalas/**` | lista, cadastro e edicao                               |
+| Arquivo                       | Papel                                               |
+| ----------------------------- | --------------------------------------------------- |
+| `escalas/jornada.ts`          | ciclo, regra do dia, duracao e virada (modulo puro) |
+| `escalas/queries.ts`          | `listarEscalas`, `obterEscala`                      |
+| `escalas/actions.ts`          | `salvarEscala`, `definirSituacaoEscala`             |
+| `src/db/schema/escalas.ts`    | `escalas` + `escala_folgas` + `escala_excecoes`     |
+| `escalas/components/`         | lista, faixa do ciclo e o formulario unico          |
+| `src/app/(portal)/escalas/**` | lista, cadastro e edicao                            |
 
 Regras:
 
@@ -353,24 +354,39 @@ Regras:
   colunas anulaveis nao existe "herdou ou sobrescreveu?" na hora de interpretar.
   `regraDoDia()` devolve a excecao ou o padrao, e `null` em dia de folga.
 - **Excecao e o que difere, e nao um campo que alguem marca.** O formulario
-  manda todos os dias trabalhados e `definirDiasDoCiclo()` compara com o padrao
+  manda os dias que alguem abriu e mexeu (`dia-N-*`), cada um com a jornada
+  inteira, e `salvarEscala()` compara com o padrao
   (`mesmaJornada()`): dia igual nao vira linha, e devolver o dia ao padrao apaga
   o ajuste. Mesma logica de `virada_turno` — nada que seja consequencia se
   digita.
-- **Busca e pagina moram na URL (`?busca=`, `?pagina=`) e recortam no `select`.**
-  Formulario `method="get"` e links de verdade em Server Components: o resultado
-  e compartilhavel, sobrevive ao recarregar e funciona sem JavaScript. Os dois
-  parametros passam pelo Zod (`buscaEscalasSchema`, `paginaEscalasSchema`) antes
-  de virar consulta, e `%`/`_` sao escapados no termo: sem isso, buscar "%"
-  traria a tabela inteira.
-- **A lista pagina de `ESCALAS_POR_PAGINA` em `ESCALAS_POR_PAGINA` (10) por
-  `offset`**, e nao por cursor: a tela mostra numero de pagina e total, que e
-  justamente o que cursor nao da. Pagina alem do fim cai na ultima (`Math.min`),
-  entao link velho nao vira tela vazia — e o termo de busca viaja em cada link,
-  senao virar a pagina descartaria o filtro sem avisar.
-- **Quantos dias o formulario tem vem do banco, nao do post.** A action le
-  `dias_trabalhados` da escala e so olha os campos `dia-N-*` dentro desse
-  intervalo; campo postado na mao nao inventa um sexto dia num 5x2.
+- **Um formulario so, um Salvar.** Dados, jornada padrao e ciclo vao no mesmo
+  envio e numa transacao (`salvarEscala()`), no cadastro e na edicao: a escala
+  nasce ja com os dias ajustados. A situacao fica fora — desativar e o "⋯" da
+  barra, com confirmacao (`definirSituacaoEscala()`).
+- **O ciclo se edita nos quadradinhos.** Modelos (5x2, 6x1, 12x36, 4x2, 5x1),
+  "Dias no ciclo" com − e +, e um quadradinho por dia: clicar abre o dia
+  (trabalho ou folga e, se trabalho, a jornada dele). Dia ajustado ganha ponto
+  ambar e "Voltar ao padrao". Todo o formulario e controlado — o React reseta o
+  formulario depois da action, e a recusa volta com o que foi digitado.
+- **Intervalo e extras previstas em `H:MM`**, lidos por `lerHoras()` de
+  `src/lib/horas.ts` (a mesma do apontamento); o banco continua em minutos.
+- **Quais dias sao de trabalho vem do ciclo validado, e nao dos campos.** A
+  action so olha `dia-N-*` dos dias de trabalho do ciclo que acabou de validar;
+  campo postado na mao nao inventa um sexto dia num 5x2 nem da horario a uma
+  folga, e dia sem campos segue o padrao.
+- **Busca, situacao e pagina moram na URL (`?busca=`, `?situacao=`,
+  `?pagina=`)** e passam pelo Zod antes de virar consulta; `%`/`_` sao
+  escapados no termo. A busca filtra enquanto se digita (`BuscaDaLista`, com
+  `/` para focar) e por isso depende de JavaScript. A situacao nasce "ativas"
+  (o chip ligado); tirar o chip e `?situacao=todas`, e o canto da faixa diz
+  quantas ficaram de fora.
+- **A lista pagina de 50 em 50 (`ESCALAS_POR_PAGINA`) por `offset`**, e nao por
+  cursor: o rodape mostra "1–50 de 312", que e justamente o que cursor nao da.
+  Pagina alem do fim cai na ultima (`Math.min`), e cada link carrega os filtros.
+- **"Vira o dia" nao aparece na tela.** O horario ja mostra a saida antes da
+  entrada; `virada_turno` continua no banco porque a apuracao a usa.
+- **A coluna "Em uso" conta funcionarios ativos com a escala**, numa subconsulta
+  da propria linha — e o numero que o modal de desativar repete.
 
 ### Funcionarios (quem tem jornada)
 
@@ -2759,4 +2775,6 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-15 | Ajuda removida do sistema (supera 10-01)                                    | unico usuario, que conhece as funcionalidades e nao usa o recurso; simplifica a interface                                                        |
 | 2026-12-15 | Escalas sugeridas pelo ponto removidas (supera 09-30)                       | decisao do usuario: nao usa o recurso; a escala se define em lote ou na ficha                                                                    |
 | 2026-12-15 | Consulta de competencia por usuario, ligada por toggle (supera 09-21)       | a pessoa trabalha dias no periodo anterior; perder a consulta a cada login obrigava a religar, e a faixa ambar ja avisa que ela esta ligada      |
+| 2026-12-15 | Escala num formulario so, com o ciclo em quadradinhos (supera 09-04)        | dados e dias em telas separadas obrigavam a salvar duas vezes, e a escala nova nascia sem os dias ajustados; os quadradinhos mostram o padrao    |
+| 2026-12-15 | Listas com busca ao digitar, chips na URL e 50 por pagina                   | o filtro por formulario pedia um clique a cada busca; o estado continua na URL, mas o filtro passa a depender de JavaScript                      |
 | 2026-12-15 | Inicio como painel das filas, igual para todos                              | a home listava areas; o menu ja navega, e o que faltava era ver o que pede resolucao hoje                                                        |
