@@ -543,6 +543,7 @@ Abre no clique do cartão ou em "Adicionar função":
 Quadro "Cadastros › Eventos (lista e painel)" no protótipo. Eram três telas —
 lista com busca, e cadastro e edição em páginas próprias com cartão, "Voltar" e
 textos de ajuda — para um catálogo de umas quinze siglas que se mexe pouco.
+**Implementada em 2026-12-15.**
 
 **Lista**
 

@@ -28,7 +28,7 @@ const ROTULOS_COR: Record<EventoCor, string> = {
   cinza: "Cinza",
   verde: "Verde",
   azul: "Azul",
-  ambar: "Ambar",
+  ambar: "Âmbar",
   vermelho: "Vermelho",
   roxo: "Roxo",
 };
@@ -48,35 +48,20 @@ export function classesDaCor(cor: EventoCor) {
 
 /**
  * O que cada natureza quer dizer, e o que ela faz com o dia na hora de somar o
- * rodape da grade. A descricao aparece no formulario porque a escolha e o unico
- * campo do cadastro que muda o **numero** que a tela mostra depois.
+ * rodape da grade. O efeito aparece na linha de secao da lista e embaixo da
+ * escolha no painel, porque a natureza e o unico campo do cadastro que muda o
+ * **numero** que a tela mostra depois.
+ *
+ * A ordem do objeto e a ordem da lista: Outro por ultimo, porque e o que menos
+ * se usa e o unico que nao mexe em contagem nenhuma.
  */
-const NATUREZAS: Record<EventoNatureza, { rotulo: string; descricao: string }> = {
-  trabalho: {
-    rotulo: "Trabalho",
-    descricao: "O dia conta como trabalhado. E o D, o N e qualquer cobertura efetiva.",
-  },
-  folga: {
-    rotulo: "Folga",
-    descricao: "Dia sem jornada prevista. Nao entra na contagem de trabalho nem na de falta.",
-  },
-  falta: {
-    rotulo: "Falta",
-    descricao: "Havia jornada prevista e ninguem cobriu. E o que a grade destaca como pendencia.",
-  },
-  afastamento: {
-    rotulo: "Afastamento",
-    descricao: "Ferias, atestado, INSS: a pessoa esta fora e o dia esta explicado.",
-  },
-  outro: {
-    rotulo: "Outro",
-    descricao: "Marca o dia sem afetar nenhuma contagem — treinamento, integracao, deslocamento.",
-  },
-  troca: {
-    rotulo: "Troca",
-    descricao:
-      "Inverte o previsto: conta como trabalho na folga prevista e como folga no dia de trabalho previsto. E a troca interna entre dois colegas.",
-  },
+const NATUREZAS: Record<EventoNatureza, { rotulo: string; efeito: string }> = {
+  trabalho: { rotulo: "Trabalho", efeito: "conta como dia trabalhado" },
+  folga: { rotulo: "Folga", efeito: "não entra em trabalho nem em falta" },
+  falta: { rotulo: "Falta", efeito: "havia jornada e ninguém cobriu" },
+  afastamento: { rotulo: "Afastamento", efeito: "férias, atestado, INSS: o dia está explicado" },
+  troca: { rotulo: "Troca", efeito: "inverte o previsto do dia" },
+  outro: { rotulo: "Outro", efeito: "marca o dia sem mexer em contagem nenhuma" },
 };
 
 export const NATUREZAS_EVENTO = (Object.keys(NATUREZAS) as EventoNatureza[]).map((id) => ({

@@ -25,6 +25,17 @@ export type EventoResumo = {
   ativo: boolean;
 };
 
+/** O evento que hoje e o padrao de uma natureza: o que o painel avisa que vai trocar. */
+export type PadraoDaNatureza = { id: string; codigo: string; rotulo: string };
+
+export type ListaDeEventos = {
+  eventos: EventoResumo[];
+  /** Quantos o chip de situacao deixou de fora. */
+  foraPelaSituacao: number;
+  /** O padrao ativo de cada natureza, independente do recorte da tela. */
+  padroes: Partial<Record<EventoNatureza, PadraoDaNatureza>>;
+};
+
 /**
  * O recorte que a grade carrega para desenhar e interpretar as celulas. Mora
  * aqui, e nao em `preenchimento/`, pelo mesmo motivo de `EscalaParaAtribuicao`:
@@ -62,8 +73,6 @@ export type ValoresDoEvento = {
   padrao: boolean;
 };
 
-export type ErrosDoEvento = Partial<Record<keyof ValoresDoEvento, string[]>>;
-
 export type CriarEventoState = {
   status: "idle" | "success" | "error";
   mensagem?: string;
@@ -71,15 +80,11 @@ export type CriarEventoState = {
   valores?: ValoresDoEvento;
 };
 
-export const estadoInicialCriarEvento: CriarEventoState = { status: "idle" };
-
 export type AtualizarEventoState = {
   status: "idle" | "success" | "error";
   mensagem?: string;
   erros?: Partial<Record<keyof AtualizarEventoInput, string[]>>;
 };
-
-export const estadoInicialAtualizarEvento: AtualizarEventoState = { status: "idle" };
 
 /** Rota da area de eventos. */
 export const ROTA_EVENTOS = "/eventos";

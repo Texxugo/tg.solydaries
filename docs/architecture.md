@@ -147,8 +147,9 @@ src/
       busca.ts                 # busca de funcionario do responsavel e do grupo ("use server")
       schema.ts  types.ts  queries.ts  actions.ts  components/
     eventos/
-      cores.ts                 # cor e natureza de cada evento (modulo puro)
-      schema.ts  types.ts  queries.ts  actions.ts  components/
+      cores.ts                 # cor, natureza e o efeito de cada uma (modulo puro)
+      schema.ts  types.ts  queries.ts  actions.ts
+      components/              # lista agrupada por natureza + painel do evento
     preenchimento/
       grade.ts                 # dias do periodo, chave da celula e totais (modulo puro)
       previsto.ts              # vigencias, turmas e derivacao do previsto (modulo puro)

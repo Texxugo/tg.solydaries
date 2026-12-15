@@ -1009,10 +1009,10 @@ Regras:
 | `src/db/schema/postos.ts`     | `postos` + `funcoes_posto` + `funcao_ciclos` (vigencias)         |
 | `eventos/cores.ts`            | cor e natureza de cada evento (modulo puro)                      |
 | `eventos/queries.ts`          | `listarEventos`, `listarEventosAtivos`                           |
-| `src/db/schema/postos.ts`     | `postos` + `funcoes_posto`                                       |
+| `components/painel-do-evento` | cadastro e edicao do evento, no painel lateral sobre a lista     |
 | `src/db/schema/eventos.ts`    | `eventos` + enums `evento_natureza` e `evento_cor`               |
 | `src/app/(portal)/postos/**`  | lista, cadastro e as funcoes de cada posto                       |
-| `src/app/(portal)/eventos/**` | lista e cadastro das siglas                                      |
+| `src/app/(portal)/eventos`    | a lista, agrupada por natureza, com o painel                     |
 
 Regras:
 
@@ -1067,6 +1067,18 @@ Regras:
   unico. Marcar um novo desmarca o anterior na mesma transacao — mesmo arranjo
   de `abrirCompetencia()`: quando so pode existir um, trocar qual e ele e a
   operacao que a pessoa quis fazer, e recusar obrigaria a editar dois cadastros.
+- **Eventos sao uma tela so**: a lista agrupada por natureza (Trabalho, Folga,
+  Falta, Afastamento, Troca e Outro, cada grupo com o efeito na contagem) e o
+  cadastro e a edicao num painel lateral, sem rotas proprias. Sem busca e sem
+  paginacao: o catalogo cabe numa tela. `?situacao=` (Ativos por padrao, fora
+  da URL) e recortado em memoria, porque `listarEventos()` le tudo para achar o
+  padrao ativo de cada natureza — o aviso ambar "Sem padrao de Folga" e a frase
+  do painel ("Hoje o padrao e D: passa a ser este") saem da mesma leitura.
+- **O painel envia o `FormData` montado a mao**, com todos os campos
+  controlados: com `<form action>`, o reset depois da action passaria pelo
+  `onCheckedChange` do checkbox do Radix e a recusa desmarcaria o que se acabou
+  de marcar. O "Ativo" virou Desativar/Reativar no rodape, e as actions nao
+  mudaram. Trocar a natureza desmarca o padrao.
 - **A lista de postos nao pagina**: e a operacao inteira, e quem monta a escala
   precisa ver todos. Busca e `?situacao=` na URL (Ativos por padrao, fora da
   URL). Cada linha diz as funcoes ("4 · Portaria, Lider..."), o responsavel (em
@@ -2836,3 +2848,4 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-15 | Nomes com iniciais maiusculas so na exibicao (`nomeParaExibir`)             | a folha manda tudo em maiusculas; o banco guarda como veio para a importacao comparar e as exportacoes seguirem a folha                          |
 | 2026-12-15 | Ficha do posto sem abas, funcao em painel lateral (supera 09-07 e 09-10)    | as abas separavam o que se confere junto; o cartao com a faixa responde o contrato sem abrir nada, e o painel junta dados e vigencias            |
 | 2026-12-15 | Situacao do posto fora de `atualizarPosto()`, no "⋯" da barra               | o bloco lateral salva campo a campo; um `ativo` que ele nao desenha chegaria ausente e desativaria o posto                                       |
+| 2026-12-15 | Eventos numa tela so: lista por natureza e painel lateral                   | catalogo de quinze siglas que se mexe pouco; tres telas com cartao e "Voltar" para editar uma cor e o mesmo gesto da lista                       |

@@ -24,7 +24,7 @@ import type { AtualizarEventoState, CriarEventoState, ValoresDoEvento } from "./
 
 const AREA = "eventos" as const;
 
-const FALHA_GENERICA = "Nao foi possivel concluir a operacao. Tente novamente.";
+const FALHA_GENERICA = "Não foi possível concluir a operação. Tente novamente.";
 
 type Transacao = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -36,9 +36,9 @@ type Transacao = Parameters<Parameters<typeof db.transaction>[0]>[0];
 function erroDeUnicidade(erro: unknown) {
   switch (restricaoViolada(erro)) {
     case "eventos_codigo_unico":
-      return { codigo: ["Ja existe um evento com esta sigla"] };
+      return { codigo: ["Já existe um evento com esta sigla"] };
     case "eventos_rotulo_unico":
-      return { rotulo: ["Ja existe um evento com este nome"] };
+      return { rotulo: ["Já existe um evento com este nome"] };
     default:
       return null;
   }
@@ -174,5 +174,10 @@ export async function atualizarEvento(
 
   refresh();
 
-  return { status: "success", mensagem: `Evento ${evento.codigo} atualizado.` };
+  return {
+    status: "success",
+    mensagem: evento.ativo
+      ? `Evento ${evento.codigo} salvo.`
+      : `Evento ${evento.codigo} desativado.`,
+  };
 }
