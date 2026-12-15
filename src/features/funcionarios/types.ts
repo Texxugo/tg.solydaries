@@ -1,9 +1,13 @@
+import type { AfastamentoTipo } from "@/db/schema";
+
 import type { PeriodoDeAfastamento } from "./afastamentos";
 import type { LinhaRecusada } from "./planilha";
 import type {
   AtualizarFuncionarioInput,
   CriarFuncionarioInput,
+  CADASTROS_DA_LISTA,
   DefinirJornadaInput,
+  DefinirTelefoneInput,
   RegistrarAfastamentoInput,
 } from "./schema";
 
@@ -21,7 +25,7 @@ export const AREA_FUNCIONARIOS = "funcionarios" as const;
 export const ROTA_FUNCIONARIOS = "/funcionarios";
 
 /** Quantos funcionarios cabem em uma pagina da lista. */
-export const FUNCIONARIOS_POR_PAGINA = 20;
+export const FUNCIONARIOS_POR_PAGINA = 50;
 
 /** Empresa como as telas a enxergam. */
 export type EmpresaResumo = {
@@ -71,54 +75,29 @@ export type FuncionarioResumo = {
   /** `null` enquanto ninguem definiu a jornada desta pessoa. */
   escala: AtribuicaoDeEscala | null;
   ativo: boolean;
+  /** O afastamento lancado que cobre hoje, se houver — o selo da lista. */
+  afastamentoHoje: AfastamentoTipo | null;
 };
 
+export type CadastroDaLista = (typeof CADASTROS_DA_LISTA)[number];
+
 /**
- * Os filtros da lista, todos vindos da URL. Ficam juntos num tipo so porque
- * viajam juntos: cada link da paginacao precisa carregar os outros tres, senao
- * virar a pagina descartaria o filtro sem avisar.
+ * Os filtros da lista, todos vindos da URL (`?busca=`, `?cadastro=`,
+ * `?empresa=`, `?situacao=`, `?escala=`, `?pagina=`). Os links da tela sao
+ * montados por `hrefDaLista()`, que carrega os outros parametros junto.
  */
 export type FiltrosDeFuncionarios = {
   busca: string;
+  /** "ativos" e o padrao. */
+  cadastro: CadastroDaLista;
   /** `null` = todas as empresas. */
   empresaId: string | null;
-  /** So quem ainda esta sem escala definida — a fila de trabalho da tela. */
-  pendentes: boolean;
+  /** Codigo da folha; `null` = todas. */
+  situacao: number | null;
+  /** Id de uma escala, `sem` (a fila de trabalho) ou `null` = todas. */
+  escala: string | null;
   pagina: number;
 };
-
-/**
- * A URL da lista com estes filtros. Um lugar so para monta-la porque todo link
- * da tela precisa carregar os filtros dos outros: virar a pagina sem levar a
- * busca, ou desligar as pendencias descartando a empresa, seria perder um
- * filtro sem avisar.
- *
- * O que e padrao fica de fora dos parametros — a primeira pagina, sem filtro, e
- * a URL limpa.
- */
-export function hrefDosFuncionarios(filtros: FiltrosDeFuncionarios) {
-  const parametros = new URLSearchParams();
-
-  if (filtros.busca) {
-    parametros.set("busca", filtros.busca);
-  }
-
-  if (filtros.empresaId) {
-    parametros.set("empresa", filtros.empresaId);
-  }
-
-  if (filtros.pendentes) {
-    parametros.set("pendentes", "1");
-  }
-
-  if (filtros.pagina > 1) {
-    parametros.set("pagina", String(filtros.pagina));
-  }
-
-  const consulta = parametros.toString();
-
-  return consulta ? `${ROTA_FUNCIONARIOS}?${consulta}` : ROTA_FUNCIONARIOS;
-}
 
 /** Uma pagina da lista: as linhas e o que a navegacao precisa saber. */
 export type PaginaDeFuncionarios = {
@@ -127,7 +106,7 @@ export type PaginaDeFuncionarios = {
   total: number;
   pagina: number;
   paginas: number;
-  /** Quantos estao sem escala no cadastro inteiro, independente do filtro. */
+  /** Quantos ativos estao sem escala no cadastro inteiro, independente do filtro. */
   semEscala: number;
 };
 
@@ -184,6 +163,23 @@ export type DefinirJornadaState = {
 };
 
 export const estadoInicialDefinirJornada: DefinirJornadaState = { status: "idle" };
+
+/** O WhatsApp, no mesmo bloco lateral da jornada. */
+export type DefinirTelefoneState = {
+  status: "idle" | "success" | "error";
+  mensagem?: string;
+  erros?: Partial<Record<keyof DefinirTelefoneInput, string[]>>;
+};
+
+export const estadoInicialDefinirTelefone: DefinirTelefoneState = { status: "idle" };
+
+/** Desativar ou reativar a pessoa, pelo "⋯" da ficha. */
+export type DefinirAtivoState = {
+  status: "idle" | "success" | "error";
+  mensagem?: string;
+};
+
+export const estadoInicialDefinirAtivo: DefinirAtivoState = { status: "idle" };
 
 /**
  * A atribuicao em lote nao tem erro por campo: os tres campos vivem juntos numa

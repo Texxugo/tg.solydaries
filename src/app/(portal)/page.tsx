@@ -179,7 +179,7 @@ export default async function Inicio() {
     cartoes.push({
       id: "sem-escala",
       titulo: "Sem escala",
-      href: "/funcionarios?pendentes=1",
+      href: "/funcionarios?escala=sem",
       numero: semEscala,
       unidade: semEscala === 1 ? "funcionário" : "funcionários",
     });

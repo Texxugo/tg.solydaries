@@ -394,34 +394,49 @@ A escala diz o **padrao** da jornada; o funcionario diz **de quem** e a partir d
 **quando**. Sao os dois campos que fecham o modelo comecado em escalas — sem
 eles `ehDiaTrabalhado()` nao tem ancora.
 
-| Arquivo                            | Papel                                                                                                  |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `funcionarios/cpf.ts`              | normalizacao e digitos verificadores (modulo puro)                                                     |
-| `funcionarios/situacoes.ts`        | catalogo das situacoes da folha (modulo puro)                                                          |
-| `funcionarios/telefone.ts`         | normalizacao, conferencia e formatacao do WhatsApp (modulo puro)                                       |
-| `funcionarios/planilha.ts`         | leitura do relatorio: celulas -> funcionarios (puro)                                                   |
-| `funcionarios/importacao.ts`       | plano da carga: criar, atualizar, recusar (puro)                                                       |
-| `funcionarios/xlsx.ts`             | leitor minimo de `.xlsx` (ZIP + XML), `server-only`                                                    |
-| `funcionarios/queries.ts`          | `listarFuncionarios`, `obterFuncionario`, `listarEmpresas`                                             |
-| `funcionarios/actions.ts`          | `criarFuncionario`, `atualizarFuncionario`, `definirJornada`, `atribuirEscala`, `importarFuncionarios` |
-| `src/db/schema/funcionarios.ts`    | `empresas` + `funcionarios`                                                                            |
-| `src/app/(portal)/funcionarios/**` | lista, cadastro, importacao e edicao                                                                   |
+| Arquivo                            | Papel                                                                                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `funcionarios/cpf.ts`              | normalizacao e digitos verificadores (modulo puro)                                                                            |
+| `funcionarios/situacoes.ts`        | catalogo das situacoes da folha (modulo puro)                                                                                 |
+| `funcionarios/telefone.ts`         | normalizacao, conferencia e formatacao do WhatsApp (modulo puro)                                                              |
+| `funcionarios/planilha.ts`         | leitura do relatorio: celulas -> funcionarios (puro)                                                                          |
+| `funcionarios/importacao.ts`       | plano da carga: criar, atualizar, recusar (puro)                                                                              |
+| `funcionarios/xlsx.ts`             | leitor minimo de `.xlsx` (ZIP + XML), `server-only`                                                                           |
+| `funcionarios/selo.ts`             | o selo ao lado do nome: Inativo, afastamento de hoje, situacao (puro)                                                         |
+| `funcionarios/queries.ts`          | `listarFuncionarios`, `obterFuncionario`, `listarEmpresas`, `situacoesNoCadastro`                                             |
+| `funcionarios/actions.ts`          | `criar`/`atualizarFuncionario`, `definirJornada`, `definirTelefone`, `definirAtivo`, `atribuirEscala`, `importarFuncionarios` |
+| `components/lista-funcionarios`    | a lista, as caixas de selecao e o modal da atribuicao em lote                                                                 |
+| `components/importar-funcionarios` | o modal da importacao: arquivo, previa em abas e resultado                                                                    |
+| `components/ficha-funcionario`     | a ficha e o cadastro novo: dados da folha, Salvar na barra, "⋯"                                                               |
+| `components/jornada-e-contato`     | o bloco lateral que salva ao alterar: escala, inicio do ciclo, WhatsApp                                                       |
+| `components/afastamentos`          | a tabela da ficha e o painel lateral de registrar                                                                             |
+| `src/lib/nome.ts`                  | `nomeParaExibir()`: iniciais maiusculas so na tela (puro)                                                                     |
+| `src/db/schema/funcionarios.ts`    | `empresas` + `funcionarios`                                                                                                   |
+| `src/app/(portal)/funcionarios/**` | lista (com a importacao em modal), cadastro e ficha                                                                           |
 
 Regras:
 
-- **Dados e jornada sao telas separadas, com actions separadas.** Na edicao sao
-  duas **abas** com formularios independentes — `atualizarFuncionario()` para o
-  que vem da folha e `definirJornada()` para escala e inicio de ciclo (mesmo
-  arranjo da tela de editar escala, com dados e dias do ciclo). Nao e so
-  arrumacao — e nem so apresentacao: com uma action so, salvar uma correcao de cargo reenviaria a
-  jornada, e um campo que o formulario por acaso nao desenhasse chegaria vazio,
-  **apagando a escala de quem ja tinha uma**. No cadastro os dois vao no mesmo
-  envio (nao ha a quem atribuir jornada antes de a pessoa existir), mas em
-  secoes distintas.
+- **Dados da folha e jornada sao actions separadas.** A ficha e uma pagina so,
+  sem abas e sem cartoes: na coluna principal o formulario **Dados da folha**
+  (`atualizarFuncionario()`, Salvar na barra, Ctrl+Enter) e os afastamentos; ao
+  lado, o bloco **Jornada e contato**, que grava a cada alteracao
+  (`definirJornada()` e `definirTelefone()`, sem botao). Nao e so apresentacao:
+  com uma action so, salvar uma correcao de cargo reenviaria a jornada, e um
+  campo que o formulario por acaso nao desenhasse chegaria vazio, **apagando a
+  escala de quem ja tinha uma**. No cadastro novo os dois vao no mesmo envio (nao
+  ha a quem gravar antes de a pessoa existir): o bloco lateral fica dentro do
+  formulario, e salvar leva para a ficha.
+- **O bloco lateral so grava a jornada inteira.** Escolher a escala sem o inicio
+  destaca o campo do inicio e espera; tirar a escala tira o inicio junto. Abaixo
+  deles, "Hoje: dia de trabalho · dia 2 de 7 do ciclo", calculado na tela com o
+  `hoje` do servidor.
+- **Desativar e reativar sao o "⋯" da barra** (`definirAtivo()`), com
+  confirmacao para desativar. Saiu do formulario dos dados: nao e dado da folha.
 - **Ferias, atestado e INSS sao periodos, e nao a `situacao` da folha.** A
   folha manda a foto de hoje ("9 = Ferias"); `afastamentos` guarda o intervalo,
-  com inicio e fim, que e do que a apuracao precisa. Terceira aba do cadastro,
-  ao lado de dados e jornada.
+  com inicio e fim, que e do que a apuracao precisa. Na ficha e uma tabela,
+  com o atual marcado "Em curso"; registrar abre o painel lateral, e remover
+  pede confirmacao.
 - **O afastamento nao pertence a competencia.** Um INSS atravessa meses, e
   prende-lo a um periodo o faria sumir justo enquanto ainda vale. A apuracao
   cruza por **data** (`afastamentosNaJanela`), e nao por competencia — ao
@@ -440,15 +455,33 @@ Regras:
   "Relacao de Empregados" nao traz numero nenhum, entao ele nasce no portal e a
   importacao nunca o toca — nem para preencher, nem para apagar, exatamente como
   `escala_id` e `inicio_ciclo`. E ele que destrava o contato pela tela de
-  pendencias; quem esta sem numero aparece como "sem telefone" no painel.
+  pendencias; quem esta sem numero aparece como "sem telefone" no painel. Por
+  isso mora no bloco lateral da ficha, ao lado da jornada, com action propria
+  (`definirTelefone()`), e nao no formulario dos dados da folha.
 - **`definirJornada()` aceita o par vazio.** E como se tira uma escala atribuida
   por engano; sem isso, a unica saida seria o banco.
-- **As abas usam `forceMount` + `data-[state=inactive]:hidden`.** As duas coisas
-  sao necessarias: sem `forceMount` o Radix desmonta a aba escondida e o que
-  estivesse digitado e nao salvo se perde ao dar uma olhada na outra; **com**
-  `forceMount` esta versao do Radix nao marca `hidden`, e os dois paineis
-  apareceriam empilhados. Os dois `<form>` convivem no DOM sem se misturar,
-  porque cada campo pertence ao seu.
+- **A lista: busca e chips na URL, 50 por pagina.** `?busca=`, `?cadastro=`
+  (Ativos por padrao, fora da URL), `?empresa=`, `?situacao=` (so as situacoes
+  que existem no cadastro, com a contagem) e `?escala=` (id ou `sem`). O
+  `?pendentes=1` antigo vale como `?escala=sem`. Uma linha por pessoa: nome com
+  selo so quando foge do normal (`seloDoFuncionario()`), matricula, empresa,
+  cargo, escala ("Sem escala" em ambar) e Hoje. CPF e admissao ficam na ficha; o
+  CPF continua valendo na busca.
+- **A atribuicao em lote so aparece com selecao.** Marcar alguem faz surgir o
+  rodape "N selecionados · Atribuir escala…", que abre o modal; ele diz quantos
+  dos marcados ja tem escala e vao trocar. A selecao vale para a pagina na tela
+  (a lista remonta com os filtros).
+- **A importacao e um modal sobre a lista** ("⋯" da barra), e nao uma rota:
+  escolher o arquivo ja confere; a previa mostra Recusadas, Cadastrar, Atualizar
+  e Sem mudanca em abas, e abre em Recusadas quando ha recusa; o fim oferece
+  "Definir a escala de quem entrou" (`?escala=sem`). O envio monta o `FormData`
+  a mao com o arquivo guardado no estado, entao o reset do formulario depois da
+  action nao o apaga.
+- **Nome, empresa e cargo aparecem com iniciais maiusculas** (`nomeParaExibir()`,
+  em `src/lib/nome.ts`): preposicoes minusculas, siglas e palavras sem vogal
+  ("LC", "GP01") em maiusculas. So a tela muda — o banco guarda como a folha
+  mandou, e as exportacoes seguem a folha. As outras telas passam a usar a funcao
+  conforme sao refeitas.
 - **Funcionario e cadastro, nao dado datado: nao pertence a competencia.**
   Nenhuma query da feature chama `competenciaEmVigor()`, pelo mesmo motivo das
   escalas — ninguem e recontratado ao virar o periodo.
@@ -459,7 +492,8 @@ Regras:
   dois campos que a tela teria de combinar.
 - **Os dois sao anulaveis de proposito.** O relatorio da folha traz centenas de
   pessoas e nenhuma escala; obrigar travaria a importacao. Quem esta sem escala
-  vira fila de trabalho — a lista conta e `?pendentes=1` isola.
+  vira fila de trabalho — a lista conta ("N sem escala", so ativos) e
+  `?escala=sem` isola.
 - **O inicio de ciclo e o que separa as turmas.** Mesma 12x36, um dia de
   diferenca no inicio, e uma turma trabalha quando a outra folga. Por isso a
   atribuicao em lote e por turma, e nao por escala.
@@ -613,7 +647,7 @@ Regras:
   **cadastro**, e logo depois de uma importacao da folha e a maioria do cadastro
   (303 de 314, no primeiro periodo). Na frente, enterraria as pendencias de ponto
   sob centenas de linhas de tracos. A fila deles tem lugar proprio: o filtro de
-  status aqui e `?pendentes=1` em Funcionarios.
+  status aqui e `?escala=sem` em Funcionarios.
 
 ### Importacao do relatorio de marcacoes
 
@@ -2257,8 +2291,8 @@ Regras:
   mesma consequencia: ela sai de `saida < entrada` e nao entra em `insert`/`update`.
 - **React reseta o formulario depois de toda Server Action**, e num
   `input[type=file]` isso apaga a escolha — nenhum navegador deixa repovoar o
-  campo por valor. A tela de importacao guarda o arquivo num `ref` e o devolve ao
-  campo a cada resposta; sem isso o botao de confirmar envia vazio e a `required`
+  campo por valor. A importacao de marcacoes guarda o arquivo num `ref` e o devolve ao
+  campo a cada resposta (a de funcionarios monta o `FormData` a mao); sem isso o botao de confirmar envia vazio e a `required`
   bloqueia o envio **em silencio**, sem nenhum erro na tela.
 - **O leitor de `.xlsx` e proprio** (`funcionarios/xlsx.ts`) e cobre so o que o
   relatorio usa: ZIP sem ZIP64, `deflate`, primeira aba, sem estilos. Data chega
@@ -2778,3 +2812,6 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-15 | Escala num formulario so, com o ciclo em quadradinhos (supera 09-04)        | dados e dias em telas separadas obrigavam a salvar duas vezes, e a escala nova nascia sem os dias ajustados; os quadradinhos mostram o padrao    |
 | 2026-12-15 | Listas com busca ao digitar, chips na URL e 50 por pagina                   | o filtro por formulario pedia um clique a cada busca; o estado continua na URL, mas o filtro passa a depender de JavaScript                      |
 | 2026-12-15 | Inicio como painel das filas, igual para todos                              | a home listava areas; o menu ja navega, e o que faltava era ver o que pede resolucao hoje                                                        |
+| 2026-12-15 | Ficha do funcionario sem abas, com jornada e contato salvando ao alterar    | dados da folha e jornada continuam actions separadas; o bloco lateral e o que so o portal preenche, e as abas escondiam o que se confere junto   |
+| 2026-12-15 | Importacao da folha em modal, com a previa em abas                          | e gesto mensal e curto, e nao tela a que se volta; escolher o arquivo ja confere                                                                 |
+| 2026-12-15 | Nomes com iniciais maiusculas so na exibicao (`nomeParaExibir`)             | a folha manda tudo em maiusculas; o banco guarda como veio para a importacao comparar e as exportacoes seguirem a folha                          |

@@ -371,6 +371,8 @@ protótipo. **Implementada em 2026-12-15.**
 
 ### Funcionários
 
+**Implementada em 2026-12-15.**
+
 Quadros "Cadastros › Funcionários (lista)" e "Cadastros › Funcionários ›
 ficha" no protótipo. O problema era ruído: a lista mostrava tudo o tempo todo,
 a ficha empilhava abas, cartões e títulos repetidos, e as subtelas entravam

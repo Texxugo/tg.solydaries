@@ -56,10 +56,9 @@ src/
         nova/page.tsx          # cadastro
         [id]/page.tsx          # horarios, ciclo, dias do ciclo, extras e situacao
       funcionarios/            # quem tem jornada (area "funcionarios")
-        page.tsx               # lista, filtros e atribuicao de escala em lote
-        novo/page.tsx          # cadastro manual
-        importar/page.tsx      # carga do relatorio da folha (.xlsx), com previa
-        [id]/page.tsx          # dados da folha, escala, inicio de ciclo e jornada de hoje
+        page.tsx               # lista com chips, selecao, lote e a importacao (modal)
+        novo/page.tsx          # cadastro manual, mesma pagina da ficha
+        [id]/page.tsx          # dados da folha, afastamentos e o bloco jornada e contato
       ponto/                   # analise de ponto (area "ponto")
         page.tsx               # conferencia da competencia: uma linha por funcionario
         importar/page.tsx      # carga do relatorio de marcacoes (.txt), com previa
@@ -117,6 +116,7 @@ src/
       planilha.ts              # leitura do relatorio: celulas -> funcionarios (modulo puro)
       importacao.ts            # plano da carga: criar, atualizar, recusar (modulo puro)
       xlsx.ts                  # leitor minimo de .xlsx (ZIP + XML), server-only
+      selo.ts                  # o selo ao lado do nome (modulo puro)
       schema.ts  types.ts  queries.ts  actions.ts  components/
     ponto/
       relatorio.ts             # leitura do TXT do relogio: linhas -> batidas (modulo puro)
@@ -215,6 +215,9 @@ src/
     use-mobile.ts              # shadcn, reescrito com useSyncExternalStore
   lib/
     env.ts                     # validacao Zod das variaveis de ambiente
+    horas.ts                   # H:MM <-> minutos (escalas, apontamentos)
+    nome.ts                    # nomeParaExibir(): iniciais maiusculas so na tela
+    url.ts                     # hrefDaLista(): links das listas carregando os filtros
     postgres.ts                # reconhecimento de erro do Postgres (unique_violation)
     senha.ts                   # hash scrypt + senha provisoria (compartilhados com o seed)
     utils.ts                   # cn() do shadcn
@@ -488,11 +491,12 @@ escalas:
    dois campos anulaveis que a tela teria de combinar.
 2. Os dois sao **anulaveis** de proposito. O relatorio da folha traz centenas de
    pessoas e nenhuma escala; travar o cadastro por isso impediria a importacao
-   de terminar. Quem esta sem escala vira fila de trabalho: a lista conta
-   (`?pendentes=1`) e o filtro isola.
+   de terminar. Quem esta sem escala vira fila de trabalho: a lista conta os
+   ativos sem escala ("N sem escala", a direita da faixa de filtros) e
+   `?escala=sem` isola. O `?pendentes=1` antigo e lido como `?escala=sem`.
 3. Com o par preenchido, `ehDiaTrabalhado(hoje, inicioCiclo, escala)` e
    `diaDoCiclo(...)` — de `escalas/jornada.ts` — respondem por cada dia. A lista
-   e a tela de edicao mostram isso para hoje: e a unica forma de conferir a
+   (coluna Hoje) e o bloco "Jornada e contato" da ficha mostram isso para hoje: e a unica forma de conferir a
    atribuicao sem esperar a folha do mes, e e o que separa a turma A da turma B
    de um 12x36 (mesma escala, inicio de ciclo com um dia de diferenca).
 4. `hoje` e calculado no **servidor** (`hojeNoPortal()`, em
@@ -505,9 +509,10 @@ escalas:
 6. A matricula e unica **por empresa** (`unique (empresa_id, lower(matricula))`).
    Nao ha indice separado para `empresa_id`: o unico ja o cobre, por ser a coluna
    mais a esquerda.
-7. `atribuirEscala()` grava o mesmo par para varios de uma vez — os checkboxes da
-   lista compartilham `name="funcionarios"` e chegam por `getAll()`, como as
-   areas em `acessos`. E o caminho normal depois de uma importacao.
+7. `atribuirEscala()` grava o mesmo par para varios de uma vez. As caixas da
+   lista so guardam a selecao no estado; o modal "Atribuir escala…" (que so
+   aparece com alguem marcado) manda um `input[type=hidden] name="funcionarios"`
+   por pessoa, lidos por `getAll()`. E o caminho normal depois de uma importacao.
 8. Escolher a escala — na edicao individual e no lote — passa por `CampoEscala`
    (`escalas/components/`): um combobox com a busca **dentro** da lista, sobre o
    `Popover` do Radix (que ja vem no pacote `radix-ui` instalado, entao nao
@@ -534,8 +539,20 @@ escalas:
     identifica a escala. A linha que devolve ao estado vazio e um item da lista,
     e nao um botao a parte, para que o teclado a alcance; ela some quando ha
     termo digitado, que e quando ninguem esta procurando por ela.
-12. Como as escalas, funcionario nao e apagado: `ativo = false`. E `ativo` e
-    independente de `situacao` — quem esta de ferias segue ativo no portal.
+12. Como as escalas, funcionario nao e apagado: `ativo = false`, pelo "⋯" da
+    ficha (`definirAtivo()`). E `ativo` e independente de `situacao` — quem esta
+    de ferias segue ativo no portal.
+13. A ficha e uma pagina so. `atualizarFuncionario()` grava os dados da folha
+    (Salvar na barra); o bloco lateral chama `definirJornada()` quando a escala
+    ou o inicio mudam — e so com os dois preenchidos, ou os dois vazios — e
+    `definirTelefone()` quando o WhatsApp perde o foco com outro numero. O
+    `CampoEscala` ganhou `aoMudar` para isso; o valor continua viajando no
+    `input[type=hidden]` no cadastro novo, em que o bloco esta dentro do
+    formulario.
+14. `obterFuncionario()` e `listarFuncionarios()` trazem `afastamentoHoje`, numa
+    subconsulta da propria linha: e o selo ao lado do nome (`seloDoFuncionario()`
+    — Inativo, o afastamento que cobre hoje, ou a situacao da folha quando nao e
+    "Trabalhando").
 
 ### Importacao do relatorio da folha
 
@@ -597,10 +614,11 @@ LTDA") e nao tem coluna Situacao nenhuma.
     promessa central: eles nascem no portal, a folha nao os conhece, e uma
     importacao mensal que os zerasse apagaria todo mes o unico trabalho que so o
     portal faz.
-11. React reseta o formulario depois de toda Server Action, e num campo de arquivo
-    isso apaga a escolha — nenhum navegador permite repovoar um `input[type=file]`
-    por valor. A escolha e guardada num `ref` e devolvida ao campo a cada
-    resposta; sem isso a segunda etapa nunca aconteceria.
+11. A importacao e um modal sobre a lista. O arquivo fica no **estado** do modal,
+    e cada envio monta o `FormData` a mao (`startTransition` + a action do
+    `useActionState`): o reset que o React faz depois da action nao alcanca o
+    arquivo, e a confirmacao reenvia o mesmo. Escolher o arquivo ja manda a
+    previa; cada abertura do modal remonta o conteudo, e com ele o estado.
 
 ### Analise de ponto (a leitura das marcacoes)
 

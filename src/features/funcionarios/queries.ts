@@ -18,7 +18,8 @@ import {
 import { connection } from "next/server";
 
 import { db } from "@/db";
-import { afastamentos, empresas, escalas, funcionarios } from "@/db/schema";
+import { afastamentos, empresas, escalas, funcionarios, type AfastamentoTipo } from "@/db/schema";
+import { hojeNoPortal } from "@/features/competencias/periodo";
 import { formatarHora } from "@/features/escalas/jornada";
 import { folgasDaEscala } from "@/features/escalas/queries";
 
@@ -45,7 +46,23 @@ import {
  * periodo, e datar o cadastro faria cada competencia comecar com a lista vazia.
  */
 
-const colunas = {
+/**
+ * O afastamento lancado que cobre `hoje`, numa subconsulta da propria linha. E
+ * so o selo da lista e da ficha; a apuracao do ponto le os afastamentos pela
+ * janela, em `afastamentosNaJanela()`.
+ */
+function afastamentoEm(hoje: string) {
+  return sql<AfastamentoTipo | null>`(
+    select ${afastamentos.tipo} from ${afastamentos}
+    where ${afastamentos.funcionarioId} = ${funcionarios.id}
+      and ${afastamentos.dataInicio} <= ${hoje}
+      and ${afastamentos.dataFim} >= ${hoje}
+    order by ${afastamentos.dataInicio}
+    limit 1
+  )`;
+}
+
+const colunasBase = {
   id: funcionarios.id,
   empresaId: funcionarios.empresaId,
   empresaNome: empresas.nome,
@@ -65,6 +82,10 @@ const colunas = {
   diasCiclo: escalas.diasCiclo,
   folgas: folgasDaEscala,
 };
+
+function colunas() {
+  return { ...colunasBase, afastamentoHoje: afastamentoEm(hojeNoPortal()) };
+}
 
 /**
  * Uma linha do `select` acima. As colunas da escala sao anulaveis porque o join
@@ -90,6 +111,7 @@ type LinhaDoBanco = {
   diasCiclo: number | null;
   /** Nunca `null`: o `coalesce` da subconsulta devolve `{}` quando nao ha escala. */
   folgas: number[];
+  afastamentoHoje: AfastamentoTipo | null;
 };
 
 /**
@@ -138,6 +160,7 @@ function funcionarioDaLinha(linha: LinhaDoBanco): FuncionarioResumo {
     situacao: linha.situacao,
     ativo: linha.ativo,
     escala: atribuicaoDaLinha(linha),
+    afastamentoHoje: linha.afastamentoHoje,
   };
 }
 
@@ -177,12 +200,22 @@ function filtroDaLista(filtros: FiltrosDeFuncionarios) {
     condicoes.push(or(...alternativas)!);
   }
 
+  if (filtros.cadastro !== "todos") {
+    condicoes.push(eq(funcionarios.ativo, filtros.cadastro === "ativos"));
+  }
+
   if (filtros.empresaId) {
     condicoes.push(eq(funcionarios.empresaId, filtros.empresaId));
   }
 
-  if (filtros.pendentes) {
+  if (filtros.situacao !== null) {
+    condicoes.push(eq(funcionarios.situacao, filtros.situacao));
+  }
+
+  if (filtros.escala === "sem") {
     condicoes.push(isNull(funcionarios.escalaId));
+  } else if (filtros.escala) {
+    condicoes.push(eq(funcionarios.escalaId, filtros.escala));
   }
 
   return condicoes.length > 0 ? and(...condicoes) : undefined;
@@ -212,11 +245,12 @@ export async function listarFuncionarios(
     .where(filtro);
 
   // Independe do filtro de proposito: e o aviso de que ha trabalho pendente,
-  // e ele nao pode sumir so porque a tela esta filtrada por uma empresa.
+  // e ele nao pode sumir so porque a tela esta filtrada por uma empresa. Conta
+  // so os ativos — quem saiu nao precisa de escala.
   const [pendencias] = await db
     .select({ total: count() })
     .from(funcionarios)
-    .where(isNull(funcionarios.escalaId));
+    .where(and(isNull(funcionarios.escalaId), eq(funcionarios.ativo, true)));
 
   const total = contagem?.total ?? 0;
   const paginas = Math.max(1, Math.ceil(total / FUNCIONARIOS_POR_PAGINA));
@@ -224,7 +258,7 @@ export async function listarFuncionarios(
   const pagina = Math.min(filtros.pagina, paginas);
 
   const linhas = await db
-    .select(colunas)
+    .select(colunas())
     .from(funcionarios)
     .innerJoin(empresas, eq(empresas.id, funcionarios.empresaId))
     .leftJoin(escalas, eq(escalas.id, funcionarios.escalaId))
@@ -257,7 +291,7 @@ export async function obterFuncionario(id: string): Promise<FuncionarioResumo | 
   }
 
   const [linha] = await db
-    .select(colunas)
+    .select(colunas())
     .from(funcionarios)
     .innerJoin(empresas, eq(empresas.id, funcionarios.empresaId))
     .leftJoin(escalas, eq(escalas.id, funcionarios.escalaId))
@@ -289,6 +323,21 @@ export async function listarEmpresas(): Promise<EmpresaResumo[]> {
     .leftJoin(funcionarios, eq(funcionarios.empresaId, empresas.id))
     .groupBy(empresas.id)
     .orderBy(asc(sql`lower(${empresas.nome})`));
+}
+
+/**
+ * As situacoes da folha que existem no cadastro, com quantas pessoas cada uma
+ * tem — o filtro da lista. O catalogo inteiro tem 25 codigos, e quase todos
+ * nunca aparecem: oferecer todos so levaria a listas vazias.
+ */
+export async function situacoesNoCadastro(): Promise<{ situacao: number; total: number }[]> {
+  await connection();
+
+  return db
+    .select({ situacao: funcionarios.situacao, total: count() })
+    .from(funcionarios)
+    .groupBy(funcionarios.situacao)
+    .orderBy(asc(funcionarios.situacao));
 }
 
 /* -------------------------------------------------------------------------- */
