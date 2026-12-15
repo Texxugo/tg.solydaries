@@ -905,7 +905,8 @@ exatamente como antes.
 | `postos/queries.ts`                              | `obterGrupoDeContato`, `contatoDoFuncionario(s)`                          |
 | `postos/actions.ts`                              | `definirResponsavel`, `incluirNoGrupo`, `retirarDoGrupo`, `trazerDaGrade` |
 | `postos/busca.ts`                                | `buscarFuncionarios`, a busca do campo (so funcionarios)                  |
-| `postos/components/responsavel-do-posto.tsx`     | a aba Responsavel do posto                                                |
+| `postos/components/dados-e-responsavel.tsx`      | o bloco lateral da ficha: dados e responsavel, salvando ao alterar        |
+| `postos/components/grupo-de-contato.tsx`         | o grupo de contato, na coluna principal da ficha                          |
 | `ponto/contato.ts`                               | destino da mensagem, bloqueio e prazo de retorno (modulo puro)            |
 | `ponto/mensagens.ts`                             | `modeloParaResponsavel()` e `modeloConsolidado()`                         |
 | `ponto/queries.ts`                               | `listarResponsaveisComPendencias`, `consolidadoDoResponsavel`             |
@@ -990,24 +991,28 @@ Regras:
 - **O consolidado e o painel saem da mesma leitura** (`lerOcorrencias()`), pelo
   mesmo motivo de `apurarTodos()`: as contagens das duas telas nao podem
   divergir.
-- **A aba exige a area `postos`**, como o resto do cadastro; a busca de
+- **O grupo e o responsavel exigem a area `postos`**, como o resto do cadastro; a busca de
   funcionario e propria (`buscarFuncionarios`) porque a de `preenchimento` traz
   freelancers e exige outra area. As duas servem o mesmo `CampoPessoa`, que
   recebe a busca por prop.
 
 ### Postos e eventos (o que a grade precisa saber antes)
 
-| Arquivo                       | Papel                                                                     |
-| ----------------------------- | ------------------------------------------------------------------------- |
-| `postos/queries.ts`           | `listarPostos`, `obterPosto`, `listarBlocos`                              |
-| `postos/actions.ts`           | `criar/atualizarPosto`, `criar/atualizarFuncao`, `salvar/removerVigencia` |
-| `src/db/schema/postos.ts`     | `postos` + `funcoes_posto` + `funcao_ciclos` (vigencias)                  |
-| `eventos/cores.ts`            | cor e natureza de cada evento (modulo puro)                               |
-| `eventos/queries.ts`          | `listarEventos`, `listarEventosAtivos`                                    |
-| `src/db/schema/postos.ts`     | `postos` + `funcoes_posto`                                                |
-| `src/db/schema/eventos.ts`    | `eventos` + enums `evento_natureza` e `evento_cor`                        |
-| `src/app/(portal)/postos/**`  | lista, cadastro e as funcoes de cada posto                                |
-| `src/app/(portal)/eventos/**` | lista e cadastro das siglas                                               |
+| Arquivo                       | Papel                                                            |
+| ----------------------------- | ---------------------------------------------------------------- |
+| `postos/queries.ts`           | `listarPostos`, `obterPosto`, `listarBlocos`                     |
+| `postos/actions.ts`           | `criar/atualizarPosto`, `definirAtivoPosto`, funcoes e vigencias |
+| `components/ficha-posto`      | a ficha (funcoes, grupo, bloco lateral) e o cadastro novo        |
+| `components/funcoes-do-posto` | os cartoes das funcoes, com a faixa da competencia               |
+| `components/painel-da-funcao` | o painel lateral: dados da funcao e as vigencias das duas turmas |
+| `escalas/.../editor-do-ciclo` | modelos e quadradinhos do ciclo, das escalas e das vigencias     |
+| `src/db/schema/postos.ts`     | `postos` + `funcoes_posto` + `funcao_ciclos` (vigencias)         |
+| `eventos/cores.ts`            | cor e natureza de cada evento (modulo puro)                      |
+| `eventos/queries.ts`          | `listarEventos`, `listarEventosAtivos`                           |
+| `src/db/schema/postos.ts`     | `postos` + `funcoes_posto`                                       |
+| `src/db/schema/eventos.ts`    | `eventos` + enums `evento_natureza` e `evento_cor`               |
+| `src/app/(portal)/postos/**`  | lista, cadastro e as funcoes de cada posto                       |
+| `src/app/(portal)/eventos/**` | lista e cadastro das siglas                                      |
 
 Regras:
 
@@ -1062,30 +1067,44 @@ Regras:
   unico. Marcar um novo desmarca o anterior na mesma transacao — mesmo arranjo
   de `abrirCompetencia()`: quando so pode existir um, trocar qual e ele e a
   operacao que a pessoa quis fazer, e recusar obrigaria a editar dois cadastros.
-- **A funcao e uma linha fechada, com o contrato ao lado do nome.** Aberta, ela
-  e um formulario de dados mais duas listas de vigencias — um posto com sete
-  funcoes abria dezessete telas de formulario de uma vez. Fechada, a linha ja
-  responde o que quase sempre se quer saber (`Escala 12x36 · 06:00-18:00 → 4x2 ·
-06:00-18:00 desde 28/08`), e **turma sem vigencia aparece em vermelho**: e ela
-  que faz a faixa nascer em branco na grade. Uma aberta por vez, pelo mesmo
-  motivo — duas ja devolvem a tela para a rolagem.
-- **Funcao aberta uma vez continua montada, so escondida** (`hidden`), como as
-  abas com `forceMount`: fechar para dar uma olhada em outra nao pode levar
-  junto o que foi digitado e nao salvo. O que nao se faz e montar todas de
-  saida, que era o que enchia a aba de campos que ninguem pediu para editar.
-- **Vigencia tambem e linha, e nao formulario aberto.** Sao seis campos cada, e
-  duas turmas por funcao. A linha diz o que a vigencia faz (`4x2 · 06:00-18:00`,
-  `Vale desde 28/08 · folgas 5 6 · ancora 25/08`) e os campos aparecem em
-  Editar; adicionar tambem e um gesto, e nao um formulario permanente ao pe de
-  cada turma.
+- **A lista de postos nao pagina**: e a operacao inteira, e quem monta a escala
+  precisa ver todos. Busca e `?situacao=` na URL (Ativos por padrao, fora da
+  URL). Cada linha diz as funcoes ("4 · Portaria, Lider..."), o responsavel (em
+  ambar quando trava as mensagens do grupo: sem telefone ou desativado), o
+  tamanho do grupo e, na ultima coluna, "N sem escala" — as funcoes ativas sem
+  vigencia na turma `escala`, que nascem em branco na grade. Tudo em
+  subconsultas da linha: um `join` multiplicaria o posto por funcao e por
+  pessoa do grupo.
+- **A ficha e uma pagina so, sem abas e sem cartoes de secao.** Na coluna
+  principal, as funcoes e o grupo de contato; ao lado, o bloco **Dados e
+  responsavel**, que grava a cada alteracao (`atualizarPosto()` ao sair do
+  campo, `definirResponsavel()` ao escolher). Desativar e o "⋯" da barra
+  (`definirAtivoPosto()`), e por isso `atualizarPosto()` nao recebe mais
+  `ativo`: o bloco salva campo a campo, e um `ativo` que ele nao desenha
+  chegaria ausente, desativando o posto a cada correcao de nome. O cadastro novo
+  tem so os dados, e salvar leva para a ficha.
+- **A funcao e um cartao, e o cartao e o clique.** Ele mostra nome e sigla, o
+  contrato em uma linha (`Escala 12x36 · 06:00-18:00 → 4x2 · 06:00-18:00 desde
+28/08`) e a **faixa da competencia**: uma barrinha por dia, cheia no trabalho
+  e so o contorno na folga, com vao antes de cada segunda e traco ambar na troca
+  de vigencia. A conta e a da grade (`diasDaTurma()`), entao a faixa e o que a
+  faixa P vai mostrar. Funcao sem vigencia nao tem faixa: so "Sem escala
+  definida", em ambar.
+- **Editar abre o painel lateral da funcao**: nome, sigla e observacao num
+  `<form>`, e embaixo as vigencias de escala e contraescala, cada uma com o
+  proprio envio — formularios irmaos, e nao aninhados; o rodape alcanca o da
+  funcao pelo atributo `form`. Funcao nova so tem os dados, e o painel segue
+  nela assim que `criarFuncao()` devolve o id, com a escala ja aberta.
+- **Vigencia e linha, e o clique a abre para edicao, uma por vez.** O
+  formulario usa o editor de ciclo das escalas (`ModelosDoCiclo` e
+  `QuadradinhosDoCiclo`, em `escalas/components/editor-do-ciclo.tsx`): aqui o
+  quadradinho troca entre trabalho e folga, porque vigencia nao tem dia
+  ajustado. Embaixo, a faixa com o rascunho em azul ao lado da outra turma.
+  Remover pede segundo clique.
 - **Uma funcao por `<form>`, e nao um formulario para o posto inteiro.** As
   funcoes sao independentes: corrigir o horario de uma nao deveria reenviar as
   outras. Mesmo raciocinio que separa `atualizarFuncionario()` de
   `definirJornada()`.
-- **Dados e funcoes sao abas**, como em funcionarios e com o mesmo
-  `forceMount`: os dados do posto se mexem uma vez, no cadastro, e as funcoes
-  sao remexidas o tempo todo. Codigo, nome e empresa ficam **fora** das abas —
-  sao a identificacao da tela.
 - **Nada e apagado; posto, funcao e evento sao desativados.** Eles explicam
   escalas de competencias encerradas — apagar deixaria aquelas celulas sem
   significado.
@@ -2815,3 +2834,5 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-15 | Ficha do funcionario sem abas, com jornada e contato salvando ao alterar    | dados da folha e jornada continuam actions separadas; o bloco lateral e o que so o portal preenche, e as abas escondiam o que se confere junto   |
 | 2026-12-15 | Importacao da folha em modal, com a previa em abas                          | e gesto mensal e curto, e nao tela a que se volta; escolher o arquivo ja confere                                                                 |
 | 2026-12-15 | Nomes com iniciais maiusculas so na exibicao (`nomeParaExibir`)             | a folha manda tudo em maiusculas; o banco guarda como veio para a importacao comparar e as exportacoes seguirem a folha                          |
+| 2026-12-15 | Ficha do posto sem abas, funcao em painel lateral (supera 09-07 e 09-10)    | as abas separavam o que se confere junto; o cartao com a faixa responde o contrato sem abrir nada, e o painel junta dados e vigencias            |
+| 2026-12-15 | Situacao do posto fora de `atualizarPosto()`, no "⋯" da barra               | o bloco lateral salva campo a campo; um `ativo` que ele nao desenha chegaria ausente e desativaria o posto                                       |

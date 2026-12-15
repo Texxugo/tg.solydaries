@@ -1,324 +1,150 @@
 "use client";
 
-import { CalendarRange, LoaderCircle, Plus, Settings2, TriangleAlert } from "lucide-react";
-import { useActionState, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { Plus, TriangleAlert } from "lucide-react";
+import { useState } from "react";
 
-import { Badge } from "@/components/ui/badge";
+import { ChipSituacao } from "@/components/chip-situacao";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import type { EventoDaGrade } from "@/features/eventos/types";
-import { atualizarFuncao, criarFuncao } from "@/features/postos/actions";
-import { CamposFuncao } from "@/features/postos/components/campos-funcao";
-import { DiasDasTurmas } from "@/features/postos/components/dias-das-turmas";
-import { VigenciasDaTurma } from "@/features/postos/components/vigencias-da-funcao";
-import {
-  estadoInicialFuncao,
-  type FuncaoResumo,
-  type PeriodoDaPrevia,
-  type PostoResumo,
-} from "@/features/postos/types";
-import { TURMAS } from "@/features/preenchimento/previsto";
+import type { FuncaoResumo, PeriodoDaPrevia, PostoResumo } from "@/features/postos/types";
+import { rotuloDasVigencias } from "@/features/preenchimento/previsto";
 import { cn } from "@/lib/utils";
 
-type Catalogos = {
-  eventosDeTrabalho: readonly EventoDaGrade[];
-};
+import { FaixaDaCompetencia } from "./faixa-da-competencia";
+import { PainelDaFuncao } from "./painel-da-funcao";
 
 /**
- * As funcoes de um posto, cada uma num cartao proprio.
- *
- * O cartao responde de saida o que quase sempre se quer saber — em que dias
- * cada turma trabalha neste periodo —, com escala e contraescala desenhadas
- * uma embaixo da outra (`DiasDasTurmas`). A frase "12x36 · 06:30-18:30 desde
- * 20/09 → 12x36 · 18:30-06:30 desde 21/09" dizia o contrato e escondia o
- * resultado; o desenho mostra os dois, e a alternancia se confere sem abrir a
- * grade.
- *
- * Os formularios (dados da funcao e vigencias de cada turma) abrem sob
- * demanda, dentro do cartao. Aberto uma vez, continua montado e so escondido:
- * fechar para olhar outra funcao nao pode levar junto o que foi digitado.
+ * As funcoes do posto: um cartao por funcao, que e o proprio clique. O cartao
+ * responde de saida o que quase sempre se quer saber — o contrato em uma linha
+ * e em que dias cada turma trabalha no periodo —, e editar abre o painel
+ * lateral.
  */
 export function FuncoesDoPosto({
   posto,
-  catalogos,
+  eventosDeTrabalho,
   periodo,
 }: {
   posto: PostoResumo;
-  catalogos: Catalogos;
+  eventosDeTrabalho: readonly EventoDaGrade[];
   periodo: PeriodoDaPrevia;
 }) {
-  const [novaAberta, setNovaAberta] = useState(false);
+  // O alvo fica quando o painel fecha: trocar a `key` no fechamento cortaria a
+  // animacao de saida.
+  const [painel, setPainel] = useState<{ alvo: string; aberto: boolean; recem: boolean }>({
+    alvo: "nova",
+    aberto: false,
+    recem: false,
+  });
+
+  const funcao = posto.funcoes.find((atual) => atual.id === painel.alvo) ?? null;
 
   return (
-    <div className="space-y-4">
-      <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
-        <CalendarRange className="size-4" aria-hidden />
-        Dias desenhados: {periodo.rotulo}.
-      </p>
+    <section className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold">Funções</h2>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setPainel({ alvo: "nova", aberto: true, recem: false })}
+        >
+          <Plus aria-hidden />
+          Adicionar função
+        </Button>
+      </div>
 
-      {posto.funcoes.length > 0 ? (
-        <div className="space-y-4">
-          {posto.funcoes.map((funcao) => (
+      {posto.funcoes.length === 0 ? (
+        <p className="text-muted-foreground rounded-lg border border-dashed px-3 py-4 text-center">
+          Este posto ainda não tem função. É a função que vira faixa na grade.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {posto.funcoes.map((atual) => (
             <CartaoDaFuncao
-              key={funcao.id}
-              funcao={funcao}
-              catalogos={catalogos}
+              key={atual.id}
+              funcao={atual}
               periodo={periodo}
+              aoAbrir={() => setPainel({ alvo: atual.id, aberto: true, recem: false })}
             />
           ))}
         </div>
-      ) : (
-        <p className="text-muted-foreground text-sm">Este posto ainda nao tem funcao nenhuma.</p>
       )}
 
-      {novaAberta ? (
-        <NovaFuncaoForm postoId={posto.id} catalogos={catalogos} />
-      ) : (
-        <Button type="button" variant="outline" size="sm" onClick={() => setNovaAberta(true)}>
-          <Plus aria-hidden />
-          Adicionar funcao
-        </Button>
-      )}
-    </div>
-  );
-}
-
-/** O que o cartao tem aberto: os dados da funcao, uma das turmas, ou nada. */
-type Painel = "dados" | (typeof TURMAS)[number]["id"];
-
-function CartaoDaFuncao({
-  funcao,
-  catalogos,
-  periodo,
-}: {
-  funcao: FuncaoResumo;
-  catalogos: Catalogos;
-  periodo: PeriodoDaPrevia;
-}) {
-  const [aberto, setAberto] = useState<Painel | null>(null);
-  /** Paineis abertos uma vez continuam montados — so escondidos. */
-  const [montados, setMontados] = useState<ReadonlySet<Painel>>(() => new Set());
-
-  function alternar(painel: Painel) {
-    setAberto((atual) => (atual === painel ? null : painel));
-    setMontados((atuais) => (atuais.has(painel) ? atuais : new Set(atuais).add(painel)));
-  }
-
-  const sigla = funcao.eventoTrabalhoCodigo ?? "T";
-  const temContraescala = funcao.vigencias.some((vigencia) => vigencia.turma === "contraescala");
-  const semEscala = !funcao.vigencias.some((vigencia) => vigencia.turma === "escala");
-
-  const turmas = TURMAS.filter((turma) => turma.id === "escala" || temContraescala).map(
-    (turma) => ({
-      rotulo: turma.rotulo,
-      vigencias: funcao.vigencias.filter((vigencia) => vigencia.turma === turma.id),
-    }),
-  );
-
-  return (
-    <section
-      aria-labelledby={`funcao-${funcao.id}-nome`}
-      className={cn(
-        "bg-card overflow-hidden rounded-xl border shadow-xs",
-        !funcao.ativa && "opacity-70",
-      )}
-    >
-      <header className="bg-muted/50 flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
-        <div className="min-w-0">
-          <h3
-            id={`funcao-${funcao.id}-nome`}
-            className="flex flex-wrap items-center gap-2 text-sm font-semibold"
-          >
-            {funcao.nome}
-            {funcao.eventoTrabalhoCodigo ? (
-              <Badge variant="outline" title="Sigla dos dias de trabalho">
-                {funcao.eventoTrabalhoCodigo}
-              </Badge>
-            ) : null}
-            {funcao.ativa ? null : <Badge variant="destructive">Inativa</Badge>}
-          </h3>
-          {funcao.observacao ? (
-            <p className="text-muted-foreground truncate text-xs">{funcao.observacao}</p>
-          ) : null}
-        </div>
-
-        <Button
-          type="button"
-          variant={aberto === "dados" ? "secondary" : "ghost"}
-          size="sm"
-          onClick={() => alternar("dados")}
-          aria-expanded={aberto === "dados"}
-        >
-          <Settings2 aria-hidden />
-          Nome e sigla
-        </Button>
-      </header>
-
-      <div className="space-y-3 px-4 py-3">
-        {semEscala ? (
-          <p className="text-destructive flex items-center gap-1.5 text-sm">
-            <TriangleAlert className="size-4 shrink-0" aria-hidden />
-            Sem escala definida: a faixa desta funcao nasce em branco na grade.
-          </p>
-        ) : null}
-
-        <DiasDasTurmas periodo={periodo} sigla={sigla} turmas={turmas} />
-
-        <div className="flex flex-wrap gap-2">
-          {TURMAS.map((turma) => (
-            <Button
-              key={turma.id}
-              type="button"
-              size="sm"
-              variant={aberto === turma.id ? "secondary" : "outline"}
-              onClick={() => alternar(turma.id)}
-              aria-expanded={aberto === turma.id}
-            >
-              {turma.id === "contraescala" && !temContraescala ? <Plus aria-hidden /> : null}
-              {turma.id === "contraescala" && !temContraescala
-                ? "Adicionar contraescala"
-                : turma.id === "escala" && semEscala
-                  ? "Definir escala"
-                  : `Editar ${turma.rotulo.toLowerCase()}`}
-            </Button>
-          ))}
-        </div>
-
-        {montados.has("dados") ? (
-          <div hidden={aberto !== "dados"} className="bg-muted/30 rounded-lg border p-4">
-            <FuncaoForm funcao={funcao} catalogos={catalogos} />
-          </div>
-        ) : null}
-
-        {TURMAS.map((turma) =>
-          montados.has(turma.id) ? (
-            <div key={turma.id} hidden={aberto !== turma.id}>
-              <VigenciasDaTurma
-                funcaoId={funcao.id}
-                turma={turma.id}
-                vigenciasDaFuncao={funcao.vigencias}
-                periodo={periodo}
-                sigla={sigla}
-                aoFechar={() => setAberto(null)}
-              />
-            </div>
-          ) : null,
-        )}
-      </div>
+      <PainelDaFuncao
+        key={painel.alvo}
+        aberto={painel.aberto && (painel.alvo === "nova" || funcao !== null)}
+        aoMudar={(aberto) => setPainel((atual) => ({ ...atual, aberto }))}
+        postoId={posto.id}
+        rotuloDoPosto={`${posto.codigo} · ${posto.nome}`}
+        funcao={painel.alvo === "nova" ? null : funcao}
+        eventosDeTrabalho={eventosDeTrabalho}
+        periodo={periodo}
+        aoCriar={(funcaoId) => setPainel({ alvo: funcaoId, aberto: true, recem: true })}
+        recemCriada={painel.recem}
+      />
     </section>
   );
 }
 
-/**
- * Os dados da funcao. Fica em `<form>` proprio — separado do das vigencias —
- * porque `<form>` dentro de `<form>` nao existe em HTML, e salvar o nome nao
- * deveria reenviar o contrato.
- */
-function FuncaoForm({ funcao, catalogos }: { funcao: FuncaoResumo; catalogos: Catalogos }) {
-  const [estado, formAction, pendente] = useActionState(atualizarFuncao, estadoInicialFuncao);
-
-  useEffect(() => {
-    if (estado.status === "success") {
-      toast.success(estado.mensagem);
-    }
-
-    if (estado.status === "error" && !estado.erros) {
-      toast.error(estado.mensagem);
-    }
-  }, [estado]);
-
-  /** Sem remontar, os campos nao controlados exibiriam o estado anterior ao `refresh()`. */
-  const assinatura = [funcao.nome, funcao.eventoTrabalhoId, funcao.observacao, funcao.ativa].join(
-    "|",
-  );
+function CartaoDaFuncao({
+  funcao,
+  periodo,
+  aoAbrir,
+}: {
+  funcao: FuncaoResumo;
+  periodo: PeriodoDaPrevia;
+  aoAbrir: () => void;
+}) {
+  const escala = funcao.vigencias.filter((vigencia) => vigencia.turma === "escala");
+  const contraescala = funcao.vigencias.filter((vigencia) => vigencia.turma === "contraescala");
 
   return (
-    <form key={assinatura} action={formAction} className="space-y-4">
-      <input type="hidden" name="funcaoId" value={funcao.id} />
-
-      <CamposFuncao
-        prefixo={`funcao-${funcao.id}`}
-        eventosDeTrabalho={catalogos.eventosDeTrabalho}
-        valores={{
-          nome: funcao.nome,
-          eventoTrabalhoId: funcao.eventoTrabalhoId ?? "",
-          observacao: funcao.observacao ?? "",
-        }}
-        erros={estado.erros}
-      />
-
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Checkbox id={`ativa-${funcao.id}`} name="ativa" defaultChecked={funcao.ativa} />
-          <Label htmlFor={`ativa-${funcao.id}`}>Ativa</Label>
-        </div>
-
-        <Button type="submit" size="sm" variant="secondary" disabled={pendente}>
-          {pendente ? <LoaderCircle className="animate-spin" /> : null}
-          {pendente ? "Salvando..." : "Salvar funcao"}
-        </Button>
-      </div>
-
-      {estado.status === "error" && !estado.erros ? (
-        <p role="alert" className="text-destructive text-sm">
-          {estado.mensagem}
-        </p>
-      ) : null}
-    </form>
-  );
-}
-
-function NovaFuncaoForm({ postoId, catalogos }: { postoId: string; catalogos: Catalogos }) {
-  const [estado, formAction, pendente] = useActionState(criarFuncao, estadoInicialFuncao);
-
-  useEffect(() => {
-    if (estado.status === "success") {
-      toast.success(estado.mensagem);
-    }
-
-    if (estado.status === "error" && !estado.erros) {
-      toast.error(estado.mensagem);
-    }
-  }, [estado]);
-
-  return (
-    /**
-     * Remontar em vez de `reset()`: `reset()` so devolve ao padrao os campos
-     * nao controlados. A chave vem da action, e nao de um contador local,
-     * porque contar no cliente seria `setState` dentro de efeito — o que o
-     * `react-hooks` reprova. Em erro ela nao muda, e o que foi digitado
-     * continua na tela.
-     */
-    <form
-      key={estado.chave ?? "nova"}
-      action={formAction}
-      className="bg-card space-y-4 rounded-lg border p-4"
+    <button
+      type="button"
+      onClick={aoAbrir}
+      className={cn(
+        "bg-card hover:border-foreground/25 focus-visible:ring-ring/50 flex w-full flex-col gap-2 rounded-lg border px-4 py-3 text-left shadow-xs transition-colors outline-none focus-visible:ring-3",
+        !funcao.ativa && "opacity-60",
+      )}
     >
-      <input type="hidden" name="postoId" value={postoId} />
+      <span className="flex items-center gap-2">
+        <span className="font-medium">{funcao.nome}</span>
+        {funcao.eventoTrabalhoCodigo ? (
+          <span
+            className="bg-muted rounded px-1.5 font-mono text-xs"
+            title="Sigla dos dias de trabalho"
+          >
+            {funcao.eventoTrabalhoCodigo}
+          </span>
+        ) : null}
+        {funcao.ativa ? null : <ChipSituacao tom="neutro">Inativa</ChipSituacao>}
+        <span className="text-muted-foreground ml-auto text-xs">Editar</span>
+      </span>
 
-      <div className="space-y-1">
-        <h3 className="text-sm font-medium">Nova funcao</h3>
-      </div>
-
-      <CamposFuncao
-        prefixo="funcao-nova"
-        eventosDeTrabalho={catalogos.eventosDeTrabalho}
-        valores={estado.valores}
-        erros={estado.erros}
-      />
-
-      {estado.status === "error" && !estado.erros ? (
-        <p role="alert" className="text-destructive text-sm">
-          {estado.mensagem}
-        </p>
-      ) : null}
-
-      <Button type="submit" size="sm" disabled={pendente}>
-        {pendente ? <LoaderCircle className="animate-spin" /> : <Plus aria-hidden />}
-        {pendente ? "Cadastrando..." : "Adicionar funcao"}
-      </Button>
-    </form>
+      {escala.length === 0 ? (
+        <span className="text-aviso flex items-center gap-1.5">
+          <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+          Sem escala definida — a faixa nasce em branco na grade
+        </span>
+      ) : (
+        <>
+          <span className="text-muted-foreground flex flex-col">
+            <span>Escala {rotuloDasVigencias(escala)}</span>
+            {contraescala.length > 0 ? (
+              <span>Contraescala {rotuloDasVigencias(contraescala)}</span>
+            ) : null}
+          </span>
+          <FaixaDaCompetencia
+            periodo={periodo}
+            turmas={[
+              { rotulo: "Escala", vigencias: escala },
+              ...(contraescala.length > 0
+                ? [{ rotulo: "Contraescala", vigencias: contraescala }]
+                : []),
+            ]}
+          />
+        </>
+      )}
+    </button>
   );
 }

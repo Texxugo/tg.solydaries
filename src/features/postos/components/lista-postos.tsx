@@ -1,9 +1,10 @@
 import { MapPinOff, SearchX } from "lucide-react";
 import Link from "next/link";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { ChipSituacao } from "@/components/chip-situacao";
+import { EstadoVazio } from "@/components/estado-vazio";
+import { CABECALHO_FIXO, ROLAGEM_DA_TABELA } from "@/components/lista/faixa-da-lista";
+import { LinhaClicavel } from "@/components/lista/linha-clicavel";
 import {
   Table,
   TableBody,
@@ -12,92 +13,125 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { PostoResumo } from "@/features/postos/types";
+import { ROTA_POSTOS, type PostoDaLista } from "@/features/postos/types";
+import { nomeParaExibir } from "@/lib/nome";
 
-/** Server Component: so exibe. Toda escrita passa pelos formularios da feature. */
-export function ListaPostos({ postos, busca = "" }: { postos: PostoResumo[]; busca?: string }) {
+/**
+ * A lista de postos: uma linha por posto, e a linha e o clique. O responsavel
+ * fica em ambar quando trava as mensagens do grupo (sem telefone, desativado),
+ * e a ultima coluna conta as funcoes sem escala — as que nascem em branco na
+ * grade.
+ */
+export function ListaPostos({
+  postos,
+  busca,
+  hrefLimpar,
+}: {
+  postos: PostoDaLista[];
+  busca: string;
+  hrefLimpar: string;
+}) {
   if (postos.length === 0) {
-    return (
-      <Card>
-        <CardContent className="text-muted-foreground flex flex-col items-center gap-2 py-10 text-center text-sm">
-          {busca ? (
-            <>
-              <SearchX className="size-6" aria-hidden />
-              <p>
-                Nenhum posto encontrado para <span className="font-medium">{busca}</span>.
-              </p>
-            </>
-          ) : (
-            <>
-              <MapPinOff className="size-6" aria-hidden />
-              <p>
-                Nenhum posto cadastrado ainda. E o posto que diz o que a escala do periodo precisa
-                cobrir — a grade desenha um bloco por funcao dele.
-              </p>
-            </>
-          )}
-        </CardContent>
-      </Card>
+    return busca ? (
+      <EstadoVazio
+        icone={SearchX}
+        titulo="Nenhum posto encontrado"
+        motivo={`Nada casa com "${busca}" no código, no nome ou nas funções.`}
+        acao={
+          <Link href={hrefLimpar} className="text-primary hover:underline">
+            Limpar filtros
+          </Link>
+        }
+      />
+    ) : (
+      <EstadoVazio
+        icone={MapPinOff}
+        titulo="Nenhum posto aqui"
+        acao={
+          <Link href={`${ROTA_POSTOS}/novo`} className="text-primary hover:underline">
+            Novo posto
+          </Link>
+        }
+      />
     );
   }
 
   return (
-    <Table>
-      <TableHeader>
+    <Table containerClassName={ROLAGEM_DA_TABELA}>
+      <TableHeader className={CABECALHO_FIXO}>
         <TableRow>
-          <TableHead>Posto</TableHead>
+          <TableHead className="w-24">Código</TableHead>
+          <TableHead>Nome</TableHead>
           <TableHead>Empresa</TableHead>
-          <TableHead>Funcoes</TableHead>
-          <TableHead>Situacao</TableHead>
-          <TableHead className="sr-only">Acoes</TableHead>
+          <TableHead>Funções</TableHead>
+          <TableHead>Responsável</TableHead>
+          <TableHead className="text-right">Grupo</TableHead>
+          <TableHead>
+            <span className="sr-only">Funções sem escala</span>
+          </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {postos.map((posto) => {
-          const ativas = posto.funcoes.filter((funcao) => funcao.ativa);
+          const href = `${ROTA_POSTOS}/${posto.id}`;
 
           return (
-            <TableRow key={posto.id}>
-              <TableCell>
-                <div className="space-y-0.5">
-                  <p className="font-medium">
-                    <span className="text-muted-foreground font-mono text-xs">{posto.codigo}</span>{" "}
-                    {posto.nome}
-                  </p>
-                </div>
+            <LinhaClicavel key={posto.id} href={href}>
+              <TableCell className="font-mono">
+                <Link href={href} className="hover:underline">
+                  {posto.codigo}
+                </Link>
               </TableCell>
-              <TableCell className="text-muted-foreground text-sm">
-                {posto.empresaNome ?? "—"}
+              <TableCell className="max-w-64">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-medium">{posto.nome}</span>
+                  {posto.ativo ? null : <ChipSituacao tom="neutro">Inativo</ChipSituacao>}
+                </span>
               </TableCell>
-              <TableCell>
-                {ativas.length === 0 ? (
-                  <span className="text-muted-foreground text-sm">Nenhuma</span>
+              <TableCell className="text-muted-foreground max-w-48 truncate">
+                {posto.empresaNome ? nomeParaExibir(posto.empresaNome) : "—"}
+              </TableCell>
+              <TableCell className="max-w-72 truncate" title={posto.funcoes.join(", ")}>
+                {posto.funcoes.length === 0 ? (
+                  <span className="text-muted-foreground">—</span>
                 ) : (
-                  <div className="flex max-w-md flex-wrap gap-1">
-                    {ativas.map((funcao) => (
-                      <Badge key={funcao.id} variant="outline">
-                        {funcao.nome}
-                      </Badge>
-                    ))}
-                  </div>
+                  <>
+                    <span className="tabular-nums">{posto.funcoes.length}</span>
+                    <span className="text-muted-foreground"> · {posto.funcoes.join(", ")}</span>
+                  </>
                 )}
               </TableCell>
-              <TableCell>
-                {posto.ativo ? (
-                  <Badge variant="outline">Ativo</Badge>
+              <TableCell className="max-w-56 truncate">
+                {posto.responsavel ? (
+                  <Responsavel responsavel={posto.responsavel} />
                 ) : (
-                  <Badge variant="ghost">Inativo</Badge>
+                  <span className="text-muted-foreground">—</span>
                 )}
               </TableCell>
-              <TableCell className="text-right">
-                <Button variant="ghost" size="sm" asChild>
-                  <Link href={`/postos/${posto.id}`}>Editar</Link>
-                </Button>
+              <TableCell className="text-right tabular-nums">
+                {posto.grupo > 0 ? posto.grupo : <span className="text-muted-foreground">—</span>}
               </TableCell>
-            </TableRow>
+              <TableCell className="text-aviso text-right whitespace-nowrap">
+                {posto.semEscala > 0 ? `${posto.semEscala} sem escala` : null}
+              </TableCell>
+            </LinhaClicavel>
           );
         })}
       </TableBody>
     </Table>
   );
+}
+
+function Responsavel({ responsavel }: { responsavel: NonNullable<PostoDaLista["responsavel"]> }) {
+  const nome = nomeParaExibir(responsavel.nome);
+
+  if (!responsavel.ativo) {
+    return <span className="text-aviso">{nome} · desativado</span>;
+  }
+
+  if (!responsavel.telefone) {
+    return <span className="text-aviso">{nome} · sem telefone</span>;
+  }
+
+  return nome;
 }

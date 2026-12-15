@@ -470,7 +470,8 @@ tocados" e o texto de ajuda do campo de arquivo.
 Quadros "Cadastros › Postos (lista)" e "Cadastros › Postos › ficha" no
 protótipo. A ficha seguia o arranjo antigo — abas Dados, Funções e
 Responsável, cada uma num cartão, mais a linha "Dias desenhados" — e a função
-se editava em formulários abertos dentro da própria aba.
+se editava em formulários abertos dentro da própria aba. **Implementada em
+2026-12-15.**
 
 **Lista**
 

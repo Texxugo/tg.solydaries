@@ -72,9 +72,9 @@ src/
         exportar/word/route.ts    # GET: relatorio da competencia (.docx)
         exportar/excel/route.ts   # GET: planilha, uma linha por funcionario (.xlsx)
       postos/                  # postos e funcoes (area "postos")
-        page.tsx               # lista de postos, com as funcoes de cada um
-        novo/page.tsx          # cadastro do posto
-        [id]/page.tsx          # abas: dados, funcoes (um form por funcao) e responsavel
+        page.tsx               # lista de postos: funcoes, responsavel, grupo e "sem escala"
+        novo/page.tsx          # cadastro do posto (so os dados; salvar leva a ficha)
+        [id]/page.tsx          # ficha: cartoes das funcoes (painel lateral), grupo e bloco de dados
       eventos/                 # vocabulario da grade (area "eventos")
         page.tsx               # lista de siglas
         novo/page.tsx          # cadastro
@@ -144,7 +144,7 @@ src/
         schema.ts  types.ts  queries.ts  actions.ts  components/
       schema.ts  types.ts  queries.ts  actions.ts  components/
     postos/
-      busca.ts                 # busca de funcionario da aba Responsavel ("use server")
+      busca.ts                 # busca de funcionario do responsavel e do grupo ("use server")
       schema.ts  types.ts  queries.ts  actions.ts  components/
     eventos/
       cores.ts                 # cor e natureza de cada evento (modulo puro)

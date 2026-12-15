@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, Minus, MoreHorizontal, Plus, RotateCcw } from "lucide-react";
+import { LoaderCircle, MoreHorizontal, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -35,16 +35,9 @@ import {
 import { formatarHoras, horasParaCampo, lerHoras } from "@/lib/horas";
 import { cn } from "@/lib/utils";
 
-const ID_DO_FORMULARIO = "form-escala";
+import { ModelosDoCiclo, QuadradinhosDoCiclo } from "./editor-do-ciclo";
 
-/** Os ciclos mais comuns, a um clique. As 12 horas do 12x36 estao no horario. */
-const MODELOS: { rotulo: string; diasCiclo: number; folgas: number[] }[] = [
-  { rotulo: "5x2", diasCiclo: 7, folgas: [6, 7] },
-  { rotulo: "6x1", diasCiclo: 7, folgas: [7] },
-  { rotulo: "12x36", diasCiclo: 2, folgas: [2] },
-  { rotulo: "4x2", diasCiclo: 6, folgas: [5, 6] },
-  { rotulo: "5x1", diasCiclo: 6, folgas: [6] },
-];
+const ID_DO_FORMULARIO = "form-escala";
 
 /** A jornada de um dia como os campos a mostram: tudo texto. */
 type JornadaEmTexto = {
@@ -200,12 +193,6 @@ export function FormularioEscala({ escala }: { escala: EscalaResumo | null }) {
   }
 
   const erro = (campo: keyof NonNullable<typeof estado.erros>) => estado.erros?.[campo]?.[0];
-  const modeloAtivo = MODELOS.find(
-    (modelo) =>
-      modelo.diasCiclo === ciclo.diasCiclo &&
-      modelo.folgas.length === ciclo.folgas.length &&
-      modelo.folgas.every((dia) => ciclo.folgas.includes(dia)),
-  );
   const jornadaDoDia = diaAberto !== null ? (ajustes[diaAberto] ?? padrao) : null;
   const errosDoDia = diaAberto !== null ? estado.errosDosDias?.[diaAberto] : undefined;
 
@@ -309,83 +296,19 @@ export function FormularioEscala({ escala }: { escala: EscalaResumo | null }) {
                 </span>
               ))}
 
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="flex gap-1" role="group" aria-label="Modelos de ciclo">
-                {MODELOS.map((modelo) => (
-                  <Button
-                    key={modelo.rotulo}
-                    type="button"
-                    size="sm"
-                    variant={modeloAtivo === modelo ? "secondary" : "ghost"}
-                    className={cn(modeloAtivo === modelo && "ring-border ring-1")}
-                    onClick={() => mudarCiclo(modelo.diasCiclo, modelo.folgas)}
-                  >
-                    {modelo.rotulo}
-                  </Button>
-                ))}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-muted-foreground">Dias no ciclo</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Um dia a menos"
-                  disabled={ciclo.diasCiclo <= 1}
-                  onClick={() =>
-                    mudarCiclo(
-                      ciclo.diasCiclo - 1,
-                      ciclo.folgas.filter((dia) => dia < ciclo.diasCiclo),
-                    )
-                  }
-                >
-                  <Minus aria-hidden />
-                </Button>
-                <span className="w-6 text-center font-medium tabular-nums">{ciclo.diasCiclo}</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Um dia a mais"
-                  disabled={ciclo.diasCiclo >= 60}
-                  onClick={() => mudarCiclo(ciclo.diasCiclo + 1, ciclo.folgas)}
-                >
-                  <Plus aria-hidden />
-                </Button>
-              </div>
-            </div>
+            <ModelosDoCiclo
+              ciclo={ciclo}
+              maximo={60}
+              aoMudar={(proximo) => mudarCiclo(proximo.diasCiclo, [...proximo.folgas])}
+            />
 
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Dias do ciclo">
-              {Array.from({ length: ciclo.diasCiclo }, (_, indice) => {
-                const dia = indice + 1;
-                const folga = ciclo.folgas.includes(dia);
-                const ajustado = ajustados.includes(dia);
-                const comErro = Boolean(estado.errosDosDias?.[dia]);
-
-                return (
-                  <button
-                    key={dia}
-                    type="button"
-                    onClick={() => setDiaAberto(diaAberto === dia ? null : dia)}
-                    aria-pressed={diaAberto === dia}
-                    aria-label={`Dia ${dia}: ${folga ? "folga" : "trabalho"}${ajustado ? ", ajustado" : ""}`}
-                    className={cn(
-                      "relative grid size-8 place-items-center rounded-md text-xs font-medium tabular-nums transition-colors",
-                      folga
-                        ? "border-input text-muted-foreground hover:bg-accent border"
-                        : "bg-foreground/85 text-background hover:bg-foreground",
-                      diaAberto === dia && "ring-primary ring-2 ring-offset-1",
-                      comErro && "ring-destructive ring-2",
-                    )}
-                  >
-                    {dia}
-                    {ajustado ? (
-                      <span className="bg-aviso ring-background absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2" />
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
+            <QuadradinhosDoCiclo
+              ciclo={ciclo}
+              aberto={diaAberto}
+              ajustados={ajustados}
+              comErro={Object.keys(estado.errosDosDias ?? {}).map(Number)}
+              aoClicar={(dia) => setDiaAberto(diaAberto === dia ? null : dia)}
+            />
 
             {erro("folgas") || erro("diasCiclo") ? (
               <p className="text-destructive text-xs">{erro("folgas") ?? erro("diasCiclo")}</p>
