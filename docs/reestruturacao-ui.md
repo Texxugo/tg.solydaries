@@ -809,6 +809,71 @@ formulário fica recolhido.
 - `salvarLancamento`, `excluirLancamento`, `confirmarRascunho` e as
   conferências de `efetivos/validacao.ts` não mudam.
 
+### Escala dos postos
+
+Quadros "Operação › Escala dos postos" (lista) e "Escala · GP03" (grade) no
+protótipo. Hoje a lista (`/preenchimento`) tem as abas Postos e Siglas e os
+botões Efetivo e ponto e Eventos; a grade (`/preenchimento/[postoId]`) tem as
+abas Grade, Incluir e Pessoas, o botão Voltar, três legendas e o dia num modal
+central com um `select` para "O que aconteceu".
+
+A meta continua sendo **não preencher à mão**: o efetivo confirmado e o ponto
+marcam o dia sozinhos (preenchimento automático). A tela vira a **conferência
+do que sobrou para decidir**.
+
+**Lista**
+
+- Barra do topo: `Escala dos postos`, a competência e "⋯" com "Preencher pelo
+  efetivo e ponto" (o botão que refaz a gravação automática da competência).
+- Chip **Com dias a decidir** com a contagem.
+- Colunas: Código · Posto · Funções · Pessoas · **Mês preenchido** (barra
+  "168 de 170", contando até ontem) · **A decidir** (azul "N a decidir", âmbar
+  "N conflitos").
+- Saem a aba Siglas (está em Eventos, no menu) e os botões Efetivo e ponto e
+  Eventos.
+
+**Grade do posto**
+
+- Sem abas. Barra do topo com o caminho, a competência, ‹ › para o posto
+  anterior e o seguinte, "Preencher vários dias", **Legenda** (popover com as
+  siglas, o relógio, a intrajornada e o "!") e "⋯".
+- **Faixa azul "N dias a decidir · M conflitos com o relógio · Começar →"**:
+  abre o primeiro dia pendente no painel, e "Próximo ›" anda pela fila. Ela
+  substitui a tela "Efetivo e ponto" para o posto.
+- A tabela continua a mesma (P e R por pessoa, faixa por função com o
+  contrato, nomes fixos à esquerda, hoje em destaque, função sem vigência em
+  vermelho), com uma linha só de legenda embaixo. A marca de contraescala sai
+  do nome: a turma está no painel da pessoa.
+- **"+ Incluir pessoa em <função>"** no pé de cada faixa substitui a aba
+  Incluir.
+- **Clicar no nome abre o painel da pessoa** (lateral): Turma (Escala /
+  Contraescala), Sigla do previsto, Observação do mês, o resumo do mês e
+  "Retirar do posto…". Grava ao alterar. Substitui a aba Pessoas.
+
+**O dia, num painel lateral** (400px, à direita da grade)
+
+- Sai o modal central: a grade continua à vista e o painel anda de dia em dia.
+- No topo, a pessoa, o dia e, vindo da faixa azul, "A decidir · 2 de 7" com
+  "Próximo ›". Abaixo, o previsto e o relógio do dia (batidas, horas).
+- **"O que aconteceu" em botões de sigla**, e não `select`: as siglas ativas
+  como chips na cor do evento; um clique escolhe, e a letra da sigla no teclado
+  também. Depois Entrada/Saída, "Quem cobriu"/"Para onde" quando a sigla pede,
+  Extra, Intrajornada, Observação, Sinalizar e o Histórico.
+- Rodapé: "Igual ao previsto" e "Apagar dia" à esquerda, **Gravar** à direita.
+  Gravar continua otimista e sem `refresh()`.
+
+**O que muda no código (quando implementar):**
+
+- `obterGrade()` não muda. A lista ganha, por posto, os dias preenchidos e os
+  "a decidir" (a mesma `planejarPeloEfetivoEPonto()` da tela Efetivo e ponto)
+  e os conflitos com o relógio.
+- `ModalDoDia` vira painel lateral (sobre o `sheet.tsx`), e o `select` de
+  sigla vira a fileira de botões. O `useActionState` continua na grade.
+- As abas Incluir e Pessoas viram o "+ Incluir pessoa" por faixa e o painel
+  da pessoa; as actions (`incluir*`, `definirPrevistoDaLinha`, observação,
+  retirar) não mudam.
+- As três legendas viram o popover Legenda.
+
 ## 6. Em aberto
 
 - **Onde ficam as subtelas que não entraram no menu:** Efetivo e ponto
@@ -886,3 +951,8 @@ formulário fica recolhido.
 | 2026-12-14 | Postos do dia numa lista à esquerda, com estado por posto      | o campo Posto não mostrava o que faltava; os quatro cartões do painel viram chips e pontos |
 | 2026-12-14 | Relatório a confirmar em destaque no posto, com "Revisar →"   | liga as duas portas de entrada: quem abre o posto vê o que chegou e ainda não entrou       |
 | 2026-12-14 | Coluna Origem no lançamento (WhatsApp, à mão, D-2)             | na conferência importa saber de onde a linha veio; D-2 pede coluna nova                    |
+| 2026-12-15 | Escala dos postos como conferência do que falta decidir        | o efetivo e o ponto já preenchem o dia comum; a tela mostra o que sobrou, posto a posto    |
+| 2026-12-15 | Dia da grade em painel lateral, com botões de sigla            | o modal tampava a grade; a sigla num clique (ou na tecla) é mais rápida que o `select`     |
+| 2026-12-15 | Abas Incluir e Pessoas viram "+ Incluir" por faixa e painel da pessoa | a grade é a tela; as outras duas abas eram gestos sobre ela                            |
+| 2026-12-15 | Marca de contraescala sai do nome na grade                     | decisão do usuário: não servia na leitura do mês; a turma fica no painel da pessoa        |
+| 2026-12-15 | Implementação começa com o que já foi decidido                 | as telas ainda não discutidas seguem no visual novo, sem o redesenho próprio              |
