@@ -1,7 +1,7 @@
 import { CalendarOff } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { ChipSituacao } from "@/components/chip-situacao";
+import { EstadoVazio } from "@/components/estado-vazio";
 import {
   Table,
   TableBody,
@@ -10,31 +10,43 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatarPeriodo, nomeDaCompetencia } from "@/features/competencias/periodo";
+import {
+  FUSO_DO_PORTAL,
+  formatarPeriodo,
+  nomeDaCompetencia,
+} from "@/features/competencias/periodo";
 import type { CompetenciaResumo } from "@/features/competencias/types";
+import { cn } from "@/lib/utils";
 
-import { ConsultarCompetenciaForm } from "./consultar-competencia-form";
+import { ToggleEmVigor } from "./toggle-em-vigor";
 
-const formatador = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
+const formatador = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short",
+  timeZone: FUSO_DO_PORTAL,
+});
 
-/** Server Component: so exibe. Toda escrita passa pelos formularios da feature. */
+/**
+ * A tela de competencias e esta tabela: nome, periodo, situacao e o toggle
+ * "Em vigor". A consequencia de abrir e a regra do nome ficam no modal; a
+ * competencia em vigor, na barra do topo.
+ */
 export function ListaCompetencias({
   competencias,
+  idEmVigor,
   idEmConsulta,
 }: {
   competencias: CompetenciaResumo[];
-  /** Competencia que este usuario esta consultando temporariamente, se houver. */
+  idEmVigor: string | null;
+  /** Competencia encerrada que este usuario pos em vigor, se houver. */
   idEmConsulta: string | null;
 }) {
   if (competencias.length === 0) {
     return (
-      <Card>
-        <CardContent className="text-muted-foreground flex flex-col items-center gap-2 py-10 text-center text-sm">
-          <CalendarOff className="size-6" aria-hidden />
-          Nenhuma competencia aberta ainda. A primeira delas passa a receber todos os dados do
-          portal.
-        </CardContent>
-      </Card>
+      <EstadoVazio
+        icone={CalendarOff}
+        titulo="Nenhuma competência ainda"
+        motivo="Sem competência aberta o portal não grava dados. Abra a primeira pelo botão no topo."
+      />
     );
   }
 
@@ -42,50 +54,46 @@ export function ListaCompetencias({
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Competencia</TableHead>
-          <TableHead>Periodo</TableHead>
-          <TableHead>Situacao</TableHead>
-          <TableHead className="sr-only">Acoes</TableHead>
+          <TableHead>Competência</TableHead>
+          <TableHead>Período</TableHead>
+          <TableHead>Situação</TableHead>
+          <TableHead className="w-24 text-right">Em vigor</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {competencias.map((competencia) => {
           const nome = nomeDaCompetencia(competencia.dataFim);
-          const emConsulta = competencia.id === idEmConsulta;
+          const emVigor = competencia.id === idEmVigor;
+          const aberta = competencia.status === "aberta";
 
           return (
-            <TableRow key={competencia.id}>
+            <TableRow
+              key={competencia.id}
+              className={cn(emVigor && "bg-accent/50 hover:bg-accent/60")}
+            >
               <TableCell className="font-medium">{nome}</TableCell>
-
-              <TableCell className="text-muted-foreground text-sm">
+              <TableCell className="text-muted-foreground tabular-nums">
                 {formatarPeriodo(competencia.dataInicio, competencia.dataFim)}
               </TableCell>
-
               <TableCell>
-                {competencia.status === "aberta" ? (
-                  <Badge>Ativa</Badge>
-                ) : emConsulta ? (
-                  <Badge variant="outline">Em consulta</Badge>
+                {aberta ? (
+                  <ChipSituacao tom="destaque">Aberta</ChipSituacao>
                 ) : (
-                  <span className="text-muted-foreground text-sm">
-                    {competencia.encerradaEm ? (
-                      <>
-                        Encerrada em{" "}
-                        <time dateTime={competencia.encerradaEm.toISOString()}>
-                          {formatador.format(competencia.encerradaEm)}
-                        </time>
-                      </>
-                    ) : (
-                      "Encerrada"
-                    )}
+                  <span className="text-muted-foreground">
+                    {competencia.encerradaEm
+                      ? `Encerrada em ${formatador.format(competencia.encerradaEm)}`
+                      : "Encerrada"}
                   </span>
                 )}
               </TableCell>
-
               <TableCell className="text-right">
-                {competencia.status === "encerrada" && !emConsulta ? (
-                  <ConsultarCompetenciaForm competenciaId={competencia.id} nome={nome} />
-                ) : null}
+                <ToggleEmVigor
+                  competenciaId={competencia.id}
+                  nome={nome}
+                  aberta={aberta}
+                  emVigor={emVigor}
+                  idEmConsulta={idEmConsulta}
+                />
               </TableCell>
             </TableRow>
           );

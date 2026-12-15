@@ -50,7 +50,7 @@ src/
     (portal)/                  # rotas autenticadas, layout com menu lateral
       layout.tsx               # exigirUsuario(); monta o menu so com o que o usuario abre
       page.tsx                 # home: cartoes das areas do usuario
-      competencias/page.tsx    # base temporal: competencia ativa e consulta as anteriores
+      competencias/page.tsx    # base temporal: a tabela com o toggle "Em vigor"
       escalas/                 # regras de jornada (area "escalas")
         page.tsx               # lista de escalas
         nova/page.tsx          # cadastro
@@ -369,7 +369,7 @@ datas, batizado pelo mes da data final (21/07 a 21/08 e Agosto). O portal mostra
 so a competencia em vigor: virar a competencia esvazia as telas sem apagar nada.
 
 1. `competenciaEmVigor()` (DAL memoizada) responde de que periodo sao os dados
-   desta requisicao: a competencia consultada nesta sessao de login, se houver,
+   desta requisicao: a competencia que este usuario pos em vigor, se houver,
    senao a competencia `aberta` do portal. `null` significa "nao ha o que
    mostrar", e nao "mostre tudo".
 2. Toda leitura de dado datado filtra por essa competencia; toda escrita comeca
@@ -385,10 +385,11 @@ so a competencia em vigor: virar a competencia esvazia as telas sem apagar nada.
    e sem quem foi desativado — e grava como ancora das vigencias "desde sempre"
    sem ancora o primeiro dia da competencia que se encerra, para que o ciclo
    continue em vez de recomecar no dia 21.
-4. `consultarCompetencia()` grava uma linha em `consultas_competencia` presa a
-   sessao de login. Ate ela ser encerrada (ou a sessao acabar), essa sessao le
-   e grava na competencia consultada; a aberta do portal nao muda e mais
-   ninguem — nem o mesmo usuario em outro navegador — ve diferenca.
+4. O toggle "Em vigor" chama `consultarCompetencia()`, que grava uma linha em
+   `consultas_competencia` presa ao usuario. Ate ele desligar o toggle (ou
+   voltar pela faixa), esse usuario le e grava na competencia consultada, em
+   qualquer navegador e depois de sair e entrar; a aberta do portal nao muda e
+   mais ninguem ve diferenca.
 5. O layout de `(portal)` desenha a competencia em vigor na barra superior e,
    durante uma consulta, uma faixa com a saida — a troca vale para todas as
    telas, entao o aviso nao pode depender de cada pagina lembrar de dar.
@@ -401,7 +402,7 @@ coluna gerada (`date_trunc('month', data_fim)`) e o rotulo sai dela em
 A consulta vive no banco, e nao em cookie: ela decide **onde os dados sao lidos
 e gravados**, e cookie e cliente. Ela nao tem prazo proprio: com escrita
 liberada, uma consulta que expirasse sozinha mudaria o destino das gravacoes no
-meio do trabalho. Quem a encerra e a pessoa, ou o fim da sessao (`cascade`).
+meio do trabalho. Quem a encerra e a pessoa.
 
 ### Escala (a regra da jornada)
 

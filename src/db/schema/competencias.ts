@@ -10,7 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { sessoes } from "./sessoes";
+import { usuarios } from "./usuarios";
 
 /**
  * Situacao da competencia. So existe uma `aberta` por vez (indice parcial
@@ -66,23 +66,22 @@ export const competencias = pgTable(
 );
 
 /**
- * Consulta a uma competencia encerrada: por uma sessao de login, a competencia
- * em vigor passa a ser outra — para ler **e** para gravar — sem mexer na
- * competencia aberta, que continua sendo a de todo mundo (e das outras sessoes
- * do mesmo usuario).
+ * Consulta a uma competencia encerrada: para um usuario, a competencia em vigor
+ * passa a ser outra — para ler **e** para gravar — sem mexer na competencia
+ * aberta, que continua sendo a de todo mundo.
  *
  * Vive no banco, e nao em um cookie, porque decide em que periodo os dados sao
  * lidos e gravados: cookie e cliente, e cliente e adulteravel. Uma linha por
- * sessao — abrir outra consulta substitui a anterior — e ela morre com a sessao
- * (`cascade`): sair do portal devolve a competencia aberta sem ninguem lembrar
- * de encerrar nada.
+ * usuario — ligar outra competencia substitui a anterior — e ela fica ate o
+ * toggle "Em vigor" ser desligado, inclusive depois de sair e entrar de novo.
+ * Some com o usuario (`cascade`).
  */
 export const consultasCompetencia = pgTable(
   "consultas_competencia",
   {
-    sessaoId: uuid("sessao_id")
+    usuarioId: uuid("usuario_id")
       .primaryKey()
-      .references(() => sessoes.id, { onDelete: "cascade" }),
+      .references(() => usuarios.id, { onDelete: "cascade" }),
     competenciaId: uuid("competencia_id")
       .notNull()
       .references(() => competencias.id, { onDelete: "cascade" }),

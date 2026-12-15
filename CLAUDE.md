@@ -255,18 +255,23 @@ Regras:
 - **Datas sao `date` e trafegam como string `YYYY-MM-DD`** (`mode: "string"`).
   Nada em `periodo.ts` constroi `Date` a partir delas: `new Date("2026-08-21")`
   e lido como UTC e, em fuso negativo, imprime 20/08.
-- **Consultar uma competencia encerrada e trabalhar nela.** Durante a consulta
-  a sessao le **e grava** na competencia consultada: `competenciaDeEscrita()`
+- **Consultar uma competencia encerrada e trabalhar nela.** Na tela, e o toggle
+  "Em vigor" da linha (um ligado por vez). Durante a consulta o usuario le **e
+  grava** na competencia consultada: `competenciaDeEscrita()`
   devolve a de `competenciaEmVigor()`, e todas as telas (grade, apontamentos,
   extras, ponto) funcionam como na aberta. A aberta do portal nao muda —
   ninguem mais ve diferenca.
-- **A consulta e da sessao de login, e nao do usuario.** Ela vive em
-  `consultas_competencia` com PK `sessao_id` e `cascade` de `sessoes`: dura ate
-  alguem clicar em "Voltar a competencia ativa" ou a sessao acabar (logout,
-  expiracao, troca de senha), e o mesmo usuario em outro navegador continua na
-  aberta. Nao ha prazo proprio — com escrita liberada, uma consulta que expirasse
-  sozinha mudaria o destino das gravacoes no meio do trabalho. Vive no banco, e
-  nao em cookie, porque decide onde os dados sao gravados.
+- **A consulta e do usuario, e dura ate o toggle ser desligado.** Ela vive em
+  `consultas_competencia` com PK `usuario_id` e `cascade` de `usuarios`: sair e
+  entrar de novo nao a desfaz, e o mesmo usuario em outro navegador tambem esta
+  nela. Desligar o toggle, religar a aberta ou o "Voltar para..." da faixa ambar
+  e o que a encerra. Nao ha prazo proprio — com escrita liberada, uma consulta
+  que expirasse sozinha mudaria o destino das gravacoes no meio do trabalho. Vive
+  no banco, e nao em cookie, porque decide onde os dados sao gravados.
+- **Cada informacao num lugar so.** A competencia em vigor esta na barra do
+  topo; periodo e situacao, na tabela; a consequencia de abrir e a regra do nome,
+  so no modal de "Abrir competencia" (botao da barra), que mostra o nome
+  calculado enquanto se digita a data final.
 - **Formulario sem data manda a competencia em que foi desenhado.**
   `competenciaDeEscrita(formData.get("competenciaId"))` recusa se a competencia
   em vigor mudou — sem isso, uma tela aberta antes de a consulta ser encerrada
@@ -2753,4 +2758,5 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-15 | Busca global (Ctrl+K)                                                       | abrir funcionario, posto ou tela pelo nome sem passar pela lista                                                                                 |
 | 2026-12-15 | Ajuda removida do sistema (supera 10-01)                                    | unico usuario, que conhece as funcionalidades e nao usa o recurso; simplifica a interface                                                        |
 | 2026-12-15 | Escalas sugeridas pelo ponto removidas (supera 09-30)                       | decisao do usuario: nao usa o recurso; a escala se define em lote ou na ficha                                                                    |
+| 2026-12-15 | Consulta de competencia por usuario, ligada por toggle (supera 09-21)       | a pessoa trabalha dias no periodo anterior; perder a consulta a cada login obrigava a religar, e a faixa ambar ja avisa que ela esta ligada      |
 | 2026-12-15 | Inicio como painel das filas, igual para todos                              | a home listava areas; o menu ja navega, e o que faltava era ver o que pede resolucao hoje                                                        |

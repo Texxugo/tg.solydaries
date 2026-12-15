@@ -21,47 +21,47 @@ cor de destaque.
 
 ## 1. Design base
 
-| Tema           | Decisão                                                                            |
-| -------------- | ---------------------------------------------------------------------------------- |
-| Referência     | Linear: monocromático, bordas finas, cor só onde ela significa algo               |
-| Uso            | Sistema interno, **só desktop**. Não há layout de celular a manter                |
-| Identidade     | Não há marca própria. O portal continua "Portal TG", com o quadrado "TG" no menu  |
-| Fonte          | **Inter** (sai a Geist), 400/500/600                                               |
-| Densidade      | **Compacta**                                                                       |
-| Destaque       | **Azul #2563EB**, com texto **branco** sobre ele                                   |
-| Temas          | Claro e escuro continuam, com o submenu Claro/Escuro/Sistema                       |
-| Textos da tela | **Voltam a ter acento** (rótulos, botões, mensagens)                               |
-| Ajuda          | **Sai do sistema** (botão, painel e textos)                                        |
+| Tema           | Decisão                                                                          |
+| -------------- | -------------------------------------------------------------------------------- |
+| Referência     | Linear: monocromático, bordas finas, cor só onde ela significa algo              |
+| Uso            | Sistema interno, **só desktop**. Não há layout de celular a manter               |
+| Identidade     | Não há marca própria. O portal continua "Portal TG", com o quadrado "TG" no menu |
+| Fonte          | **Inter** (sai a Geist), 400/500/600                                             |
+| Densidade      | **Compacta**                                                                     |
+| Destaque       | **Azul #2563EB**, com texto **branco** sobre ele                                 |
+| Temas          | Claro e escuro continuam, com o submenu Claro/Escuro/Sistema                     |
+| Textos da tela | **Voltam a ter acento** (rótulos, botões, mensagens)                             |
+| Ajuda          | **Sai do sistema** (botão, painel e textos)                                      |
 
 ### Densidade compacta
 
-| Medida                            | Valor |
-| --------------------------------- | ----- |
-| Texto base                        | 13px  |
-| Altura da linha de tabela         | 34px  |
-| Altura do cabeçalho da tabela     | 32px  |
-| Altura do item do menu            | 28px  |
-| Altura de botão e campo           | 28px  |
-| Respiro lateral do conteúdo       | 24px  |
-| Título da página (`h1`)           | 20px, peso 600 |
-| Título de seção (`h2`)            | 13px, peso 600, cor secundária |
+| Medida                        | Valor                          |
+| ----------------------------- | ------------------------------ |
+| Texto base                    | 13px                           |
+| Altura da linha de tabela     | 34px                           |
+| Altura do cabeçalho da tabela | 32px                           |
+| Altura do item do menu        | 28px                           |
+| Altura de botão e campo       | 28px                           |
+| Respiro lateral do conteúdo   | 24px                           |
+| Título da página (`h1`)       | 20px, peso 600                 |
+| Título de seção (`h2`)        | 13px, peso 600, cor secundária |
 
 ### Cores (as do protótipo)
 
-| Token                 | Claro     | Escuro    | Uso                                       |
-| --------------------- | --------- | --------- | ----------------------------------------- |
-| fundo                 | `#f4f4f5` | `#0b0b0d` | atrás do menu e do painel                 |
-| painel                | `#ffffff` | `#131316` | a área de conteúdo                        |
-| linha                 | `#e6e6e9` | `#26262b` | bordas e divisórias                       |
-| texto                 | `#18181b` | `#ededef` | texto principal                           |
-| texto secundário      | `#5f5f68` | `#a1a1aa` | rótulos, metadados (passa 4,5:1)          |
-| ícone                 | `#8b8b93` | `#70707a` | só ícone e decoração, **nunca texto**     |
-| hover                 | `#ececee` | `#1f1f23` | linha e item sob o mouse, item ativo      |
-| chip                  | `#f1f1f3` | `#1c1c20` | fundo de chip, avatar, trilho de progresso|
-| perigo                | `#c8312f` | `#f87171` | impeditiva, prazo vencido                 |
-| aviso                 | `#b45309` | `#fbbf24` | atenção, em tratativa                     |
-| ok                    | `#15803d` | `#4ade80` | concluído                                 |
-| destaque              | `#2563EB` | `#2563EB` | botão principal, foco, competência, barra |
+| Token            | Claro     | Escuro    | Uso                                        |
+| ---------------- | --------- | --------- | ------------------------------------------ |
+| fundo            | `#f4f4f5` | `#0b0b0d` | atrás do menu e do painel                  |
+| painel           | `#ffffff` | `#131316` | a área de conteúdo                         |
+| linha            | `#e6e6e9` | `#26262b` | bordas e divisórias                        |
+| texto            | `#18181b` | `#ededef` | texto principal                            |
+| texto secundário | `#5f5f68` | `#a1a1aa` | rótulos, metadados (passa 4,5:1)           |
+| ícone            | `#8b8b93` | `#70707a` | só ícone e decoração, **nunca texto**      |
+| hover            | `#ececee` | `#1f1f23` | linha e item sob o mouse, item ativo       |
+| chip             | `#f1f1f3` | `#1c1c20` | fundo de chip, avatar, trilho de progresso |
+| perigo           | `#c8312f` | `#f87171` | impeditiva, prazo vencido                  |
+| aviso            | `#b45309` | `#fbbf24` | atenção, em tratativa                      |
+| ok               | `#15803d` | `#4ade80` | concluído                                  |
+| destaque         | `#2563EB` | `#2563EB` | botão principal, foco, competência, barra  |
 
 O azul é o #2563EB, e não o #3B82F6: branco sobre o #3B82F6 fica em 3,7:1,
 abaixo do mínimo para texto de botão.
@@ -84,14 +84,14 @@ abaixo do mínimo para texto de botão.
 
 O menu deixa de ser "Gestão / Operação" e passa a seguir a ordem do trabalho.
 
-| Grupo           | Itens                                                                                             |
-| --------------- | ------------------------------------------------------------------------------------------------- |
-| (topo)          | Buscar (Ctrl+K), Início                                                                           |
+| Grupo           | Itens                                                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------------------------- |
+| (topo)          | Buscar (Ctrl+K), Início                                                                                     |
 | Operação diária | Efetivos, Revisão do efetivo, Escala dos postos, Movimentações, Ocorrências, Horas extras, Dias sinalizados |
-| Ponto           | Conferência, Pendências, Envio aos responsáveis, Importar marcações                               |
-| Fechamento      | Apontamentos, Regras de apontamento                                                               |
-| Cadastros       | Funcionários, Postos, Escalas, Eventos, Locais e tipos, Grupos de WhatsApp                        |
-| (rodapé)        | Competências, Acessos, usuário (trocar senha, tema, sair)                                         |
+| Ponto           | Conferência, Pendências, Envio aos responsáveis, Importar marcações                                         |
+| Fechamento      | Apontamentos, Regras de apontamento                                                                         |
+| Cadastros       | Funcionários, Postos, Escalas, Eventos, Locais e tipos, Grupos de WhatsApp                                  |
+| (rodapé)        | Competências, Acessos, usuário (trocar senha, tema, sair)                                                   |
 
 - **Grupos sempre abertos**, e não mais módulos que expandem: com a densidade
   compacta tudo cabe numa altura de tela de desktop.
@@ -115,19 +115,20 @@ quadro "Início (painel)".
    que diz se os números de baixo estão atualizados.
 2. **Precisa de atenção:** um cartão por fila, nesta ordem (o ritmo do dia):
 
-   | Cartão                 | Número e detalhe                                                   | Área         | Leitura                       |
-   | ---------------------- | ------------------------------------------------------------------ | ------------ | ----------------------------- |
-   | Efetivo de hoje        | postos sem lançamento; faltas sem cobertura e conflitos            | efetivos     | `obterPainelDoDia(hoje)`      |
-   | Revisão do efetivo     | relatórios a confirmar; o mais antigo                              | efetivos     | `contarAConfirmar()`          |
-   | Pendências do ponto    | abertas; impeditivas e prazos vencidos                             | ponto        | resumo de `lerOcorrencias()`  |
-   | Envio aos responsáveis | responsáveis com ocorrência não enviada; quantas                   | ponto        | mesma leitura das pendências  |
-   | Dias sinalizados       | não resolvidos; em quantos postos                                  | sinalizacoes | contagem da lista             |
-   | Sem escala             | funcionários sem escala                                            | funcionarios | contagem de `?pendentes=1`    |
-   | Grupos novos           | grupos de WhatsApp detectados sem cadastro                         | efetivos     | grupos não cadastrados        |
-   | Apontamentos           | funcionários sem apontamento; quantos feitos                       | apontamentos | contagens da lista            |
+   | Cartão                 | Número e detalhe                                        | Área         | Leitura                      |
+   | ---------------------- | ------------------------------------------------------- | ------------ | ---------------------------- |
+   | Efetivo de hoje        | postos sem lançamento; faltas sem cobertura e conflitos | efetivos     | `obterPainelDoDia(hoje)`     |
+   | Revisão do efetivo     | relatórios a confirmar; o mais antigo                   | efetivos     | `contarAConfirmar()`         |
+   | Pendências do ponto    | abertas; impeditivas e prazos vencidos                  | ponto        | resumo de `lerOcorrencias()` |
+   | Envio aos responsáveis | responsáveis com ocorrência não enviada; quantas        | ponto        | mesma leitura das pendências |
+   | Dias sinalizados       | não resolvidos; em quantos postos                       | sinalizacoes | contagem da lista            |
+   | Sem escala             | funcionários sem escala                                 | funcionarios | contagem de `?pendentes=1`   |
+   | Grupos novos           | grupos de WhatsApp detectados sem cadastro              | efetivos     | grupos não cadastrados       |
+   | Apontamentos           | funcionários sem apontamento; quantos feitos            | apontamentos | contagens da lista           |
 
    Cada cartão leva à fila. Fila zerada continua no lugar, discreta, com "Em
    dia" — sumir faria parecer que a leitura falhou.
+
 3. **Listas do dia**, com a ação ao lado: postos sem efetivo hoje ("Lançar"),
    faltas de hoje sem cobertura e conflitos ("Abrir"), prazos vencidos dos
    responsáveis ("Ver").
@@ -280,7 +281,7 @@ Mudam quando a implementação acontecer:
 ### Competências
 
 Quadro "Administração › Competências" no protótipo. A tela já atendia; o
-ajuste é de organização e de texto.
+ajuste é de organização e de texto. **Implementada em 2026-12-15.**
 
 - **A tabela é a tela.** Colunas: Competência, Período, Situação e **Em
   vigor**. Saem o cartão "Competência ativa", o subtítulo "Abrir a próxima
@@ -429,6 +430,7 @@ modal de ~780px, em três etapas.
 
 Saem os avisos "Nada foi gravado ainda", "Escala e início de ciclo não são
 tocados" e o texto de ajuda do campo de arquivo.
+
 - **Nomes com iniciais maiúsculas, em todas as telas.** A folha manda tudo em
   maiúsculas ("CARLA REGINA MENDES"); a tela mostra "Carla Regina Mendes".
   Vale para pessoa, empresa e cargo, onde quer que apareçam (lista, grade,
@@ -891,68 +893,68 @@ do que sobrou para decidir**.
 
 ## Histórico de decisões
 
-| Data       | Decisão                                                        | Motivo                                                                                    |
-| ---------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| 2026-12-14 | Linear como referência visual                                  | o portal não tem identidade própria; o Linear é a referência de quem usa                  |
-| 2026-12-14 | Só desktop                                                     | sistema interno, usado no trabalho, em computador                                         |
-| 2026-12-14 | Densidade compacta                                             | as telas principais são listas e grades longas; cabe mais por tela                        |
-| 2026-12-14 | Destaque azul #2563EB, com texto branco                        | escolha do usuário; o #3B82F6 não chega a 4,5:1 com branco                                |
-| 2026-12-14 | Acentos de volta nos textos da tela                            | texto sem acento lê mal na interface; o motivo antigo era só de convenção                  |
-| 2026-12-14 | Menu pelo ciclo do mês, com as subtelas como itens             | "Gestão/Operação" misturava cadastro e rotina, e metade das telas não aparecia no menu    |
-| 2026-12-14 | Início como painel das filas                                   | a home listava áreas, e não o que precisa de atenção hoje                                 |
-| 2026-12-14 | Título da tela na barra do topo                                | o título grande repetia o caminho e custava ~80px de altura em toda tela                  |
-| 2026-12-14 | Filtros como chips, na URL, dependendo de JavaScript           | o formulário de campos ocupava a tela; uso interno em desktop, e o menu já depende de JS  |
-| 2026-12-14 | Tabela de uma linha, linha clicável, ações no "⋯"              | duas linhas por registro dobravam a altura da lista; o "Editar" por linha era só o clique |
-| 2026-12-14 | Painel lateral para registro simples; página para os com abas  | página e modal conviviam sem regra; o painel mantém a lista à vista                       |
-| 2026-12-14 | Confirmação única em modal, sem "segundo clique"               | dois jeitos de confirmar a mesma coisa; o modal diz a consequência antes                  |
-| 2026-12-14 | Estado vazio sem cartão, com o motivo concreto e a ação        | a tela diz só por que está vazia e o que fazer, sem explicar o conceito                   |
-| 2026-12-14 | Ajuda removida do sistema                                      | único usuário, que conhece as funcionalidades e não usa o recurso; simplifica a interface |
-| 2026-12-14 | Início como painel de acompanhamento, igual para todos         | a home era só navegação; o menu já navega, e o que falta é ver o que pede resolução       |
-| 2026-12-14 | Fila zerada fica no painel com "Em dia"                        | sumir com o cartão seria indistinguível de leitura que falhou                             |
-| 2026-12-14 | Sem "atividade recente" no Início                              | não há registro geral de atividade; seria trabalho novo sem fila de ação                  |
-| 2026-12-14 | Competências: a tabela é a tela, cada informação num lugar só  | cartão, subtítulo e tabela repetiam a mesma competência e o mesmo período                 |
-| 2026-12-14 | "Consultar" vira o toggle "Em vigor"                           | um ligado por vez diz qual está em uso e como voltar, no mesmo controle                   |
-| 2026-12-14 | Consulta fica até ser desligada, e não até o fim da sessão     | decisão do usuário (único do portal); a faixa âmbar em toda tela é a proteção contra esquecer |
-| 2026-12-14 | Abrir competência em modal, com o nome calculado na hora       | a consequência (encerrar a atual) e o nome aparecem antes de confirmar, e só ali          |
-| 2026-12-14 | Escalas: só as ativas por padrão, com "Em uso" na lista       | inativa é exceção; quantos usam a escala é o que se quer saber antes de mexer nela        |
-| 2026-12-14 | "Vira o dia" sai das telas                                     | o horário já mostra a saída antes da entrada; a informação repetida não servia            |
-| 2026-12-14 | Escala num formulário só, com o ciclo editado por dia          | dados e dias do ciclo em dois formulários pediam dois Salvar para a mesma escala          |
-| 2026-12-14 | Textos de ajuda dos campos trocados por um resumo calculado    | o resumo mostra a consequência do que foi digitado; o texto explicava o campo toda vez    |
-| 2026-12-14 | Funcionários: uma linha por pessoa, CPF e admissão só na ficha | duas linhas por pessoa e cinco controles de filtro deixavam a lista poluída             |
-| 2026-12-14 | Sugestão pelo ponto só com o filtro "Sem escala"                | é ali que ela resolve algo; fora disso era um botão a mais                                |
-| 2026-12-14 | Atribuição em lote só com seleção, em barra no rodapé           | o formulário de lote sempre visível ocupava a tela de quem só queria consultar            |
-| 2026-12-14 | Ficha sem abas: dados e afastamentos no centro, jornada ao lado | três abas com cartão e título repetiam o nome da aba; tudo cabe numa página               |
-| 2026-12-14 | Formulário de página própria centralizado no espaço livre       | encostado à esquerda sobrava um vão grande até a borda                                    |
-| 2026-12-14 | Bloco lateral editável com cara de formulário e "Salva ao alterar" | como lista de propriedades parecia informação, e não área de edição                    |
-| 2026-12-14 | Nomes exibidos com iniciais maiúsculas, banco como veio da folha | tudo em maiúsculas pesava a lista inteira; mudar só a exibição não mexe na importação  |
-| 2026-12-14 | Ficha sem a linha cinza de CPF, empresa, matrícula e admissão  | repetia os campos logo abaixo                                                             |
-| 2026-12-14 | Formulário de página própria a 96px da barra do topo           | grudado no topo, o bloco parecia apertado contra a barra                                   |
-| 2026-12-14 | Importação da folha em modal sobre a lista, e não em tela      | é um gesto curto de uma vez por mês; tela própria com cartão e voltar era peso à toa      |
-| 2026-12-14 | Escalas sugeridas pelo ponto removidas (supera "só com o filtro") | decisão do usuário: não usa o recurso; a escala se define em lote ou na ficha             |
-| 2026-12-14 | Postos: lista com funções, responsável, grupo e "sem escala"   | é o que se confere antes de abrir o posto; responsável sem contato trava o grupo inteiro   |
-| 2026-12-14 | Ficha do posto sem abas: funções e grupo no centro, dados ao lado | três abas com cartão; a função e o grupo são o que se mexe, os dados quase nunca         |
-| 2026-12-14 | Função editada em painel lateral, com o editor de ciclo das escalas | formulários abertos na aba enchiam a tela; o mesmo editor de ciclo em dois lugares       |
-| 2026-12-14 | Faixa da função em barrinhas, sem letra por dia                  | trinta letras e dias da semana grudados poluíam o cartão; a sigla já está no topo         |
-| 2026-12-14 | Eventos numa tela só: lista por natureza e painel lateral       | três telas para um catálogo de quinze siglas; agrupado, o padrão de cada natureza fica à vista |
-| 2026-12-14 | Eventos sem busca e sem coluna "Em uso"                         | o catálogo cabe numa tela; contar os dias por sigla seria consulta a mais sem pedido      |
-| 2026-12-14 | Aviso na lista quando falta o padrão de Trabalho ou de Folga    | sem ele o previsto da grade nasce em branco, e hoje isso só se descobre na grade          |
-| 2026-12-14 | Cor do evento escolhida por amostras com a sigla                | o `select` com a fileira de amostras embaixo mostrava a mesma escolha duas vezes          |
-| 2026-12-14 | Locais e tipos numa tela só, as duas listas lado a lado        | duas abas com cartão para dois catálogos que cabem inteiros na tela                       |
-| 2026-12-14 | Inclusão no pé da lista e nome editado no clique               | um nome só não pede painel; Enter grava e o foco fica para o próximo                      |
-| 2026-12-14 | Inativos de locais e tipos escondidos atrás de "N inativos"    | "Desativar/Reativar" e o selo de situação em toda linha eram ruído para o caso raro       |
-| 2026-12-14 | Atalhos de teclado desenhados como tecla                       | "Enter" e "Esc" no meio da dica liam como texto comum                                     |
-| 2026-12-14 | Grupos detectados numa faixa própria no topo da lista          | é fila de trabalho; misturados ao cadastro, os grupos novos passavam despercebidos        |
-| 2026-12-14 | Grupo visto por dia, mensagens e extração lado a lado          | a extração lê o dia inteiro do grupo; duas abas separavam o que o Claude leu do que leu    |
-| 2026-12-14 | Cadastro do grupo em painel lateral, ID só leitura             | o ID vem da Z-API e não se digita; o modal tampava a lista que se estava conferindo       |
-| 2026-12-14 | Revisão em tabela, uma linha por pessoa                        | cartões com campos empilhados faziam de dez pessoas uma rolagem longa                     |
-| 2026-12-14 | Destaques do sugerido, do corrigido e do sem correspondência   | o palpite da tela parecia leitura do Claude; a linha sem pessoa precisa saltar aos olhos   |
-| 2026-12-14 | Posição na fila com ‹ › no lugar de Voltar e Pular             | quem revisa anda pela fila; a posição diz quanto falta                                     |
-| 2026-12-14 | Efetivos como conferência do dia, e não formulário             | o caminho principal é a revisão do WhatsApp; à mão é exceção e fica recolhido             |
-| 2026-12-14 | Postos do dia numa lista à esquerda, com estado por posto      | o campo Posto não mostrava o que faltava; os quatro cartões do painel viram chips e pontos |
-| 2026-12-14 | Relatório a confirmar em destaque no posto, com "Revisar →"   | liga as duas portas de entrada: quem abre o posto vê o que chegou e ainda não entrou       |
-| 2026-12-14 | Coluna Origem no lançamento (WhatsApp, à mão, D-2)             | na conferência importa saber de onde a linha veio; D-2 pede coluna nova                    |
-| 2026-12-15 | Escala dos postos como conferência do que falta decidir        | o efetivo e o ponto já preenchem o dia comum; a tela mostra o que sobrou, posto a posto    |
-| 2026-12-15 | Dia da grade em painel lateral, com botões de sigla            | o modal tampava a grade; a sigla num clique (ou na tecla) é mais rápida que o `select`     |
-| 2026-12-15 | Abas Incluir e Pessoas viram "+ Incluir" por faixa e painel da pessoa | a grade é a tela; as outras duas abas eram gestos sobre ela                            |
-| 2026-12-15 | Marca de contraescala sai do nome na grade                     | decisão do usuário: não servia na leitura do mês; a turma fica no painel da pessoa        |
-| 2026-12-15 | Implementação começa com o que já foi decidido                 | as telas ainda não discutidas seguem no visual novo, sem o redesenho próprio              |
+| Data       | Decisão                                                               | Motivo                                                                                         |
+| ---------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 2026-12-14 | Linear como referência visual                                         | o portal não tem identidade própria; o Linear é a referência de quem usa                       |
+| 2026-12-14 | Só desktop                                                            | sistema interno, usado no trabalho, em computador                                              |
+| 2026-12-14 | Densidade compacta                                                    | as telas principais são listas e grades longas; cabe mais por tela                             |
+| 2026-12-14 | Destaque azul #2563EB, com texto branco                               | escolha do usuário; o #3B82F6 não chega a 4,5:1 com branco                                     |
+| 2026-12-14 | Acentos de volta nos textos da tela                                   | texto sem acento lê mal na interface; o motivo antigo era só de convenção                      |
+| 2026-12-14 | Menu pelo ciclo do mês, com as subtelas como itens                    | "Gestão/Operação" misturava cadastro e rotina, e metade das telas não aparecia no menu         |
+| 2026-12-14 | Início como painel das filas                                          | a home listava áreas, e não o que precisa de atenção hoje                                      |
+| 2026-12-14 | Título da tela na barra do topo                                       | o título grande repetia o caminho e custava ~80px de altura em toda tela                       |
+| 2026-12-14 | Filtros como chips, na URL, dependendo de JavaScript                  | o formulário de campos ocupava a tela; uso interno em desktop, e o menu já depende de JS       |
+| 2026-12-14 | Tabela de uma linha, linha clicável, ações no "⋯"                     | duas linhas por registro dobravam a altura da lista; o "Editar" por linha era só o clique      |
+| 2026-12-14 | Painel lateral para registro simples; página para os com abas         | página e modal conviviam sem regra; o painel mantém a lista à vista                            |
+| 2026-12-14 | Confirmação única em modal, sem "segundo clique"                      | dois jeitos de confirmar a mesma coisa; o modal diz a consequência antes                       |
+| 2026-12-14 | Estado vazio sem cartão, com o motivo concreto e a ação               | a tela diz só por que está vazia e o que fazer, sem explicar o conceito                        |
+| 2026-12-14 | Ajuda removida do sistema                                             | único usuário, que conhece as funcionalidades e não usa o recurso; simplifica a interface      |
+| 2026-12-14 | Início como painel de acompanhamento, igual para todos                | a home era só navegação; o menu já navega, e o que falta é ver o que pede resolução            |
+| 2026-12-14 | Fila zerada fica no painel com "Em dia"                               | sumir com o cartão seria indistinguível de leitura que falhou                                  |
+| 2026-12-14 | Sem "atividade recente" no Início                                     | não há registro geral de atividade; seria trabalho novo sem fila de ação                       |
+| 2026-12-14 | Competências: a tabela é a tela, cada informação num lugar só         | cartão, subtítulo e tabela repetiam a mesma competência e o mesmo período                      |
+| 2026-12-14 | "Consultar" vira o toggle "Em vigor"                                  | um ligado por vez diz qual está em uso e como voltar, no mesmo controle                        |
+| 2026-12-14 | Consulta fica até ser desligada, e não até o fim da sessão            | decisão do usuário (único do portal); a faixa âmbar em toda tela é a proteção contra esquecer  |
+| 2026-12-14 | Abrir competência em modal, com o nome calculado na hora              | a consequência (encerrar a atual) e o nome aparecem antes de confirmar, e só ali               |
+| 2026-12-14 | Escalas: só as ativas por padrão, com "Em uso" na lista               | inativa é exceção; quantos usam a escala é o que se quer saber antes de mexer nela             |
+| 2026-12-14 | "Vira o dia" sai das telas                                            | o horário já mostra a saída antes da entrada; a informação repetida não servia                 |
+| 2026-12-14 | Escala num formulário só, com o ciclo editado por dia                 | dados e dias do ciclo em dois formulários pediam dois Salvar para a mesma escala               |
+| 2026-12-14 | Textos de ajuda dos campos trocados por um resumo calculado           | o resumo mostra a consequência do que foi digitado; o texto explicava o campo toda vez         |
+| 2026-12-14 | Funcionários: uma linha por pessoa, CPF e admissão só na ficha        | duas linhas por pessoa e cinco controles de filtro deixavam a lista poluída                    |
+| 2026-12-14 | Sugestão pelo ponto só com o filtro "Sem escala"                      | é ali que ela resolve algo; fora disso era um botão a mais                                     |
+| 2026-12-14 | Atribuição em lote só com seleção, em barra no rodapé                 | o formulário de lote sempre visível ocupava a tela de quem só queria consultar                 |
+| 2026-12-14 | Ficha sem abas: dados e afastamentos no centro, jornada ao lado       | três abas com cartão e título repetiam o nome da aba; tudo cabe numa página                    |
+| 2026-12-14 | Formulário de página própria centralizado no espaço livre             | encostado à esquerda sobrava um vão grande até a borda                                         |
+| 2026-12-14 | Bloco lateral editável com cara de formulário e "Salva ao alterar"    | como lista de propriedades parecia informação, e não área de edição                            |
+| 2026-12-14 | Nomes exibidos com iniciais maiúsculas, banco como veio da folha      | tudo em maiúsculas pesava a lista inteira; mudar só a exibição não mexe na importação          |
+| 2026-12-14 | Ficha sem a linha cinza de CPF, empresa, matrícula e admissão         | repetia os campos logo abaixo                                                                  |
+| 2026-12-14 | Formulário de página própria a 96px da barra do topo                  | grudado no topo, o bloco parecia apertado contra a barra                                       |
+| 2026-12-14 | Importação da folha em modal sobre a lista, e não em tela             | é um gesto curto de uma vez por mês; tela própria com cartão e voltar era peso à toa           |
+| 2026-12-14 | Escalas sugeridas pelo ponto removidas (supera "só com o filtro")     | decisão do usuário: não usa o recurso; a escala se define em lote ou na ficha                  |
+| 2026-12-14 | Postos: lista com funções, responsável, grupo e "sem escala"          | é o que se confere antes de abrir o posto; responsável sem contato trava o grupo inteiro       |
+| 2026-12-14 | Ficha do posto sem abas: funções e grupo no centro, dados ao lado     | três abas com cartão; a função e o grupo são o que se mexe, os dados quase nunca               |
+| 2026-12-14 | Função editada em painel lateral, com o editor de ciclo das escalas   | formulários abertos na aba enchiam a tela; o mesmo editor de ciclo em dois lugares             |
+| 2026-12-14 | Faixa da função em barrinhas, sem letra por dia                       | trinta letras e dias da semana grudados poluíam o cartão; a sigla já está no topo              |
+| 2026-12-14 | Eventos numa tela só: lista por natureza e painel lateral             | três telas para um catálogo de quinze siglas; agrupado, o padrão de cada natureza fica à vista |
+| 2026-12-14 | Eventos sem busca e sem coluna "Em uso"                               | o catálogo cabe numa tela; contar os dias por sigla seria consulta a mais sem pedido           |
+| 2026-12-14 | Aviso na lista quando falta o padrão de Trabalho ou de Folga          | sem ele o previsto da grade nasce em branco, e hoje isso só se descobre na grade               |
+| 2026-12-14 | Cor do evento escolhida por amostras com a sigla                      | o `select` com a fileira de amostras embaixo mostrava a mesma escolha duas vezes               |
+| 2026-12-14 | Locais e tipos numa tela só, as duas listas lado a lado               | duas abas com cartão para dois catálogos que cabem inteiros na tela                            |
+| 2026-12-14 | Inclusão no pé da lista e nome editado no clique                      | um nome só não pede painel; Enter grava e o foco fica para o próximo                           |
+| 2026-12-14 | Inativos de locais e tipos escondidos atrás de "N inativos"           | "Desativar/Reativar" e o selo de situação em toda linha eram ruído para o caso raro            |
+| 2026-12-14 | Atalhos de teclado desenhados como tecla                              | "Enter" e "Esc" no meio da dica liam como texto comum                                          |
+| 2026-12-14 | Grupos detectados numa faixa própria no topo da lista                 | é fila de trabalho; misturados ao cadastro, os grupos novos passavam despercebidos             |
+| 2026-12-14 | Grupo visto por dia, mensagens e extração lado a lado                 | a extração lê o dia inteiro do grupo; duas abas separavam o que o Claude leu do que leu        |
+| 2026-12-14 | Cadastro do grupo em painel lateral, ID só leitura                    | o ID vem da Z-API e não se digita; o modal tampava a lista que se estava conferindo            |
+| 2026-12-14 | Revisão em tabela, uma linha por pessoa                               | cartões com campos empilhados faziam de dez pessoas uma rolagem longa                          |
+| 2026-12-14 | Destaques do sugerido, do corrigido e do sem correspondência          | o palpite da tela parecia leitura do Claude; a linha sem pessoa precisa saltar aos olhos       |
+| 2026-12-14 | Posição na fila com ‹ › no lugar de Voltar e Pular                    | quem revisa anda pela fila; a posição diz quanto falta                                         |
+| 2026-12-14 | Efetivos como conferência do dia, e não formulário                    | o caminho principal é a revisão do WhatsApp; à mão é exceção e fica recolhido                  |
+| 2026-12-14 | Postos do dia numa lista à esquerda, com estado por posto             | o campo Posto não mostrava o que faltava; os quatro cartões do painel viram chips e pontos     |
+| 2026-12-14 | Relatório a confirmar em destaque no posto, com "Revisar →"           | liga as duas portas de entrada: quem abre o posto vê o que chegou e ainda não entrou           |
+| 2026-12-14 | Coluna Origem no lançamento (WhatsApp, à mão, D-2)                    | na conferência importa saber de onde a linha veio; D-2 pede coluna nova                        |
+| 2026-12-15 | Escala dos postos como conferência do que falta decidir               | o efetivo e o ponto já preenchem o dia comum; a tela mostra o que sobrou, posto a posto        |
+| 2026-12-15 | Dia da grade em painel lateral, com botões de sigla                   | o modal tampava a grade; a sigla num clique (ou na tecla) é mais rápida que o `select`         |
+| 2026-12-15 | Abas Incluir e Pessoas viram "+ Incluir" por faixa e painel da pessoa | a grade é a tela; as outras duas abas eram gestos sobre ela                                    |
+| 2026-12-15 | Marca de contraescala sai do nome na grade                            | decisão do usuário: não servia na leitura do mês; a turma fica no painel da pessoa             |
+| 2026-12-15 | Implementação começa com o que já foi decidido                        | as telas ainda não discutidas seguem no visual novo, sem o redesenho próprio                   |
