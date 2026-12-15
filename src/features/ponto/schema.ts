@@ -188,10 +188,5 @@ export const enviarConsolidadoSchema = z.object({
     .nullable(),
 });
 
-export const definirEscalasSugeridasSchema = z.object({
-  competenciaId: z.uuid("Competencia invalida"),
-  funcionarioIds: z.array(z.uuid()).min(1, "Selecione ao menos um funcionario"),
-});
-
 export type RegistrarTratativaInput = z.infer<typeof registrarTratativaSchema>;
 export type EnviarMensagemInput = z.infer<typeof enviarMensagemSchema>;

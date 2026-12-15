@@ -43,7 +43,7 @@ nunca da apresentacao direto para `src/db`.
 ```
 src/
   app/
-    layout.tsx                 # layout raiz, fontes Geist, <ProvedorTema>, <Toaster />
+    layout.tsx                 # layout raiz, fonte Inter, <ProvedorTema>, <Toaster />
     (auth)/                    # telas de credencial, layout de cartao centrado
       login/page.tsx
       trocar-senha/page.tsx
@@ -122,7 +122,6 @@ src/
       relatorio.ts             # leitura do TXT do relogio: linhas -> batidas (modulo puro)
       apuracao.ts              # a leitura das batidas contra a escala (modulo puro)
       carga.ts                 # plano da carga: gravar, ignorar, recusar (modulo puro)
-      inferencia.ts            # as batidas contra o catalogo: que escala e esta? (modulo puro)
       tratativas.ts            # catalogo dos status da tratativa (modulo puro)
       mensagens.ts             # modelo do texto ao colaborador e ao responsavel (modulo puro)
       contato.ts               # destino da mensagem, bloqueio e prazo de retorno (modulo puro)
@@ -198,13 +197,13 @@ src/
       areas.ts                 # catalogo das areas (modulo puro) + podeAcessar()
       schema.ts  types.ts  queries.ts  actions.ts  components/
     navegacao/
-      modulos.ts               # catalogo dos modulos (modulo puro) + modulo de cada area
-      icones.ts                # icone de cada modulo e de cada area
-      types.ts  components/    # menu-lateral.tsx (Sidebar) e menu-usuario.tsx (rodape)
-    ajuda/
-      conteudo.ts              # o texto de ajuda de cada area (modulo puro)
-      rota.ts                  # area e secoes da rota atual (modulo puro)
-      components/              # botao-ajuda.tsx (botao fixo + Sheet)
+      itens.ts                 # catalogo dos itens do menu: grupo, area, href (modulo puro)
+      icones.ts                # icone de cada item
+      queries.ts               # contadoresDoMenu(): os numeros ao lado dos itens
+      actions.ts               # buscarNoPortal(): funcionarios e postos do Ctrl+K
+      types.ts  components/    # menu-lateral, menu-usuario, barra-do-topo, busca-do-portal
+    inicio/
+      queries.ts               # contagens do painel do Inicio
     tema/
       temas.ts                 # catalogo dos temas e chave do localStorage (modulo puro)
       components/              # provedor-tema.tsx (next-themes) e submenu-tema.tsx
@@ -298,56 +297,51 @@ em toda navegacao, e Server Action nenhuma passa por ele.
    lista. Sem acesso -> `redirect("/")`.
 3. As Server Actions da area repetem `exigirAcesso()` — elas nao passam pela
    pagina nem pelo layout.
-4. O layout de `(portal)` monta o menu com `modulosVisiveis()` e
-   `areasDaConta()`, e a home lista as mesmas areas como cartoes. E
-   conveniencia: esconder o link nao autoriza nada.
+4. O layout de `(portal)` monta o menu com `gruposVisiveis()`, e a home so
+   le as filas das areas liberadas. E conveniencia: esconder o link nao
+   autoriza nada.
 
 Perder uma area tem efeito imediato, sem tocar nas sessoes: a DAL reconsulta
 `acessos` a cada requisicao. Ja **desativar** um usuario derruba as sessoes na
 hora, porque a sessao continuaria valida ate expirar.
 
-### Navegacao (menu lateral)
+### Navegacao (menu lateral, barra do topo e Ctrl+K)
 
-1. O layout de `(portal)` chama `modulosVisiveis(usuario)`: cada modulo do
-   catalogo fica so com as areas que passaram por `podeAcessar()`, e modulo sem
-   opcao nenhuma some da lista.
-2. `areasDaConta(usuario)` devolve as areas mapeadas para modulo `null` — hoje
-   so `acessos`. Elas nao entram na navegacao por modulos: vao para o menu que
-   abre no nome do usuario, junto de "Trocar senha", "Tema" e "Sair".
-3. O layout passa as duas listas prontas para `<MenuLateral>` (Client
-   Component), junto de um recorte do usuario (`nome`, `login`, `perfil`) — a
-   `UsuarioSessao` inteira nao atravessa a fronteira.
-4. No cliente, `usePathname()` marca a opcao ativa (e as telas filhas, como
-   `/acessos/novo`) e abre o modulo que contem a rota atual. Aberto e fechado
-   sao estado do componente, entao o que o usuario fizer no menu sobrevive as
-   navegacoes seguintes.
-5. `SidebarProvider` grava aberto/fechado no cookie `sidebar_state`; o layout
+1. O layout de `(portal)` chama `gruposVisiveis(usuario)`: cada grupo do
+   catalogo (`itens.ts`) fica so com os itens cuja area passou por
+   `podeAcessar()`, e grupo sem item nenhum some. Competencias e Acessos sao o
+   grupo `rodape`, desenhado embaixo, acima do nome do usuario.
+2. No mesmo `Promise.all` da competencia, `contadoresDoMenu()` conta o que ha a
+   fazer nas filas baratas (relatorios a confirmar, dias sinalizados), so para
+   quem tem a area.
+3. O layout passa grupos, contadores e um recorte do usuario (`nome`, `login`,
+   `perfil`) para `<MenuLateral>` (Client Component). No cliente,
+   `itemDaRota(usePathname())` marca o item de `href` mais longo que casa com a
+   URL — a mesma funcao que monta o caminho de `<BarraDoTopo>`.
+4. A barra do topo tem dois encaixes vazios (titulo e acoes). A pagina os
+   preenche com `<BarraDaPagina>`, por portal: o elemento e lido com
+   `useSyncExternalStore` e snapshot de servidor nulo, entao a hidratacao sai
+   igual ao HTML e o portal aparece no render seguinte.
+5. `<BuscaDoPortal>` escuta Ctrl+K (e o evento do botao "Buscar" do menu). As
+   telas sao filtradas no cliente, sem acento e sem caixa; funcionarios e postos
+   vem de `buscarNoPortal()` (Server Action) com espera de 180ms entre teclas,
+   e a resposta so vale para o termo que a pediu.
+6. `SidebarProvider` grava aberto/fechado no cookie `sidebar_state`; o layout
    le esse cookie no servidor e ja renderiza o menu no estado certo, sem piscar
    no primeiro paint.
 
-Modulo e agrupamento visual: nao existe no banco, nao tem enum e nao participa
-de nenhuma decisao de acesso. Reagrupar areas e editar `modulos.ts`, sem
-migration. O preco e que a navegacao passa a exigir JavaScript (Radix
-`Collapsible` e `DropdownMenu`) — as paginas continuam acessiveis por URL, mas
-navegar e sair do portal, nao.
+Item e agrupamento visual: nao existe no banco, nao tem enum e nao participa de
+nenhuma decisao de acesso. Reagrupar e editar `itens.ts`, sem migration.
 
-### Ajuda (o botao no canto da tela)
+### Inicio (o painel das filas)
 
-1. O layout de `(portal)` desenha `<BotaoAjuda>` uma vez, depois do conteudo.
-   Toda tela autenticada ganha o botao sem que a pagina precise lembrar dele.
-2. No cliente, `ajudaDaRota(usePathname())` acha a area pelo mesmo prefixo de
-   `href` que o menu usa; fora de qualquer area (a home) vale `AJUDA_GERAL`.
-3. Dentro da area, cada secao declara as `telas` de que fala. Tela terminada
-   em `/` casa com o que vier depois; sem a barra, so com o caminho exato. Vale
-   so o encaixe **mais longo**, porque `/funcionarios/importar` tambem comeca
-   com `/funcionarios/` e a importacao nao e a ficha. As secoes que casam sobem
-   para o topo com a marca "Nesta tela".
-4. O painel e um `Sheet` (Radix Dialog) com o resumo da area e as secoes em
-   paragrafos, passos numerados, termos e notas.
-
-A ajuda e texto estatico: nao le banco nem sessao, e por isso e modulo puro. O
-`Record<AreaPortal, Ajuda>` amarra o catalogo ao enum, como em `areas.ts` e
-`modulos.ts` — area nova sem ajuda quebra o typecheck.
+1. A pagina le, num `Promise.all`, so o que as areas de quem abre permitem: o
+   painel do efetivo de hoje, a revisao, as pendencias e os responsaveis do
+   ponto, os dias sinalizados, quem esta sem escala, os grupos novos, o
+   andamento dos apontamentos e da escala e a janela do ponto.
+2. Pendencias e responsaveis saem da mesma `lerOcorrencias()`, memoizada com
+   `cache()`: a apuracao da competencia roda uma vez por requisicao.
+3. Cada cartao leva a fila; fila zerada mostra "Em dia" em vez de sumir.
 
 ### Tema (claro, escuro, sistema)
 
@@ -362,10 +356,10 @@ A ajuda e texto estatico: nao le banco nem sessao, e por isso e modulo puro. O
 4. A escolha muda pelo submenu "Tema" no menu do usuario (Claro, Escuro,
    Sistema). "Sistema" e o padrao e acompanha o aparelho.
 
-O destaque e **#6DC9A6** nos dois temas, declarado uma vez em `--destaque` e
-repassado a `--primary`, `--ring` e `--sidebar-primary`. Por ser um verde claro,
-o texto sobre ele e escuro (`--destaque-foreground`) e ele nao vira cor de texto
-sobre fundo claro. A escolha fica no navegador, e nao no banco: e preferencia
+O destaque e o azul **#2563EB** nos dois temas, declarado uma vez em
+`--destaque` e repassado a `--primary`, `--ring` e `--sidebar-primary`, com
+texto branco sobre ele (`--destaque-foreground`). `--fundo` e a moldura atras do
+menu e do painel; `--icone`, `--aviso` e `--ok` completam a paleta. A escolha fica no navegador, e nao no banco: e preferencia
 do aparelho, e precisa valer na tela de login.
 
 ### Competencia (a base temporal)
@@ -740,31 +734,6 @@ pessoa/dia, um total no fim. O que ele **nao** tem e o que manda no desenho.
    dia virando falta.
 10. Carga que nao alcanca ninguem e recusada em vez de gravada — ela registraria
     um periodo como apurado sem ter apurado nada.
-
-### Escala inferida do ponto (`GET /funcionarios/escalas-sugeridas`)
-
-A conferencia le a marcacao contra uma escala conhecida e procura a
-divergencia; esta tela faz o caminho inverso — a divergencia e o criterio, e o
-que se procura e a escala.
-
-1. `sugerirEscalasDoPonto()` carrega, num `Promise.all`, quem esta ativo e sem
-   escala, o catalogo de escalas ativas (com as folgas pelo mesmo
-   `folgasDaEscala`) e as batidas da competencia (a mesma leitura da apuracao,
-   uma consulta para todo mundo).
-2. `sugerirEscalas()` (puro) roda, por pessoa, cada escala em cada posicao
-   possivel do ciclo. As batidas vao para o turno a que pertencem por
-   `atribuirBatidas()` — sem isso a saida das 06:00 de um 12x36 noturno cairia
-   no dia de folga e o padrao pareceria "trabalha todo dia".
-3. A pontuacao compara, dia a dia do recorte da pessoa, o previsto da escala
-   com a existencia de turno. O desempate e hierarquico: dias, horario (a
-   mediana da entrada observada), quantidade de marcacoes.
-4. A tela marca so as sugestoes confiaveis (90% dos dias, 30 minutos de
-   horario) e mostra as demais com o motivo.
-5. `definirEscalasSugeridas()` **recalcula** tudo e grava `escala_id` +
-   `inicio_ciclo` de quem foi marcado e continua sem escala, numa transacao.
-
-Nada disso e gravado alem do par escala/inicio: a sugestao e leitura, e reabrir
-a tela depois de importar mais um arquivo a recalcula do zero.
 
 ### Pendencias e tratativas (`GET /ponto/pendencias`)
 

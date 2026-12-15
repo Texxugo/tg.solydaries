@@ -1,18 +1,14 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Inter } from "next/font/google";
 
 import { Toaster } from "@/components/ui/sonner";
 import { ProvedorTema } from "@/features/tema/components/provedor-tema";
 
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+// Inter variavel: um arquivo so cobre os pesos 400, 500 e 600 que o portal usa.
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
 });
 
@@ -29,11 +25,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   // classe `dark` antes da hidratacao, e o React acusaria a diferenca com o HTML
   // do servidor, que nao sabe o tema. Vale para este elemento, e nao para os filhos.
   return (
-    <html
-      lang="pt-BR"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-      suppressHydrationWarning
-    >
+    <html lang="pt-BR" className={`${inter.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="flex min-h-full flex-col">
         <ProvedorTema>
           {children}

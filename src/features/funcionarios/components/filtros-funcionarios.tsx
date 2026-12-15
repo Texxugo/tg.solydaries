@@ -1,4 +1,4 @@
-import { Search, Wand2, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,6 @@ import {
   type EmpresaResumo,
   type FiltrosDeFuncionarios,
 } from "@/features/funcionarios/types";
-import { ROTA_SUGESTOES } from "@/features/ponto/types";
 
 /**
  * Busca e filtros da lista.
@@ -95,18 +94,6 @@ export function FiltrosFuncionarios({
         </Button>
       )}
 
-      {/*
-        O atalho para a inferencia fica ao lado da fila que ele resolve, e so
-        aparece quando ha fila: sem ninguem sem escala, nao ha o que sugerir.
-      */}
-      {semEscala > 0 ? (
-        <Button asChild variant="ghost">
-          <Link href={ROTA_SUGESTOES}>
-            <Wand2 aria-hidden />
-            Sugerir pelo ponto
-          </Link>
-        </Button>
-      ) : null}
 
       {temFiltro ? (
         <Button asChild variant="ghost">

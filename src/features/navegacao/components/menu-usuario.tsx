@@ -17,12 +17,10 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import type { Area } from "@/features/acessos/areas";
 import { sair } from "@/features/auth/actions";
 import { rotulosPerfil } from "@/features/auth/types";
 import { SubmenuTema } from "@/features/tema/components/submenu-tema";
 
-import { iconesDeArea } from "../icones";
 import type { UsuarioDoMenu } from "../types";
 
 /** Id do form de logout, referenciado pelo botao de dentro do dropdown. */
@@ -30,16 +28,9 @@ const FORM_SAIR = "form-sair";
 
 /**
  * Rodape do menu lateral: clicar no nome do usuario abre as opcoes da conta —
- * as areas que nao pertencem a modulo nenhum (hoje so acessos), a troca de
- * senha, o tema e o logout.
+ * a troca de senha, o tema e o logout.
  */
-export function MenuUsuario({
-  usuario,
-  areasDaConta,
-}: {
-  usuario: UsuarioDoMenu;
-  areasDaConta: Area[];
-}) {
+export function MenuUsuario({ usuario }: { usuario: UsuarioDoMenu }) {
   const { isMobile, setOpenMobile } = useSidebar();
 
   return (
@@ -55,8 +46,8 @@ export function MenuUsuario({
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
-              <span className="bg-sidebar-primary text-sidebar-primary-foreground flex size-8 shrink-0 items-center justify-center rounded-lg text-xs font-medium">
+            <SidebarMenuButton className="data-[state=open]:bg-sidebar-accent h-9">
+              <span className="bg-muted text-muted-foreground flex size-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold">
                 {iniciais(usuario.nome)}
               </span>
               <span className="grid flex-1 text-left leading-tight">
@@ -65,7 +56,7 @@ export function MenuUsuario({
                   {usuario.perfil === "administrador" ? rotulosPerfil.administrador : usuario.login}
                 </span>
               </span>
-              <ChevronsUpDown className="ml-auto" aria-hidden />
+              <ChevronsUpDown className="text-icone ml-auto" aria-hidden />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
 
@@ -83,19 +74,6 @@ export function MenuUsuario({
             </DropdownMenuLabel>
 
             <DropdownMenuSeparator />
-
-            {areasDaConta.map((area) => {
-              const Icone = iconesDeArea[area.id];
-
-              return (
-                <DropdownMenuItem key={area.id} asChild>
-                  <Link href={area.href} onClick={() => setOpenMobile(false)}>
-                    <Icone aria-hidden />
-                    {area.rotulo}
-                  </Link>
-                </DropdownMenuItem>
-              );
-            })}
 
             <DropdownMenuItem asChild>
               <Link href="/trocar-senha" onClick={() => setOpenMobile(false)}>

@@ -1,14 +1,15 @@
 import { cookies } from "next/headers";
 
-import { Separator } from "@/components/ui/separator";
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { BotaoAjuda } from "@/features/ajuda/components/botao-ajuda";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { exigirUsuario } from "@/features/auth/queries";
 import { FaixaConsulta } from "@/features/competencias/components/faixa-consulta";
 import { IndicadorCompetencia } from "@/features/competencias/components/indicador-competencia";
 import { competenciaEmVigor } from "@/features/competencias/queries";
+import { BarraDoTopo } from "@/features/navegacao/components/barra-do-topo";
+import { BuscaDoPortal } from "@/features/navegacao/components/busca-do-portal";
 import { MenuLateral } from "@/features/navegacao/components/menu-lateral";
-import { areasDaConta, modulosVisiveis } from "@/features/navegacao/modulos";
+import { gruposVisiveis } from "@/features/navegacao/itens";
+import { contadoresDoMenu } from "@/features/navegacao/queries";
 
 /**
  * Cookie em que o `SidebarProvider` grava aberto/fechado. O nome e uma
@@ -23,6 +24,9 @@ const COOKIE_MENU = "sidebar_state";
  * mas nao substitui a checagem nas paginas e Server Actions: layout nao roda em
  * toda navegacao e Server Action nenhuma passa por ele. Como a DAL e memoizada
  * com `cache()`, repetir a chamada custa uma consulta so por requisicao.
+ *
+ * A moldura: o menu direto sobre o fundo e o conteudo num painel com borda,
+ * que rola por dentro — a barra do topo fica sempre a vista.
  */
 export default async function PortalLayout({ children }: LayoutProps<"/">) {
   const usuario = await exigirUsuario();
@@ -30,49 +34,33 @@ export default async function PortalLayout({ children }: LayoutProps<"/">) {
 
   // O menu mostra so o que o usuario pode abrir. E conveniencia, nao seguranca:
   // quem digitar a URL de uma area nao liberada esbarra em `exigirAcesso()`.
-  const modulos = modulosVisiveis(usuario);
-  const opcoesDaConta = areasDaConta(usuario);
+  const grupos = gruposVisiveis(usuario);
 
   // A competencia acompanha o portal inteiro: toda tela mostra dados de um
   // periodo, entao o periodo precisa estar visivel em toda tela.
-  const vigor = await competenciaEmVigor();
+  const [vigor, contadores] = await Promise.all([competenciaEmVigor(), contadoresDoMenu(usuario)]);
 
   return (
     <SidebarProvider defaultOpen={cookieStore.get(COOKIE_MENU)?.value !== "false"}>
       <MenuLateral
         usuario={{ nome: usuario.nome, login: usuario.login, perfil: usuario.perfil }}
-        modulos={modulos}
-        areasDaConta={opcoesDaConta}
+        grupos={grupos}
+        contadores={contadores}
       />
 
       <SidebarInset>
-        {/*
-          Sem titulo aqui: o nome do portal ja esta no topo do menu lateral e
-          cada pagina abre com o proprio <h1>. O que a barra carrega e o
-          contexto que a pagina nao repete — qual competencia esta em vigor.
-        */}
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4">
-          <SidebarTrigger className="-ml-1" />
-          <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
-          <IndicadorCompetencia vigor={vigor} />
-        </header>
+        <BarraDoTopo competencia={<IndicadorCompetencia vigor={vigor} />} />
 
         {/*
-          Consulta temporaria muda o que TODA tela mostra. A faixa fica no
-          layout para nao depender de cada pagina lembrar de avisar.
+          Consulta de competencia encerrada muda o que TODA tela mostra. A faixa
+          fica no layout para nao depender de cada pagina lembrar de avisar.
         */}
         {vigor?.temporaria ? <FaixaConsulta vigor={vigor} /> : null}
 
-        {children}
-
-        {/*
-          No layout, e nao em cada pagina: toda tela ganha a ajuda da propria
-          area sem precisar lembrar dela. O botao descobre a area pela URL. O
-          respiro abaixo deixa o fim de cada pagina rolar para fora do botao.
-        */}
-        <div aria-hidden className="h-8 shrink-0" />
-        <BotaoAjuda />
+        <div className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</div>
       </SidebarInset>
+
+      <BuscaDoPortal grupos={grupos} />
     </SidebarProvider>
   );
 }

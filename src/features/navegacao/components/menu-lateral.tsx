@@ -1,11 +1,9 @@
 "use client";
 
-import { ChevronRight, LayoutGrid } from "lucide-react";
+import { House, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
 
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Sidebar,
   SidebarContent,
@@ -14,142 +12,127 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
-  SidebarRail,
-  useSidebar,
 } from "@/components/ui/sidebar";
-import type { Area } from "@/features/acessos/areas";
 
-import { iconesDeArea, iconesDeModulo } from "../icones";
-import type { Modulo } from "../modulos";
+import { iconesDoItem } from "../icones";
+import { itemDaRota, type ContadorDoMenu, type GrupoVisivel, type ItemDoMenu } from "../itens";
 import type { UsuarioDoMenu } from "../types";
+import { abrirBusca } from "./busca-do-portal";
 import { MenuUsuario } from "./menu-usuario";
+import { Tecla } from "@/components/tecla";
 
 /**
- * Navegacao do portal: um modulo por linha, expansivel, com as opcoes que o
- * usuario pode abrir. O gerenciamento de acessos nao e modulo — vive no menu
- * que abre no nome do usuario, no rodape.
+ * O menu do portal: grupos fixos, sempre abertos, na ordem do trabalho do mes.
+ * Com a densidade compacta tudo cabe numa altura de tela de desktop, e por isso
+ * nao ha mais modulo que expande.
  *
- * Client Component por inteiro: depende de `usePathname` para marcar a rota
- * atual e de estado para abrir/fechar. Os dados chegam prontos do layout, que
- * ja filtrou tudo pelo que este usuario enxerga.
+ * Os dados chegam prontos do layout, ja filtrados pelo que este usuario
+ * enxerga; o menu so desenha e marca a rota atual.
  */
 export function MenuLateral({
   usuario,
-  modulos,
-  areasDaConta,
+  grupos,
+  contadores,
 }: {
   usuario: UsuarioDoMenu;
-  modulos: Modulo[];
-  areasDaConta: Area[];
+  grupos: GrupoVisivel[];
+  contadores: Partial<Record<ContadorDoMenu, number>>;
 }) {
   const pathname = usePathname();
-  const { setOpenMobile } = useSidebar();
+  const ativo = itemDaRota(pathname);
+  const doCorpo = grupos.filter((grupo) => grupo.id !== "rodape");
+  const doRodape = grupos.find((grupo) => grupo.id === "rodape");
 
   return (
-    <Sidebar>
-      <SidebarHeader>
+    <Sidebar variant="inset">
+      <SidebarHeader className="gap-1 pt-2.5 pb-1">
+        <div className="flex h-7 items-center gap-2 px-2">
+          <span className="bg-foreground text-background flex size-5 items-center justify-center rounded-[5px] text-[10px] font-semibold">
+            TG
+          </span>
+          <span className="text-sm font-semibold">Portal TG</span>
+        </div>
+
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild>
-              <Link href="/" onClick={() => setOpenMobile(false)}>
-                <LayoutGrid aria-hidden />
-                <span className="font-semibold">Portal TG</span>
+            <SidebarMenuButton onClick={abrirBusca} className="text-muted-foreground">
+              <Search className="text-icone" aria-hidden />
+              <span>Buscar</span>
+            </SidebarMenuButton>
+            <SidebarMenuBadge className="pointer-events-none">
+              <Tecla>Ctrl K</Tecla>
+            </SidebarMenuBadge>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={pathname === "/"}>
+              <Link href="/">
+                <House className="text-icone" aria-hidden />
+                <span>Início</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
 
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Modulos</SidebarGroupLabel>
-          {modulos.length === 0 ? (
-            <p className="text-muted-foreground px-2 py-1 text-xs">Nenhum modulo liberado ainda.</p>
-          ) : (
-            <SidebarMenu>
-              {modulos.map((modulo) => (
-                <ItemDeModulo key={modulo.id} modulo={modulo} pathname={pathname} />
+      <SidebarContent className="gap-0">
+        {doCorpo.map((grupo) => (
+          <SidebarGroup key={grupo.id} className="py-1">
+            <SidebarGroupLabel className="h-[22px] font-normal">{grupo.rotulo}</SidebarGroupLabel>
+            <SidebarMenu className="gap-0">
+              {grupo.itens.map((item) => (
+                <ItemDoMenuLateral
+                  key={item.id}
+                  item={item}
+                  ativo={ativo?.id === item.id}
+                  contador={item.contador ? contadores[item.contador] : undefined}
+                />
               ))}
             </SidebarMenu>
-          )}
-        </SidebarGroup>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
 
-      <SidebarFooter>
-        <MenuUsuario usuario={usuario} areasDaConta={areasDaConta} />
+      <SidebarFooter className="gap-1 pt-1 pb-2.5">
+        {doRodape ? (
+          <SidebarMenu className="gap-0">
+            {doRodape.itens.map((item) => (
+              <ItemDoMenuLateral key={item.id} item={item} ativo={ativo?.id === item.id} />
+            ))}
+          </SidebarMenu>
+        ) : null}
+        <MenuUsuario usuario={usuario} />
       </SidebarFooter>
-
-      <SidebarRail />
     </Sidebar>
   );
 }
 
-function ItemDeModulo({ modulo, pathname }: { modulo: Modulo; pathname: string }) {
-  const { setOpenMobile } = useSidebar();
-  const contemRotaAtual = modulo.opcoes.some((opcao) => estaAtiva(pathname, opcao.href));
-  const [aberto, setAberto] = useState(contemRotaAtual);
-  const [rotaAnterior, setRotaAnterior] = useState(contemRotaAtual);
-
-  // Quem chega a uma opcao por fora do menu (cards da home, URL digitada,
-  // redirecionamento) encontra o modulo dela aberto. Fora isso, abrir e fechar
-  // e do usuario — por isso estado, e nao `open` derivado do pathname.
-  //
-  // Ajuste durante o render, o padrao do React para "estado que reage a uma
-  // prop": um efeito com `setState` renderiza duas vezes e o `react-hooks` do
-  // eslint reprova.
-  if (contemRotaAtual !== rotaAnterior) {
-    setRotaAnterior(contemRotaAtual);
-
-    if (contemRotaAtual) {
-      setAberto(true);
-    }
-  }
-
-  const IconeModulo = iconesDeModulo[modulo.id];
+function ItemDoMenuLateral({
+  item,
+  ativo,
+  contador,
+}: {
+  item: ItemDoMenu;
+  ativo: boolean;
+  contador?: number;
+}) {
+  const Icone = iconesDoItem[item.id];
 
   return (
-    <Collapsible asChild open={aberto} onOpenChange={setAberto}>
-      <SidebarMenuItem>
-        <CollapsibleTrigger asChild>
-          <SidebarMenuButton isActive={contemRotaAtual && !aberto}>
-            <IconeModulo aria-hidden />
-            <span>{modulo.rotulo}</span>
-            <ChevronRight
-              className="ml-auto transition-transform duration-200 group-data-[state=open]/menu-item:rotate-90"
-              aria-hidden
-            />
-          </SidebarMenuButton>
-        </CollapsibleTrigger>
-
-        <CollapsibleContent>
-          <SidebarMenuSub>
-            {modulo.opcoes.map((opcao) => {
-              const IconeArea = iconesDeArea[opcao.id];
-
-              return (
-                <SidebarMenuSubItem key={opcao.id}>
-                  <SidebarMenuSubButton asChild isActive={estaAtiva(pathname, opcao.href)}>
-                    <Link href={opcao.href} onClick={() => setOpenMobile(false)}>
-                      <IconeArea aria-hidden />
-                      <span>{opcao.rotulo}</span>
-                    </Link>
-                  </SidebarMenuSubButton>
-                </SidebarMenuSubItem>
-              );
-            })}
-          </SidebarMenuSub>
-        </CollapsibleContent>
-      </SidebarMenuItem>
-    </Collapsible>
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild isActive={ativo}>
+        <Link href={item.href}>
+          <Icone className="text-icone" aria-hidden />
+          <span>{item.rotulo}</span>
+        </Link>
+      </SidebarMenuButton>
+      {contador ? (
+        <SidebarMenuBadge className="text-muted-foreground font-normal tabular-nums">
+          {contador}
+        </SidebarMenuBadge>
+      ) : null}
+    </SidebarMenuItem>
   );
-}
-
-/** A rota da opcao esta ativa tambem nas telas filhas (`/acessos/novo`). */
-function estaAtiva(pathname: string, href: string) {
-  return pathname === href || pathname.startsWith(`${href}/`);
 }

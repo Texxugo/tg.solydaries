@@ -4,7 +4,6 @@ import type { CompetenciaResumo } from "@/features/competencias/types";
 import type { ApuracaoDoFuncionario, DiaApurado, Gravidade, TipoDeDivergencia } from "./apuracao";
 import type { BloqueioDoDestino, DestinoDaMensagem, PrazoDeRetorno } from "./contato";
 import type { LinhaRecusada } from "./relatorio";
-import type { SemSugestao, SugestaoDeEscala } from "./inferencia";
 
 /**
  * Contratos compartilhados entre as Server Actions, as queries e os
@@ -652,53 +651,3 @@ export type MensagemState = {
 };
 
 export const estadoInicialMensagem: MensagemState = { status: "idle" };
-
-/* -------------------------------------------------------------------------- */
-/* Escalas sugeridas pelo ponto                                               */
-/* -------------------------------------------------------------------------- */
-
-/** Quem a sugestao e de quem — o que a tela mostra ao lado da escala. */
-type DadosDaPessoa = {
-  nome: string;
-  matricula: string;
-  cargo: string | null;
-  empresaId: string;
-  empresaNome: string;
-};
-
-export type SugestaoParaConferencia = SugestaoDeEscala & DadosDaPessoa;
-export type SemSugestaoParaConferencia = SemSugestao & DadosDaPessoa;
-
-/**
- * A tela de escalas sugeridas. `semPonto` e `totalSemEscala` ficam aqui porque
- * a conta que interessa a quem abre a tela e "de quantos o ponto da conta?" —
- * e quem nao bateu ponto nenhum nao aparece em lista nenhuma.
- */
-export type PaginaDeSugestoes = {
-  competencia: CompetenciaResumo | null;
-  janela: JanelaApurada | null;
-  sugestoes: SugestaoParaConferencia[];
-  semSugestao: SemSugestaoParaConferencia[];
-  /** Sem escala e sem nenhuma batida na competencia. */
-  semPonto: number;
-  totalSemEscala: number;
-};
-
-export const SEM_SUGESTOES: PaginaDeSugestoes = {
-  competencia: null,
-  janela: null,
-  sugestoes: [],
-  semSugestao: [],
-  semPonto: 0,
-  totalSemEscala: 0,
-};
-
-export type AplicarSugestoesState = {
-  status: "idle" | "success" | "error";
-  mensagem?: string;
-};
-
-export const estadoInicialAplicarSugestoes: AplicarSugestoesState = { status: "idle" };
-
-/** Rota da conferencia das escalas que o ponto sugere. */
-export const ROTA_SUGESTOES = "/funcionarios/escalas-sugeridas";

@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 
@@ -30,12 +30,11 @@ import {
   type PlanoDaCarga,
 } from "./carga";
 import { motivoDoBloqueio } from "./contato";
-import { consolidadoDoResponsavel, obterOcorrencia, sugerirEscalasDoPonto } from "./queries";
+import { consolidadoDoResponsavel, obterOcorrencia } from "./queries";
 import { lerRelatorioDePonto, periodoDosRegistros, type LinhaRecusada } from "./relatorio";
 import {
   associarEmpresaSchema,
   confirmacaoDaCargaSchema,
-  definirEscalasSugeridasSchema,
   enviarConsolidadoSchema,
   enviarMensagemSchema,
   registrarTratativaSchema,
@@ -47,7 +46,6 @@ import {
   ITENS_NA_PREVIA,
   RECUSAS_NA_PREVIA,
   TAMANHO_MAXIMO_ARQUIVO,
-  type AplicarSugestoesState,
   type AssociarEmpresaState,
   type ConsolidadoState,
   type ImportacaoPontoState,
@@ -870,97 +868,6 @@ export async function enviarMensagem(
   };
 }
 
-/**
- * Grava, para quem foi conferido na tela, a escala que o ponto sugeriu.
- *
- * A sugestao e **recalculada aqui**, e nao lida do formulario: ele e um POST
- * publico, e um plano forjado gravaria a escala que quisesse na pessoa que
- * quisesse. Do cliente vem apenas **quem** foi marcado — a mesma razao pela
- * qual a importacao reenvia o arquivo em vez do plano exibido.
- *
- * So grava em quem continua sem escala: quem foi cadastrado a mao entre a
- * conferencia e a confirmacao vale mais que o lote, como em `preencherDias()`.
- */
-export async function definirEscalasSugeridas(
-  _estadoAnterior: AplicarSugestoesState,
-  formData: FormData,
-): Promise<AplicarSugestoesState> {
-  // As duas areas: a tela mostra batidas de ponto e grava cadastro de pessoal.
-  await exigirAcesso(AREA_PONTO);
-  await exigirAcesso("funcionarios");
-
-  const resultado = definirEscalasSugeridasSchema.safeParse({
-    competenciaId: formData.get("competenciaId"),
-    funcionarioIds: formData.getAll("funcionarioId"),
-  });
-
-  if (!resultado.success) {
-    return { status: "error", mensagem: "Selecione ao menos um funcionario." };
-  }
-
-  const { competenciaId, funcionarioIds } = resultado.data;
-
-  try {
-    const leitura = await sugerirEscalasDoPonto();
-
-    // A sugestao sai da competencia em vigor. Se ela mudou entre desenhar a
-    // tela e confirmar (outra aba encerrou a consulta), o que esta na tela nao
-    // e mais o que seria gravado.
-    if (leitura.competencia?.id !== competenciaId) {
-      return {
-        status: "error",
-        mensagem: "A competencia em vigor mudou. Abra a tela de novo para conferir as sugestoes.",
-      };
-    }
-
-    const escolhidas = new Set(funcionarioIds);
-    const aplicar = leitura.sugestoes.filter((sugestao) => escolhidas.has(sugestao.funcionarioId));
-
-    if (aplicar.length === 0) {
-      return { status: "error", mensagem: "Nenhuma das pessoas marcadas tem sugestao do ponto." };
-    }
-
-    const gravadas = await db.transaction(async (tx) => {
-      const ids: string[] = [];
-
-      for (const sugestao of aplicar) {
-        const [linha] = await tx
-          .update(funcionarios)
-          .set({ escalaId: sugestao.escalaId, inicioCiclo: sugestao.inicioCiclo })
-          .where(and(eq(funcionarios.id, sugestao.funcionarioId), isNull(funcionarios.escalaId)))
-          .returning({ id: funcionarios.id });
-
-        if (linha) {
-          ids.push(linha.id);
-        }
-      }
-
-      return ids.length;
-    });
-
-    refresh();
-
-    if (gravadas === 0) {
-      return {
-        status: "error",
-        mensagem: "Ninguem foi alterado: as pessoas marcadas ja tinham escala definida.",
-      };
-    }
-
-    const ignoradas = aplicar.length - gravadas;
-
-    return {
-      status: "success",
-      mensagem:
-        ignoradas > 0
-          ? `${gravadas} ${gravadas === 1 ? "escala definida" : "escalas definidas"}; ${ignoradas} ja tinha escala e ficou como estava.`
-          : `${gravadas} ${gravadas === 1 ? "escala definida" : "escalas definidas"} pelo ponto.`,
-    };
-  } catch (erro) {
-    console.error("Falha ao definir as escalas sugeridas", erro);
-    return { status: "error", mensagem: FALHA_GENERICA };
-  }
-}
 
 /**
  * Manda ao responsavel, numa mensagem so, todas as ocorrencias do grupo dele

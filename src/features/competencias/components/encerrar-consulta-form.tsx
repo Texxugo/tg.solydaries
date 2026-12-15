@@ -23,7 +23,7 @@ export function EncerrarConsultaForm({ competenciaId }: { competenciaId: string 
       <input type="hidden" name="competenciaId" value={competenciaId} />
       <Button type="submit" variant="outline" size="sm" disabled={pendente}>
         {pendente ? <LoaderCircle className="animate-spin" /> : <LogOut aria-hidden />}
-        {pendente ? "Encerrando..." : "Voltar a competencia ativa"}
+        {pendente ? "Voltando…" : "Voltar à competência aberta"}
       </Button>
     </form>
   );

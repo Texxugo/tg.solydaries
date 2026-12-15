@@ -92,80 +92,88 @@ preset atual do shadcn nao traz o componente `form`, e o par
 
 ### Navegacao
 
-O portal e um menu lateral (`sidebar` do shadcn) com **modulos expansiveis**: cada
-modulo tem um nome e, aberto, lista as areas daquele modulo que o usuario pode
-abrir. A gestao de acessos nao e modulo — ela mora no menu que abre ao clicar no
-nome do usuario, no rodape.
+O portal e um menu lateral (`sidebar` do shadcn, variante `inset`) com **grupos
+fixos, sempre abertos**, na ordem do trabalho do mes: Operacao diaria, Ponto,
+Fechamento e Cadastros, com Competencias e Acessos no rodape. O conteudo fica num
+painel com borda, que rola por dentro; a **barra do topo** (44px) mostra o
+caminho da tela e a competencia em vigor.
 
-| Arquivo                                 | Papel                                                        |
-| --------------------------------------- | ------------------------------------------------------------ |
-| `navegacao/modulos.ts`                  | catalogo dos modulos + de que modulo e cada area             |
-| `navegacao/icones.ts`                   | icone de cada modulo e de cada area                          |
-| `navegacao/types.ts`                    | `UsuarioDoMenu`, o recorte da sessao que o menu desenha      |
-| `navegacao/components/menu-lateral.tsx` | a `Sidebar`: modulos, opcoes e rota ativa                    |
-| `navegacao/components/menu-usuario.tsx` | rodape: nome do usuario -> areas da conta, senha, tema, sair |
+| Arquivo                                    | Papel                                                         |
+| ------------------------------------------ | ------------------------------------------------------------- |
+| `navegacao/itens.ts`                       | catalogo dos itens: rotulo, `href`, area, grupo (modulo puro) |
+| `navegacao/icones.ts`                      | icone de cada item                                            |
+| `navegacao/queries.ts`                     | `contadoresDoMenu()`: os numeros ao lado dos itens            |
+| `navegacao/actions.ts`                     | `buscarNoPortal()`: funcionarios e postos do Ctrl+K           |
+| `navegacao/components/menu-lateral.tsx`    | a `Sidebar`: grupos, itens, contadores e rota ativa           |
+| `navegacao/components/menu-usuario.tsx`    | rodape: nome do usuario -> senha, tema, sair                  |
+| `navegacao/components/barra-do-topo.tsx`   | caminho da tela, competencia e os encaixes da pagina          |
+| `navegacao/components/busca-do-portal.tsx` | a busca global (Ctrl+K)                                       |
+| `src/components/barra-da-pagina.tsx`       | `BarraDaPagina`: o que a pagina poe na barra (portal)         |
+| `src/components/tecla.tsx`                 | atalho desenhado como tecla                                   |
 
 Regras:
 
-- **Modulo e apresentacao, nao autorizacao.** A concessao continua sendo area a
-  area em `acessos`; modulo so agrupa o que ja passou por `podeAcessar()`. Por
-  isso o catalogo de modulos nao vai para o banco e `areas.ts` nao sabe que
-  modulos existem.
-- **Area com modulo `null` sai do menu de modulos e entra no menu do usuario.**
-  Hoje so `acessos`: e configuracao da conta, nao um modulo de trabalho. Modulo
-  sem nenhuma opcao liberada nao aparece — nao ha o que expandir.
-- **O layout filtra, o menu so desenha.** `modulosVisiveis()` e `areasDaConta()`
-  rodam no Server Component e o menu recebe a lista pronta, junto de um recorte
-  do usuario (nome, login, perfil) — nao a `UsuarioSessao` inteira.
+- **O catalogo e de itens, e nao de areas.** Uma area pode dar varios itens em
+  grupos diferentes (`efetivos` aparece em Operacao diaria e em Cadastros;
+  `ponto` da quatro itens), e as subtelas (Revisao do efetivo, Pendencias,
+  Regras, Grupos de WhatsApp...) sao itens do menu, e nao botoes escondidos
+  dentro de outra tela.
+- **Item e apresentacao, nao autorizacao.** Cada item diz a area que exige e o
+  menu so mostra o que passou por `podeAcessar()`; quem decide se alguem entra
+  continua sendo o `exigirAcesso()` da rota. O catalogo nao vai para o banco e
+  `areas.ts` nao sabe que itens existem.
+- **O item ativo e o de `href` mais longo que casa com a URL** (`itemDaRota()`):
+  sem o "mais longo", `/efetivos/revisao/123` marcaria Efetivos. A mesma funcao
+  monta o caminho da barra do topo, entao menu e barra nunca discordam.
+- **Contador so com leitura barata**: ele e desenhado em toda tela. Hoje so
+  Revisao do efetivo (relatorios a confirmar) e Dias sinalizados (nao
+  resolvidos), uma consulta cada. As pendencias do ponto ficam de fora de
+  proposito — contar exige refazer a apuracao da competencia inteira.
+- **O layout filtra, o menu so desenha.** `gruposVisiveis()` roda no Server
+  Component e o menu recebe a lista pronta, junto de um recorte do usuario (nome,
+  login, perfil) — nao a `UsuarioSessao` inteira.
+- **A pagina escreve na barra por portal** (`BarraDaPagina`): trechos do caminho
+  depois do item (o funcionario aberto), a contagem e as acoes principais. A
+  barra mora no layout, que nao sabe que pagina esta desenhando. O encaixe e
+  lido com `useSyncExternalStore` (snapshot de servidor nulo): a hidratacao sai
+  igual ao HTML e o portal aparece logo depois, sem efeito com `setState`.
+- **Sem titulo grande no corpo da pagina.** O caminho na barra ja diz onde se
+  esta; a pagina comeca pelo conteudo.
+- **A busca (Ctrl+K) filtra as telas no navegador e procura o resto no
+  servidor.** As telas ja estao no menu; funcionarios e postos vem de
+  `buscarNoPortal()`, cada tipo so para quem tem a area. A resposta so vale para
+  o termo que a pediu — uma lenta nao sobrescreve a mais nova.
 - **O logout continua sendo POST.** O `<form action={sair}>` fica fora do dropdown
   e o item o alcanca pelo atributo `form`: o item desmonta junto com o menu no
   clique, e form desmontado no meio do submit nao chega a Server Action.
-- O modulo que contem a rota atual abre sozinho (chegou pela home, pela URL ou
-  por um redirect). Fora isso, abrir e fechar e do usuario — por isso estado
-  ajustado no render, e nao `open` derivado do `pathname`.
 
-### Ajuda (orientacao de uso)
+### Inicio (painel das filas)
 
-Um botao fixo no canto inferior direito (`CircleHelp`) abre, num `Sheet`, a
-ajuda da area aberta: o que ela faz, como configura-la e como usa-la.
+A home e o painel do que precisa de atencao hoje, e nao uma lista de areas: um
+cartao por fila (efetivo de hoje, revisao, pendencias do ponto, envio aos
+responsaveis, dias sinalizados, sem escala, grupos novos, apontamentos), as
+listas do dia e o andamento da competencia. As contagens que nao tinham leitura
+pronta estao em `inicio/queries.ts`; o resto vem das queries de cada feature.
 
-| Arquivo                            | Papel                                                |
-| ---------------------------------- | ---------------------------------------------------- |
-| `ajuda/conteudo.ts`                | o texto de cada area + `AJUDA_GERAL` (modulo puro)   |
-| `ajuda/rota.ts`                    | `ajudaDaRota()`: area e secoes da tela (modulo puro) |
-| `ajuda/components/botao-ajuda.tsx` | o botao fixo e o painel                              |
-
-Regras:
-
-- **O "por que" e o "como" moram na ajuda, e nao na tela.** A tela fica com o
-  que e dela: titulo, competencia, periodo, contagens, estado vazio e aviso de
-  consequencia (`Abrir a proxima encerra Outubro/2026`, `Nada e gravado sem
-confirmacao`, a senha provisoria que aparece uma vez so). Paragrafo que
-  explica o conceito ou o modo de usar vai para `conteudo.ts`. **Tela nova nao
-  ganha paragrafo explicativo no cabecalho** — ganha secao na ajuda.
-- **Um `Record<AreaPortal, Ajuda>`**, como em `areas.ts` e `modulos.ts`: area
-  nova sem ajuda quebra o typecheck. Isso faz da ajuda o **sexto passo** de uma
-  area nova.
-- **A area sai da URL, e nao de prop.** O botao vive no layout, que nao sabe que
-  pagina esta desenhando; `usePathname()` acha a area pelo mesmo prefixo de
-  `href` do menu. Fora de area (a home) vale `AJUDA_GERAL`, com a ordem de
-  configuracao do portal.
-- **`telas` liga a secao a subtela, e vale o encaixe mais longo.** Tela com `/`
-  no fim casa com o que vier depois (`/extras/` = qualquer extra aberto); sem a
-  barra, so o caminho exato (`/extras` = a lista). Sem o "mais longo",
-  `/funcionarios/importar` traria as secoes da ficha, porque tambem comeca com
-  `/funcionarios/`. As secoes que casam sobem com a marca "Nesta tela"; as
-  demais seguem na ordem do catalogo.
-- **O texto usa os rotulos da tela.** Botao, aba e campo citados na ajuda sao
-  os que a pessoa le na tela ("Pede horario na celula", e nao `exigeHorario`).
-  Renomeou na tela, renomeie na ajuda — nada confere isso sozinho.
-- **Modulo puro e texto estatico**: nao le banco nem sessao, entao nao ha o que
-  autorizar. Quem chegou a tela ja passou por `exigirAcesso()`.
+- **So os cartoes das areas de quem abre**, e cada leitura so roda com a area:
+  o mesmo painel para todos, recortado.
+- **Fila zerada fica no lugar, com "Em dia".** Sumir com o cartao seria
+  indistinguivel de uma leitura que falhou.
+- **A faixa do dia diz ate quando o ponto foi importado**: e ela que diz se os
+  numeros de baixo estao atualizados.
+- **As pendencias sao a leitura cara.** `lerOcorrencias()` e memoizada por
+  requisicao (`cache()`), entao o cartao de pendencias e o de envio aos
+  responsaveis refazem a apuracao uma vez so. Se a home ficar lenta, o passo
+  seguinte e cache curto dessa leitura.
 
 ### Tema (claro e escuro)
 
 O submenu "Tema", no menu do usuario, troca entre Claro, Escuro e Sistema
-(padrao). O destaque do portal e **#6DC9A6** nos dois temas.
+(padrao). O visual tem o Linear como referencia: monocromatico, bordas finas,
+fonte **Inter**, densidade compacta (texto de 13px, campos e botoes de 28px,
+linha de tabela de 34px) e o destaque **azul #2563EB** nos dois temas. As
+decisoes de desenho, tela a tela, estao em
+[docs/reestruturacao-ui.md](docs/reestruturacao-ui.md).
 
 | Arquivo                             | Papel                                               |
 | ----------------------------------- | --------------------------------------------------- |
@@ -183,10 +191,18 @@ Regras:
   `eventos/cores.ts`.
 - **O destaque mora em `--destaque`**, e `--primary`, `--ring` e
   `--sidebar-primary` apontam para ele. Trocar a cor e mudar uma linha.
-- **Texto sobre o destaque e escuro** (`--destaque-foreground`): branco sobre
-  #6DC9A6 nao chega a 2:1 de contraste. Pela mesma razao o verde nao vira cor
-  de texto sobre fundo claro (`text-primary`) — ele marca fundo, borda, foco e
-  o item ativo.
+- **Texto sobre o destaque e branco** (`--destaque-foreground`): 5,2:1 sobre o
+  #2563EB. O #3B82F6 nao serve — branco sobre ele fica em 3,7:1.
+- **`--background` e o painel; `--fundo` e a moldura** atras do menu e do
+  painel. `--icone` e so para icone e decoracao, nunca texto (nao passa 4,5:1).
+  `--aviso` e `--ok` (com `--destructive` como perigo) sao as cores de
+  situacao, sempre com o texto ao lado — nunca so a cor.
+- **A densidade vem do `text-sm`** (13px) e das alturas dos primitivos de
+  `components/ui`, e nao do `font-size` da raiz: encolher a raiz encolheria
+  junto todo espacamento em `rem`.
+- **Os textos da tela tem acento** (rotulos, botoes, mensagens). Identificadores,
+  nomes de arquivo e comentarios seguem sem, como sempre. As telas antigas
+  ganham acento conforme sao refeitas.
 - **A escolha fica no `localStorage`, e nao no banco.** E preferencia do
   aparelho, e precisa valer na tela de login, antes de haver sessao. O script
   do `next-themes` aplica a classe antes do primeiro paint, e por isso o
@@ -617,65 +633,6 @@ pessoa/dia, um total no fim. O que ele **nao** tem e o que manda no desenho.
   a outra mente: marcacoes sem a carga deixariam batidas fora do periodo
   apurado; carga sem marcacoes faria o periodo passar a ser apurado com todo dia
   virando falta. Carga que nao alcanca ninguem e recusada pelo mesmo motivo.
-
-### Escalas sugeridas pelo ponto
-
-A folha nao traz jornada e o cadastro nasce sem escala — trezentas pessoas, uma
-a uma. O relogio traz: **em que dias a pessoa trabalha** e **em que horario**.
-Esta leitura vira sugestao de `escala_id` + `inicio_ciclo`, conferida em lote.
-
-| Arquivo                                            | Papel                                                 |
-| -------------------------------------------------- | ----------------------------------------------------- |
-| `ponto/inferencia.ts`                              | as batidas contra o catalogo de escalas (modulo puro) |
-| `ponto/queries.ts`                                 | `sugerirEscalasDoPonto()`                             |
-| `ponto/actions.ts`                                 | `definirEscalasSugeridas()`                           |
-| `ponto/components/escalas-sugeridas.tsx`           | a conferencia e a gravacao em lote                    |
-| `src/app/(portal)/funcionarios/escalas-sugeridas/` | a tela, ao lado da fila que ela resolve               |
-
-Regras:
-
-- **A inferencia escolhe entre as escalas cadastradas; nao inventa nenhuma.**
-  Derivar o ciclo do zero criaria um catalogo paralelo, cheio de variacoes de
-  uma escala so (a que tem uma falta no meio do mes). Escala e cadastro, e quem
-  cria e quem opera — se nenhuma do catalogo explica a pessoa, a tela diz isso.
-- **Cada escala e testada em todas as posicoes do ciclo.** O ciclo diz o padrao
-  e a ancora diz onde ele comeca: sao `dias_ciclo` deslocamentos, e nao um. Sem
-  isso, um 12x36 so seria reconhecido em quem por acaso trabalhou no primeiro
-  dia da janela. O `inicio_ciclo` sugerido e a data que cai na posicao 1.
-- **A atribuicao das batidas ao turno vem de `preenchimento/relogio.ts`.** Numa
-  jornada que vira o dia a saida cai na data seguinte, e sem devolve-la ao turno
-  o 12x36 noturno parece trabalhar todos os dias — o acerto cai de 98 pessoas
-  para 37. E a mesma regra da apuracao; uma segunda versao divergiria no
-  primeiro caso de borda.
-- **O desempate e hierarquico, e nao uma nota unica**: dias, depois horario,
-  depois marcacoes. Os dias identificam o ciclo; o **horario** separa o 12x36
-  diurno do noturno (o ciclo dos dois e identico); as **marcacoes** separam a
-  escala que marca o intervalo da que nao marca (06:00-18:00 com 2 ou com 4).
-  Somar tudo deixaria dez horas de diferenca serem compensadas por um dia a
-  mais de acerto.
-- **O recorte e por pessoa, da primeira a ultima batida**, e sempre dentro da
-  janela apurada. Quem foi admitido ou desligado no meio do periodo tem dias
-  vazios que nao sao folga, e conta-los como tal faz o ciclo errado ganhar —
-  assim como contar os dias que **nenhum arquivo cobriu**.
-- **Menos de `DIAS_MINIMOS` (6) dias com batida nao sustenta um ciclo**: com
-  quatro dias metade do catalogo acerta por acaso. Essas pessoas aparecem na
-  lista com o motivo, e nao somem.
-- **Confiavel e 90% dos dias e 30 minutos de horario** — so essas vem marcadas.
-  As demais continuam na tela, porque "o ponto nao explica esta pessoa" tambem
-  e resposta, e some-la esconderia quem mais precisa de olhar.
-- **A action recalcula a sugestao; do formulario vem so quem foi marcado.** Ela
-  e um POST publico, e um plano vindo do cliente gravaria a escala que quisesse
-  em quem quisesse — mesma razao pela qual a importacao reenvia o arquivo, e
-  nao a previa. Se a competencia em vigor mudou entre desenhar e confirmar, a
-  gravacao e recusada.
-- **So grava em quem continua sem escala** (`where escala_id is null`): quem foi
-  cadastrado a mao nesse meio tempo vale mais que o lote, como em
-  `preencherDias()`.
-- **A tela exige as duas areas** (`ponto` e `funcionarios`): ela mostra batidas
-  e grava cadastro de pessoal.
-- **Nada da sugestao e gravado** — nem o percentual, nem os dias que
-  divergiram. Ela e leitura, como a apuracao: importar mais um arquivo ou
-  corrigir uma escala muda a sugestao sem nenhuma linha reescrita.
 
 ### Pendencias e tratativas (o que se faz com a ocorrencia)
 
@@ -2237,12 +2194,12 @@ Regras:
 - **Toda rota e toda Server Action de uma area chamam `exigirAcesso(area)`**, do
   mesmo jeito e pelos mesmos motivos que `exigirUsuario()`. O menu esconder o
   link e conveniencia, nao autorizacao.
-- **Uma area nova exige seis passos**: valor no enum `area_portal` (com
-  migration), entrada no catalogo de `areas.ts`, modulo em
-  `navegacao/modulos.ts`, icone em `navegacao/icones.ts`, ajuda em
-  `ajuda/conteudo.ts` e o `exigirAcesso` na rota. Os quatro
-  `Record<AreaPortal, ...>` quebram o typecheck se algum passo do meio faltar;
-  so a rota depende de disciplina.
+- **Uma area nova exige cinco passos**: valor no enum `area_portal` (com
+  migration), entrada no catalogo de `areas.ts`, item em `navegacao/itens.ts`,
+  icone em `navegacao/icones.ts` e o `exigirAcesso` na rota. O
+  `Record<AreaPortal, ...>` de `areas.ts` quebra o typecheck se o catalogo
+  faltar, e o `Record<IdDoItem, ...>` dos icones se o item nao tiver icone; o
+  item em si e a rota dependem de disciplina.
 - **`areas.ts` e um modulo puro** (so `import type` do schema): e importado por
   componentes client e pela DAL, e nenhum dos dois deve arrastar o Drizzle nem
   React para o outro lado. Icone de area, por ser apresentacao, fica na pagina.
@@ -2354,15 +2311,6 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   no dia seguinte, fora do periodo apurado, e o dia fica como `turno_em_aberto`
   ate a proxima carga estender a janela. Se a competencia tambem acabar ali, ele
   so fecha na competencia seguinte.
-- **A sugestao de escala precisa de janela, e a competencia recem-aberta nao
-  tem.** Com menos de 6 dias importados a tela nasce vazia e diz por que —
-  nao e defeito. O caminho e importar mais dias ou **consultar a competencia
-  anterior** e aplicar de la: escala e inicio de ciclo sao cadastro, e nao dado
-  datado, entao valem para frente.
-- **A sugestao nao fica gravada em lugar nenhum.** Nao procure percentual de
-  acerto nem "escala sugerida" em `funcionarios`: o que a confirmacao grava e
-  `escala_id` e `inicio_ciclo`, iguais aos digitados a mao. Reabrir a tela
-  recalcula tudo do zero.
 - **A ocorrencia de ponto nao tem id, e a tratativa nao aponta para uma.** A
   chave e `(funcionario, data, tipo)`, porque nao existe tabela de ocorrencias a
   que apontar. Nao procure `ocorrencia_id` em `tratativas_ponto`.
@@ -2549,10 +2497,10 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 - **npm 12 bloqueia install scripts.** `esbuild` e `unrs-resolver` estao
   aprovados em `allowScripts` no `package.json`. Novas dependencias com
   postinstall precisam de `npm install-scripts approve <pkg>`.
-- **O menu lateral depende de JavaScript** (Radix: `Collapsible` nos modulos e
-  `DropdownMenu` no menu do usuario). Sem JS as paginas continuam abrindo por
-  URL e os formularios de competencias e de login continuam enviando por progressive
-  enhancement, mas a navegacao e o logout ficam inacessiveis. Mesma historia dos
+- **O portal assume JavaScript.** Uso interno, so desktop: a busca (Ctrl+K), o
+  menu do usuario (`DropdownMenu`), os encaixes da barra do topo e, conforme as
+  telas sao refeitas, os filtros em chips e os paineis laterais dependem dele.
+  Os itens do menu sao links comuns e o logout continua POST. Mesma historia dos
   checkboxes do shadcn (Radix renderiza um `button` com input espelho escondido),
   que a tela de acessos usa.
 - **`CampoEscala` tambem depende de JavaScript**, e e a unica excecao do portal
@@ -2798,3 +2746,11 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-14 | Grade preenchida pelo efetivo confirmado + batida (supera 09-13)            | um so dos dois nao prova o dia; os dois juntos dispensam o modal no caso comum, e o resto vira pendencia com motivo                              |
 | 2026-12-14 | Disparo nos dois pontos (confirmar efetivo, importar ponto) e um botao      | o que chegar por ultimo completa o dia; o botao cobre o cadastro arrumado depois, que nenhum dos dois veria                                      |
 | 2026-12-14 | Automatico so em dia branco, so a sigla do previsto, nunca desmarca         | o lancado a mao vale mais; excecao, freelancer, folga e duas funcoes pedem decisao humana e viram pendencia                                      |
+| 2026-12-15 | Visual novo: Inter, densidade compacta, destaque azul #2563EB               | referencia do Linear escolhida pelo usuario; so desktop, listas longas; branco sobre o azul passa 4,5:1 (docs/reestruturacao-ui.md)              |
+| 2026-12-15 | Menu em grupos fixos pelo ciclo do mes, com as subtelas como itens          | "Gestao/Operacao" misturava cadastro e rotina, e metade das telas so se alcancava por botao dentro de outra (supera os modulos de 09-03)         |
+| 2026-12-15 | Catalogo de itens do menu, cada um com a area que exige                     | uma area da varios itens em grupos diferentes; a autorizacao continua area a area                                                                |
+| 2026-12-15 | Barra do topo com o caminho e encaixes por portal                           | o titulo grande repetia o caminho em toda tela; a pagina so acrescenta o que so ela sabe                                                         |
+| 2026-12-15 | Busca global (Ctrl+K)                                                       | abrir funcionario, posto ou tela pelo nome sem passar pela lista                                                                                 |
+| 2026-12-15 | Ajuda removida do sistema (supera 10-01)                                    | unico usuario, que conhece as funcionalidades e nao usa o recurso; simplifica a interface                                                        |
+| 2026-12-15 | Escalas sugeridas pelo ponto removidas (supera 09-30)                       | decisao do usuario: nao usa o recurso; a escala se define em lote ou na ficha                                                                    |
+| 2026-12-15 | Inicio como painel das filas, igual para todos                              | a home listava areas; o menu ja navega, e o que faltava era ver o que pede resolucao hoje                                                        |

@@ -170,6 +170,33 @@ export async function listarDiasSinalizados(situacao: SituacaoDoFiltro) {
   };
 }
 
+/**
+ * Quantos dias sinalizados ainda nao foram resolvidos na competencia em vigor.
+ * E o contador do menu e do Inicio: uma contagem so, sem as juncoes da lista.
+ */
+export async function contarSinalizadosPendentes() {
+  await connection();
+
+  const vigor = await competenciaEmVigor();
+
+  if (!vigor) {
+    return 0;
+  }
+
+  const [linha] = await db
+    .select({ total: count() })
+    .from(sinalizacoesDia)
+    .innerJoin(preenchimentoLinhas, eq(preenchimentoLinhas.id, sinalizacoesDia.linhaId))
+    .where(
+      and(
+        eq(preenchimentoLinhas.competenciaId, vigor.competencia.id),
+        isNull(sinalizacoesDia.resolvidoEm),
+      ),
+    );
+
+  return linha?.total ?? 0;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Envio aos responsaveis                                                      */
 /* -------------------------------------------------------------------------- */
