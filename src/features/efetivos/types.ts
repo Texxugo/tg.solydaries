@@ -33,7 +33,7 @@ export const COMPORTAMENTOS: Record<EfetivoComportamento, { rotulo: string; desc
   },
   simples: {
     rotulo: "Simples",
-    descricao: "So o tipo, com observacao opcional",
+    descricao: "Só o tipo, com observação opcional",
   },
 };
 

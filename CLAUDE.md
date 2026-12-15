@@ -1714,6 +1714,12 @@ Regras:
 nothing`, para chegarem tambem a producao.
 - **Nada e apagado; local e tipo sao desativados**, pela mesma razao de postos
   e eventos.
+- **Locais e tipos sao uma tela so** (`/efetivos/cadastros`, item "Locais e
+  tipos"): as duas listas lado a lado, sem abas nem cartoes. Clicar no nome o
+  transforma em campo (Enter grava, Esc cancela); a inclusao e uma faixa no pe
+  da lista, e nao painel lateral — um nome so nao pede painel. Desativar e o
+  "⋯" da linha; os inativos ficam atras de "N inativos", com Reativar. No tipo
+  novo, o comportamento vem em quatro opcoes com o que a escolhida faz.
 - **E registro, e nao alimenta nada** (grade, movimentacoes, extras), como as
   movimentacoes.
 - **O lancamento vale por data, e nao por competencia** — como os afastamentos.
@@ -2849,3 +2855,4 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-15 | Ficha do posto sem abas, funcao em painel lateral (supera 09-07 e 09-10)    | as abas separavam o que se confere junto; o cartao com a faixa responde o contrato sem abrir nada, e o painel junta dados e vigencias            |
 | 2026-12-15 | Situacao do posto fora de `atualizarPosto()`, no "⋯" da barra               | o bloco lateral salva campo a campo; um `ativo` que ele nao desenha chegaria ausente e desativaria o posto                                       |
 | 2026-12-15 | Eventos numa tela so: lista por natureza e painel lateral                   | catalogo de quinze siglas que se mexe pouco; tres telas com cartao e "Voltar" para editar uma cor e o mesmo gesto da lista                       |
+| 2026-12-15 | Locais e tipos lado a lado, editados no proprio nome                        | dois catalogos de um nome so; abas, cartoes e botoes em toda linha pesavam mais que o conteudo                                                   |

@@ -59,7 +59,7 @@ import {
  * constantes da feature ficam em `types.ts`.
  */
 
-const FALHA_GENERICA = "Nao foi possivel concluir a operacao. Tente novamente.";
+const FALHA_GENERICA = "Não foi possível concluir a operação. Tente novamente.";
 
 function lerValores(formData: FormData) {
   return {
@@ -105,7 +105,7 @@ export async function salvarLocal(
     }
   } catch (erro) {
     if (ehViolacaoDeUnicidade(erro)) {
-      return recusa(valores, { nome: ["Ja existe um local com este nome"] });
+      return recusa(valores, { nome: ["Já existe um local com este nome"] });
     }
 
     console.error("Falha ao salvar local", erro);
@@ -149,7 +149,7 @@ export async function salvarTipoDeExcecao(
     }
   } catch (erro) {
     if (ehViolacaoDeUnicidade(erro)) {
-      return recusa(valores, { nome: ["Ja existe um tipo com este nome"] });
+      return recusa(valores, { nome: ["Já existe um tipo com este nome"] });
     }
 
     console.error("Falha ao salvar tipo de excecao", erro);
@@ -178,7 +178,7 @@ async function definirSituacao(tabela: typeof locais | typeof efetivoTipos, form
   });
 
   if (!resultado.success) {
-    return { status: "error", mensagem: "Cadastro invalido.", versao: Date.now() } as const;
+    return { status: "error", mensagem: "Cadastro inválido.", versao: Date.now() } as const;
   }
 
   const { id, ativo } = resultado.data;

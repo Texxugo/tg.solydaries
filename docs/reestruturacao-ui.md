@@ -594,6 +594,7 @@ abas com cartão; em cada uma, o formulário de inclusão no topo e uma tabela
 com Situação e os botões "Editar" e "Desativar/Reativar" em toda linha. São
 dois catálogos pequenos — o local é só o nome, o tipo é o nome e o
 comportamento — que só alimentam as listas do lançamento de efetivo.
+**Implementada em 2026-12-15.**
 
 **Uma tela só, sem abas e sem cartões**
 
