@@ -1648,6 +1648,8 @@ baixado passa a baixar (`imagem.ts`). A leitura e sempre do dia inteiro.
         │ linhas = efetivos_extraidos + sugestoes onde o Claude nao casou
         │   (pessoa, local e quem faltou por nome; tipo pelo comportamento;
         │    posto pelo nome ou o do grupo) · ja lancada no posto e data -> desmarcada
+        │ posicaoNaFila(): "1 de 4" e os vizinhos, para a barra
+        │ nome com varios candidatos -> `possiveis` (a celula diz "N possiveis")
         ▼
 confirmarRelatorio()       cada linha: Zod -> pessoa/local ativos -> conferirExcecao()
         │                  conflito (no banco e dentro do relatorio) -> pede confirmacao

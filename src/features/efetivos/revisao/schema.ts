@@ -13,8 +13,8 @@ import { MAXIMO_DA_REVISAO, STATUS_DA_FILA } from "./types";
  */
 
 export const cabecalhoDaRevisaoSchema = z.object({
-  relatorioId: z.uuid("Relatorio invalido"),
-  data: z.string().refine(ehDataValida, "Data invalida"),
+  relatorioId: z.uuid("Relatório inválido"),
+  data: z.string().refine(ehDataValida, "Data inválida"),
   postoId: z.uuid("Escolha o posto"),
 });
 
@@ -32,36 +32,36 @@ const uuidOuNulo = (mensagem: string) =>
 export const linhaDaRevisaoSchema = z
   .object({
     chave: z.string().max(64),
-    extraidoId: uuidOuNulo("Registro invalido"),
+    extraidoId: uuidOuNulo("Registro inválido"),
     pessoa: z.string().min(1, "Escolha a pessoa").pipe(pessoaSchema),
-    localId: z.string().min(1, "Escolha o local").pipe(z.uuid("Local invalido")),
+    localId: z.string().min(1, "Escolha o local").pipe(z.uuid("Local inválido")),
     entrada: horaSchema,
     saida: horaSchema,
-    tipoId: uuidOuNulo("Tipo de excecao invalido"),
+    tipoId: uuidOuNulo("Tipo de exceção inválido"),
     contraparte: z
       .string()
       .nullish()
       .transform((valor) => (valor ? lerColaborador(valor) : null)),
-    postoOrigemId: uuidOuNulo("Posto invalido"),
+    postoOrigemId: uuidOuNulo("Posto inválido"),
     observacao: z
       .string()
       .nullish()
       .transform((valor) => valor?.trim() || null)
-      .pipe(z.string().max(280, "A observacao pode ter no maximo 280 caracteres").nullable()),
+      .pipe(z.string().max(280, "A observação pode ter no máximo 280 caracteres").nullable()),
   })
   .refine((linha) => linha.entrada !== linha.saida, {
     path: ["saida"],
-    message: "A saida nao pode ser igual a entrada",
+    message: "A saída não pode ser igual à entrada",
   });
 
 export type LinhaConfirmada = z.infer<typeof linhaDaRevisaoSchema>;
 
 export const linhasDaRevisaoSchema = z
   .array(z.unknown())
-  .min(1, "Marque ao menos uma linha — ou descarte o relatorio")
+  .min(1, "Marque ao menos uma linha, ou descarte o relatório")
   .max(MAXIMO_DA_REVISAO, `No maximo ${MAXIMO_DA_REVISAO} linhas por relatorio`);
 
-export const idRelatorioSchema = z.uuid("Relatorio invalido");
+export const idRelatorioSchema = z.uuid("Relatório inválido");
 
 /** `?status=&pagina=` da fila: valor torto e o padrao. */
 export const filtrosDaFilaSchema = z.object({

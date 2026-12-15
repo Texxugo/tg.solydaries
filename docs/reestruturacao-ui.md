@@ -688,7 +688,9 @@ Quadro "Revisão do efetivo › relatório" no protótipo. A tela
 próximo" no topo, a mensagem num painel e, no formulário, um cartão por pessoa
 com os campos empilhados (pessoa, local, entrada, saída, exceção e os detalhes
 da exceção). Um relatório de dez pessoas virava uma rolagem longa, e o que a
-leitura sugeriu não se distinguia do que já estava certo.
+leitura sugeriu não se distinguia do que já estava certo. **Implementada em
+2026-12-15**, sem a marca de horário corrigido pelo líder (a extração não grava
+a primeira versão do horário).
 
 **Topo e mensagem**
 

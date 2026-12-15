@@ -1979,7 +1979,7 @@ errou e confirma; so entao as linhas viram lancamentos em `efetivos`.
 | `efetivos/revisao/sugestoes.ts`        | casar por nome pessoa, local, posto e tipo de excecao (puro)     |
 | `efetivos/revisao/queries.ts`          | a fila, a contagem e `obterRelatorioParaRevisar`                 |
 | `efetivos/revisao/actions.ts`          | `confirmarRelatorio`, `descartarRelatorio`, `reabrirRelatorio`   |
-| `efetivos/revisao/components/`         | fila, formulario, painel da mensagem e relatorio ja revisado     |
+| `efetivos/revisao/components/`         | fila, barra (posicao na fila), tabela, mensagem e o ja revisado  |
 | `efetivos/validacao.ts`                | as conferencias que o lancamento, o D-2 e a revisao compartilham |
 | `src/app/(portal)/efetivos/revisao/**` | a fila (`/efetivos/revisao`) e cada relatorio (`/revisao/[id]`)  |
 | `scripts/casos-efetivos.mts`           | `npm run efetivos:casos`: o prompt contra os casos de teste      |
@@ -2001,6 +2001,21 @@ Regras:
   linha errada se arruma ali mesmo, a que nao deve entrar se desmarca, e a
   pessoa que a leitura esqueceu entra por "Adicionar linha". O erro volta por
   linha (pela `chave`), e o resto do formulario fica como estava.
+- **Uma linha de tabela por pessoa**, com a mensagem a esquerda: caixa,
+  Pessoa, Local, Entrada, Saida e Excecao, cada celula um campo de uma linha, e
+  embaixo da pessoa o que a mensagem dizia. Os detalhes da excecao (quem
+  faltou, com quem, de que posto, observacao) e as notas vao numa sublinha.
+  Tres marcas de celula, com legenda: **sugerido pela tela** (borda tracejada
+  azul), **sem correspondencia** (ambar, com "N possiveis" quando o nome casa
+  com mais de um — `candidatosPorNome()`) e **ja lancado** (linha apagada). O
+  quadradinho da excecao sai de `COR_DO_COMPORTAMENTO`, em `efetivos/types.ts`.
+  A marca de "horario corrigido pelo lider" do prototipo ficou de fora: a
+  extracao nao grava a primeira versao do horario.
+- **A barra diz onde se esta na fila** ("1 de 4", com anterior e proximo) e o
+  "⋯" tem Descartar, com confirmacao. O rodape e fixo: quantas marcadas, sem
+  pessoa e ja lancadas, Pular e "Confirmar N lancamentos". Depois de decidir,
+  `router.refresh()` vem logo apos o `push`: o contador do menu mora no layout,
+  que a navegacao nao rele.
 - **O que o Claude nao casou, a tela tenta casar por nome — so com candidato
   unico.** `casarPorNome()` exige duas palavras, a primeira igual e todas
   contidas; dois "Joao Silva" e nenhuma sugestao. A sugestao vem marcada, para
@@ -2873,3 +2888,4 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-15 | Eventos numa tela so: lista por natureza e painel lateral                   | catalogo de quinze siglas que se mexe pouco; tres telas com cartao e "Voltar" para editar uma cor e o mesmo gesto da lista                       |
 | 2026-12-15 | Locais e tipos lado a lado, editados no proprio nome                        | dois catalogos de um nome so; abas, cartoes e botoes em toda linha pesavam mais que o conteudo                                                   |
 | 2026-12-15 | Grupo de WhatsApp lido por dia: mensagens e extracao lado a lado            | a extracao le o dia inteiro do grupo; abas separavam o que se confere junto, e o filtro de status e a paginacao nao cabem num dia                |
+| 2026-12-15 | Revisao do relatorio em tabela, com a posicao na fila na barra              | um cartao por pessoa virava rolagem longa; as marcas de celula mostram o que a tela sugeriu e o que impede confirmar                             |

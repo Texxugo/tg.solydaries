@@ -37,6 +37,18 @@ export const COMPORTAMENTOS: Record<EfetivoComportamento, { rotulo: string; desc
   },
 };
 
+/**
+ * O quadradinho de cor antes do nome da excecao, nas telas do efetivo. Sai dos
+ * tokens (classes por extenso, para o Tailwind encontrar): a falta e perigo, a
+ * cobertura e o destaque, a troca pede atencao e o simples so marca.
+ */
+export const COR_DO_COMPORTAMENTO: Record<EfetivoComportamento, string> = {
+  falta_sem_cobertura: "bg-destructive",
+  cobertura: "bg-primary",
+  troca: "bg-aviso",
+  simples: "bg-muted-foreground/50",
+};
+
 /** Mesma lista, no formato de tupla que o `z.enum` exige. */
 export const IDS_COMPORTAMENTOS = Object.keys(COMPORTAMENTOS) as [
   EfetivoComportamento,

@@ -79,6 +79,8 @@ export type LinhaDaRevisao = {
   pessoa: PessoaEscolhida | null;
   /** O nome como veio na mensagem. */
   pessoaTexto: string;
+  /** Sem pessoa escolhida: quantos do cadastro casam com o nome (0 = nenhum). */
+  possiveis: number;
   possivelFreelancer: boolean;
   localId: string;
   localTexto: string | null;
@@ -125,6 +127,8 @@ export type RelatorioParaRevisar = {
     texto: string | null;
     remetente: string | null;
     recebida: string;
+    /** O dia do envio, no fuso do portal: o dia do grupo em que ela esta. */
+    dia: string;
     editada: boolean;
     imagem: boolean;
   } | null;
@@ -133,8 +137,13 @@ export type RelatorioParaRevisar = {
   linhas: LinhaDaRevisao[];
   /** Os lancamentos que este relatorio gerou, quando confirmado. */
   lancados: LancamentoDoRelatorio[];
-  /** O proximo relatorio a confirmar da fila, para seguir depois de decidir. */
-  proximoId: string | null;
+  /** Onde ele esta na fila dos a confirmar; `null` quando ja foi revisado. */
+  fila: {
+    posicao: number;
+    total: number;
+    anteriorId: string | null;
+    proximoId: string | null;
+  } | null;
 };
 
 /** Um lancamento gravado pela confirmacao, como a tela do relatorio confirmado o mostra. */

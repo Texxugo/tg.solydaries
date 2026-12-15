@@ -42,7 +42,7 @@ import { ROTA_REVISAO, hrefDoRelatorio, type RevisaoState } from "./types";
  * async (regra do "use server"); tipos e constantes estao em `types.ts`.
  */
 
-const FALHA_GENERICA = "Nao foi possivel concluir a operacao. Tente novamente.";
+const FALHA_GENERICA = "Não foi possível concluir a operação. Tente novamente.";
 
 function erro(mensagem: string, extra: Omit<RevisaoState, "status" | "mensagem"> = {}) {
   return { status: "error", mensagem, versao: Date.now(), ...extra } satisfies RevisaoState;
@@ -84,7 +84,7 @@ function lerLinhas(
   const lista = linhasDaRevisaoSchema.safeParse(bruto);
 
   if (!lista.success) {
-    return { ok: false, estado: erro(lista.error.issues[0]?.message ?? "Linhas invalidas.") };
+    return { ok: false, estado: erro(lista.error.issues[0]?.message ?? "Linhas inválidas.") };
   }
 
   const errosPorLinha: Record<string, string> = {};
@@ -98,7 +98,7 @@ function lerLinhas(
       linhas.push({ ...lida.data, nome: String(campos.nome ?? "").slice(0, 120) });
     } else {
       errosPorLinha[String(campos.chave ?? indice)] =
-        lida.error.issues[0]?.message ?? "Linha invalida";
+        lida.error.issues[0]?.message ?? "Linha inválida";
     }
   });
 
@@ -126,12 +126,12 @@ async function conferirLinhas(
 
   for (const linha of linhas) {
     if (!pessoaAtiva(linha.pessoa)) {
-      errosPorLinha[linha.chave] = "Pessoa nao encontrada ou inativa";
+      errosPorLinha[linha.chave] = "Pessoa não encontrada ou inativa";
       continue;
     }
 
     if (!localAtivo(linha.localId)) {
-      errosPorLinha[linha.chave] = "Local nao encontrado ou inativo";
+      errosPorLinha[linha.chave] = "Local não encontrado ou inativo";
       continue;
     }
 
@@ -184,7 +184,7 @@ async function conflitosDoRelatorio(conferidas: LinhaConferida[], data: string, 
   const repetidas = new Set(
     conflitosDoDia(turnos, data).map(
       ({ nome }) =>
-        `${nome || "Uma pessoa"} aparece duas vezes neste relatorio em horarios que se cruzam`,
+        `${nome || "Uma pessoa"} aparece duas vezes neste relatório em horários que se cruzam`,
     ),
   );
 
@@ -234,8 +234,8 @@ export async function confirmarRelatorio(
   }
 
   if (!(await cadastroValido(postos, postoId, false))) {
-    return erro("Posto nao encontrado ou inativo.", {
-      erros: { postoId: "Posto nao encontrado ou inativo" },
+    return erro("Posto não encontrado ou inativo.", {
+      erros: { postoId: "Posto não encontrado ou inativo" },
     });
   }
 
@@ -251,7 +251,7 @@ export async function confirmarRelatorio(
     const conflitos = await conflitosDoRelatorio(conferidas, data, postoId);
 
     if (conflitos.length > 0) {
-      return erro("Conflito de horario.", { conflitos });
+      return erro("Conflito de horário.", { conflitos });
     }
   }
 
@@ -316,7 +316,7 @@ export async function confirmarRelatorio(
   } catch (falha) {
     if (falha instanceof RelatorioJaRevisado) {
       refresh();
-      return erro("Este relatorio ja foi revisado (ou substituido por uma leitura nova).");
+      return erro("Este relatório já foi revisado (ou substituído por uma leitura nova).");
     }
 
     console.error("Falha ao confirmar relatorio de efetivo", falha);
@@ -342,9 +342,9 @@ export async function confirmarRelatorio(
   return {
     status: "success",
     mensagem:
-      `${gravados} ${gravados === 1 ? "lancamento gravado" : "lancamentos gravados"}` +
+      `${gravados} ${gravados === 1 ? "lançamento gravado" : "lançamentos gravados"}` +
       (pulados > 0
-        ? ` (${pulados} ja ${pulados === 1 ? "estava lancado" : "estavam lancados"}).`
+        ? ` (${pulados} já ${pulados === 1 ? "estava lançado" : "estavam lançados"}).`
         : ".") +
       (escala ? ` ${escala}` : ""),
     destino: await destinoDepoisDe(relatorioId),
@@ -367,7 +367,7 @@ export async function descartarRelatorio(
   const id = idRelatorioSchema.safeParse(String(formData.get("relatorioId") ?? ""));
 
   if (!id.success) {
-    return erro("Relatorio invalido.");
+    return erro("Relatório inválido.");
   }
 
   try {
@@ -379,7 +379,7 @@ export async function descartarRelatorio(
 
     if (atualizados.length === 0) {
       refresh();
-      return erro("Este relatorio ja foi revisado (ou substituido por uma leitura nova).");
+      return erro("Este relatório já foi revisado (ou substituído por uma leitura nova).");
     }
   } catch (falha) {
     console.error("Falha ao descartar relatorio de efetivo", falha);
@@ -388,7 +388,7 @@ export async function descartarRelatorio(
 
   return {
     status: "success",
-    mensagem: "Relatorio descartado.",
+    mensagem: "Relatório descartado.",
     destino: await destinoDepoisDe(id.data),
     versao: Date.now(),
   };
@@ -407,7 +407,7 @@ export async function reabrirRelatorio(
   const id = idRelatorioSchema.safeParse(String(formData.get("relatorioId") ?? ""));
 
   if (!id.success) {
-    return erro("Relatorio invalido.");
+    return erro("Relatório inválido.");
   }
 
   try {
@@ -418,7 +418,7 @@ export async function reabrirRelatorio(
       .returning({ id: relatoriosEfetivo.id });
 
     if (atualizados.length === 0) {
-      return erro("So um relatorio descartado volta para a fila.");
+      return erro("Só um relatório descartado volta para a fila.");
     }
   } catch (falha) {
     console.error("Falha ao reabrir relatorio de efetivo", falha);
@@ -427,5 +427,5 @@ export async function reabrirRelatorio(
 
   refresh();
 
-  return { status: "success", mensagem: "Relatorio de volta a fila.", versao: Date.now() };
+  return { status: "success", mensagem: "Relatório de volta à fila.", versao: Date.now() };
 }
