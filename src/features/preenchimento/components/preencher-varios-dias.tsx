@@ -24,6 +24,7 @@ import {
   type GrupoDaGrade,
   type LinhaDaGrade,
 } from "@/features/preenchimento/types";
+import { nomeParaExibir } from "@/lib/nome";
 
 type Props = {
   postoId: string;
@@ -52,7 +53,7 @@ export function PreencherVariosDias(props: Props) {
     <>
       <Button type="button" variant="outline" size="sm" onClick={() => setAberto(true)}>
         <CalendarRange aria-hidden />
-        Preencher varios dias
+        Preencher vários dias
       </Button>
 
       <Dialog open={aberto} onOpenChange={setAberto}>
@@ -156,17 +157,17 @@ function Conteudo({
         return;
       }
 
-      setErro(resposta.mensagem ?? "Nao foi possivel preencher os dias.");
+      setErro(resposta.mensagem ?? "Não foi possível preencher os dias.");
     });
   }
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Preencher varios dias</DialogTitle>
+        <DialogTitle>Preencher vários dias</DialogTitle>
         <DialogDescription>
-          Grava de uma vez o realizado dos dias <strong>em branco</strong>. Dia que ja tem registro
-          fica como esta — o que mudou continua sendo feito no proprio dia.
+          Grava de uma vez o realizado dos dias <strong>em branco</strong>. Dia que já tem registro
+          fica como está — o que mudou continua sendo feito no próprio dia.
         </DialogDescription>
       </DialogHeader>
 
@@ -195,7 +196,7 @@ function Conteudo({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="varios-ate">Ate</Label>
+            <Label htmlFor="varios-ate">Até</Label>
             <Input
               id="varios-ate"
               name="ate"
@@ -233,7 +234,7 @@ function Conteudo({
             <p id="varios-sigla-ajuda" className="text-muted-foreground text-sm">
               {sigla
                 ? "A mesma sigla em todos os dias em branco do intervalo."
-                : "A sigla que a faixa P de cada pessoa mostra, sem horario: em branco, o dia seguiu a jornada da funcao."}
+                : "A sigla que a faixa P de cada pessoa mostra, sem horário: em branco, o dia seguiu a jornada da função."}
             </p>
           </div>
         </div>
@@ -277,7 +278,7 @@ function Conteudo({
                         onCheckedChange={(marcado) => alternar(linha.id, marcado === true)}
                       />
                       <Label htmlFor={`varios-${linha.id}`} className="font-normal">
-                        {linha.nome}
+                        {nomeParaExibir(linha.nome)}
                       </Label>
                     </div>
                   ))}
@@ -296,9 +297,9 @@ function Conteudo({
           <p className="text-muted-foreground text-sm">
             {intervaloValido
               ? ocupados > 0
-                ? `${ocupados} ja preenchidos ficam como estao`
+                ? `${ocupados} já preenchidos ficam como estão`
                 : "Nenhum dia do intervalo tem registro ainda"
-              : "O ultimo dia precisa vir depois do primeiro"}
+              : "O último dia precisa vir depois do primeiro"}
           </p>
 
           <Button type="submit" disabled={pendente || aPreencher === 0}>

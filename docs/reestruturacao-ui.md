@@ -890,6 +890,14 @@ do que sobrou para decidir**.
   retirar) não mudam.
 - As três legendas viram o popover Legenda.
 
+**Implementada em 2026-12-15**, com três diferenças. A lista não tem a coluna
+"A decidir" nem o chip: contar exigiria a grade e o plano automático de cada
+posto a cada visita, e a fila fica só na grade de cada um (a lista mostra o mês
+preenchido). O painel do dia não mostra o histórico — a gravação continua
+registrando cada alteração. E a tela Efetivo e ponto continua existindo, no "⋯"
+da lista e da grade, para a competência inteira. A busca da lista é `?busca=`;
+as actions da pessoa ficaram em `definirPessoasDaFuncao`, uma linha por vez.
+
 ## 6. Em aberto
 
 - **Onde ficam as subtelas que não entraram no menu:** Efetivo e ponto

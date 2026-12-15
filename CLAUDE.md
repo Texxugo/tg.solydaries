@@ -1133,12 +1133,14 @@ planilha de conferencia, dentro do portal.
 | `preenchimento/previsto.ts`         | vigencias, turmas e derivacao do previsto (modulo puro)                         |
 | `preenchimento/relogio.ts`          | batidas do ponto por turno e o sinal de cada dia (modulo puro)                  |
 | `preenchimento/lote.ts`             | `gravarDiasEmBranco`: lote e preenchimento automatico (`server-only`)           |
-| `preenchimento/queries.ts`          | `obterGrade` (do posto), `listarDisponiveis`, `resumo`                          |
-| `preenchimento/actions.ts`          | `salvarDia`, `limparDia`, `incluir*`, `preencherDias`, `definirPrevistoDaLinha` |
+| `preenchimento/queries.ts`          | `obterGrade` (do posto), `listarDisponiveis`, `progressoDosPostos`              |
+| `preenchimento/actions.ts`          | `salvarDia`, `limparDia`, `incluir*`, `preencherDias`, `definirPessoasDaFuncao` |
 | `src/db/schema/preenchimento.ts`    | `freelancers` + `preenchimento_linhas` + `preenchimento_dias`                   |
 | `src/db/schema/extras.ts`           | onde o dia marcado como **Extra** lanca as horas                                |
-| `src/app/(portal)/preenchimento/**` | a lista de postos e a grade de cada um, em abas                                 |
-| `src/components/ui/dialog.tsx`      | o modal do dia (Radix Dialog, escrito a mao como `sheet.tsx`)                   |
+| `src/app/(portal)/preenchimento/**` | a lista de postos e a grade de cada um, sem abas                                |
+| `components/grade-posto.tsx`        | a grade, a barra (vizinhos, legenda), a faixa "a decidir" e a inclusao          |
+| `components/painel-do-dia.tsx`      | o painel lateral do dia: siglas em botoes, horario, detalhes e Gravar           |
+| `components/painel-da-pessoa.tsx`   | o painel da pessoa: turma, sigla do previsto, observacao e Retirar              |
 
 Regras:
 
@@ -1205,10 +1207,10 @@ Regras:
   inteira. `obterGrade(postoId)` devolve `grupos`, um por funcao.
 - **`obterGrade()` devolve tambem o posto, e a tela nao le `postos` duas vezes.**
   O codigo e o nome saem do mesmo join das funcoes. Nao e microotimizacao: toda
-  gravacao de dia chama `refresh()`, que redesenha a tela inteira — o que se
-  consulta ali se paga uma vez por dia preenchido. Pela mesma razao as listas de
-  pessoas do modal sao as **mesmas** da aba Incluir (uma consulta, um payload), e
-  as quatro leituras que dependem da competencia saem num `Promise.all`.
+  gravacao estrutural chama `refresh()`, que redesenha a tela inteira — o que
+  se consulta ali se paga a cada inclusao, turma ou observacao. As leituras que
+  dependem da competencia saem num `Promise.all`, e a fila "a decidir" recebe a
+  grade ja lida (`planejarPeloEfetivoEPonto({ grade })`), sem le-la de novo.
 - **`null` de `obterGrade()` e "este posto nao existe" (404).** Sem competencia
   aberta ela devolve as faixas das funcoes com `dias: []` e nenhuma linha: a tela
   precisa distinguir "posto inexistente" de "nao ha periodo a desenhar".
@@ -1225,35 +1227,58 @@ Regras:
   dia. `listarDisponiveis()` nao filtra quem ja esta no posto: a mesma pessoa
   pode estar em dois turnos, e a repeticao **dentro da mesma funcao** continua
   barrada pelo indice parcial unico.
-- **As secoes da tela sao abas** (Grade, Incluir, Pessoas), como em funcionarios,
-  com o mesmo par `forceMount` + `data-[state=inactive]:hidden`: sem
-  `forceMount` o Radix desmonta a aba escondida e a grade perde a rolagem
-  horizontal e o dia aberto so por uma olhada em outra; sem a classe, os paineis
-  apareceriam empilhados. Competencia, posto e periodo ficam **fora** das abas —
-  sao a identificacao da tela.
+- **A tela e a grade, sem abas.** Posto e competencia estao na barra (com ‹ ›
+  para o posto vizinho, "Preencher varios dias", "Legenda" num popover e o "⋯"
+  com Abrir o posto e Efetivo e ponto). Incluir e por faixa: o rodape de cada
+  funcao ("+ Incluir pessoa em Portaria", ou "Ninguem em X — incluir pessoa")
+  abre um painel lateral com o formulario so daquela funcao. O que era a aba
+  Pessoas virou o **painel da pessoa**, aberto pelo nome na grade: turma (so
+  quando a funcao tem contraescala), sigla do previsto, observacao do mes,
+  quantos dias ja foram preenchidos e "Retirar do posto…" com confirmacao. Ele
+  grava ao alterar (`definirPessoasDaFuncao`, uma linha por vez) e volta ao
+  gravado se a action recusar.
+- **A faixa "a decidir" e a fila do posto.** Acima da grade, "N dias a decidir ·
+  M conflitos com o relogio" e "Comecar →": entram o dia com sinal ambar do
+  relogio (conflito), o dia em branco com pendencia do preenchimento automatico
+  (o motivo dela, de `planejarPeloEfetivoEPonto()`) e o dia em branco com
+  batida. Ordem por data e, no dia, pela ordem das linhas. O painel do dia mostra
+  "A decidir · i de N", o motivo e "Proximo ›"; preencher o dia o tira da fila no
+  mesmo clique, porque a fila e recalculada com a camada da sessao. Nada disso e
+  gravado.
+- **A lista de postos nao mostra "a decidir".** Contar exigiria a grade e o
+  plano automatico de cada posto, e a lista e lida a toda visita; ela mostra o
+  **mes preenchido** (`progressoDosPostos()`: dias com registro sobre pessoas x
+  dias ate ontem, uma consulta agrupada) e as funcoes com o ciclo. A busca e
+  `?busca=`, recortada em memoria (`normalizarBusca`, em `src/lib/busca.ts`).
 - **A faixa P e somente leitura; so a R se preenche.** Clicar num dia do
-  realizado abre um **modal** (`ModalDoDia`) com tudo o que aquele dia pode
-  dizer: sigla, horario, quem cobriu, para onde a pessoa foi e o bilhete. O
-  previsto nao abre nada — ele muda em Postos de trabalho, e nao celula a
-  celula.
-- **A tabela e memoizada, e a razao e o modal.** Abrir e fechar o dia mexe em
-  estado que so o modal usa, e sem `memo` isso redesenhava as **620** celulas
+  realizado abre o **painel do dia** (`PainelDoDia`, um `Sheet` de 400px a
+  direita) com tudo o que aquele dia pode dizer: relogio, sigla, horario, quem
+  cobriu, para onde a pessoa foi, extra, intrajornada e observacao. O previsto
+  nao abre nada — ele muda em Postos, e nao celula a celula.
+- **O painel nao e modal** (`modal={false}`, e o clique fora nao o fecha): a
+  grade continua visivel e clicavel ao lado, e clicar em outro dia troca o dia
+  aberto. No cabecalho, ‹ › andam um dia na mesma linha.
+- **A sigla e um botao, e nao um `select`.** Um botao por evento, na cor dele;
+  clicar de novo tira a escolha. Fora de um campo de digitacao, a letra no
+  teclado escolhe (codigo exato primeiro, depois o prefixo, com 800ms para
+  juntar duas letras). Os campos que a sigla nao pede (quem cobriu, destino) so
+  aparecem quando ela pede ou quando ja tem valor — continuam no envio, para o
+  campo vazio apagar o que estava la.
+- **A tabela e memoizada, e a razao e o painel.** Abrir e fechar o dia mexe em
+  estado que so o painel usa, e sem `memo` isso redesenhava as **620** celulas
   junto: 87ms de tarefa longa por abertura, contra nenhuma numa grade pequena.
-  Por isso `aoAbrir` vem de um `useCallback` — funcao nova a cada render
-  derrubaria a comparacao rasa e o `memo` nao valeria nada.
-- **A lista de quem cobriu entra depois que o modal aparece**
-  (`useDeferredValue(true, false)`). Sao trezentas e tantas pessoas, e monta-las
-  junto com o modal custava outros 72ms — o clique inteiro travava 159ms. O
-  primeiro render sai sem a lista (so com a pessoa ja escolhida, para o campo
-  nao piscar vazio) e o React monta o resto em segundo plano, interrompivel.
-- **Um modal para a grade toda, e nao um por celula.** Ele vive no nivel de cima
-  e recebe a celula aberta; um por dia seriam centenas de dialogos no DOM, cada
-  um com o proprio `useActionState`. O dia inteiro e o alvo do clique — a celula
-  tem 40px, e mirar um icone dentro dela seria pior que digitar.
-- **A celula muda antes de o servidor responder, e o modal fecha no clique.**
-  A grade desenha o dia com o que o formulario ja diz; recusa desfaz a celula e
-  vira aviso. Sem isso, cada dia preenchido cobrava o roundtrip inteiro de tela
-  parada — e um mes tem centenas deles.
+  Por isso `aoAbrir`, `aoAbrirPessoa` e `aoIncluir` vem de `useCallback` —
+  funcao nova a cada render derrubaria a comparacao rasa e o `memo` nao valeria
+  nada.
+- **Um painel para a grade toda, e nao um por celula.** Ele vive no nivel de
+  cima e recebe a celula aberta; um por dia seriam centenas de dialogos no DOM,
+  cada um com o proprio `useActionState`. O dia inteiro e o alvo do clique — a
+  celula tem 40px, e mirar um icone dentro dela seria pior.
+- **A celula muda antes de o servidor responder.** A grade desenha o dia com o
+  que o formulario ja diz; recusa desfaz a celula e vira aviso. O painel fica
+  aberto no dia gravado, para o "Proximo ›" ou o › seguirem dali. Sem isso, cada
+  dia preenchido cobrava o roundtrip inteiro de tela parada — e um mes tem
+  centenas deles.
 - **Gravar um dia nao chama `refresh()`.** Ele redesenha a rota inteira, e isso
   custava **tres vezes** a propria gravacao (~200ms de render sobre ~60ms de
   action, medidos em dev) para trazer de volta o que a tela ja sabia. Preencher
@@ -1266,32 +1291,32 @@ Regras:
   troca de identidade num `refresh()` de outra action, e essa leitura ja inclui
   os dias gravados aqui; continuar sobrepondo esconderia o que outra pessoa
   mudou no meio tempo.
-- **O `useActionState` mora na grade, e nao no modal.** Quem fecha no clique nao
-  pode ser quem guarda o estado da gravacao: desmontado no meio do envio, o modal
-  levaria junto a resposta. E a camada otimista precisa viver acima da celula que
+- **O `useActionState` mora na grade, e nao no painel.** Quem fecha e troca de
+  dia nao pode ser quem guarda o estado da gravacao: desmontado no meio do
+  envio, o painel levaria junto a resposta. E a camada otimista precisa viver acima da celula que
   ela redesenha.
 - **Um POST por dia (`salvarDia`), e nao um envio da grade inteira.** O
   realizado se preenche quando algo acontece naquele dia; mandar seiscentas
   celulas para corrigir uma so obrigaria a action a adivinhar o que mudou. O
-  modal desenha **todos** os campos, entao campo vazio apaga o que estava la —
+  painel envia **todos** os campos, entao campo vazio apaga o que estava la —
   o que ele nao desenhasse e que nao poderia ser comparado.
 - **Celula sem nenhum campo e apagada, e nao gravada vazia** (`check
 preenchimento_dias_nao_vazia`): ela seria indistinguivel de dia em branco e
   ocuparia uma linha para dizer que nao ha o que dizer. "Apagar este dia" e um
   botao a parte porque e outro gesto — nao e limpar cinco campos um a um.
 - **Sigla que pede detalhe e recusa, e nao pendencia.** `TE` sem dizer quem
-  cobriu nao grava: o modal desenha os dois campos na mesma tela, entao completar
+  cobriu nao grava: o painel desenha os dois campos na mesma tela, entao completar
   o dia nao cobra navegacao nenhuma. Quem barra primeiro e o proprio navegador —
   escolher a sigla marca o campo como `required`, e o dia incompleto para de
   custar um roundtrip para ser recusado. A action confere de novo: ela e um POST
   publico, e `required` nao e validacao.
 - **Varios dias de uma vez, so nos dias em branco** (`preencherDias`, botao
-  "Preencher varios dias" acima da grade). Pessoas, intervalo e o que gravar —
+  "Preencher varios dias" na barra). Pessoas, intervalo e o que gravar —
   "igual ao previsto" ou uma sigla fixa (ferias de um mes inteiro). Dia que ja
   tem registro fica como esta, **sempre**: sobrescrever em lote apagaria sem
   ninguem ver a troca ou a falta lancada com cuidado, e desfazer centenas de
-  celulas nao tem botao. O conflito com quem gravou pelo modal no meio tempo e
-  `on conflict do nothing` — o dia do modal vale mais que o lote.
+  celulas nao tem botao. O conflito com quem gravou pelo painel no meio tempo e
+  `on conflict do nothing` — o dia do painel vale mais que o lote.
 - **O lote tira o previsto de `obterGrade()`, e nao de uma conta refeita na
   action.** Mesmo principio da previa e da gravacao da importacao: duas
   derivacoes divergiriam no primeiro detalhe (a sigla propria da linha, a
@@ -1362,7 +1387,7 @@ preenchimento_dias_nao_vazia`): "nao teve intervalo" e uma coisa a dizer sobre
   seguinte); o relogio sozinho continua so apontando. Cada dia do
   realizado ganha um **ponto** quando a grade e o relogio discordam — azul
   quando houve batida e o dia esta em branco, ambar quando o dia diz trabalho e
-  nao houve batida, ou diz folga/falta/afastamento e houve. O modal mostra as
+  nao houve batida, ou diz folga/falta/afastamento e houve. O painel mostra as
   batidas do dia, as horas trabalhadas e as previstas. Nada disso e gravado: e
   leitura cruzada a cada abertura, como a apuracao.
 - **O sinal compara as batidas com o que a grade diz, e nao com a apuracao do
@@ -1443,13 +1468,14 @@ Regras:
   desmarca.** Sem horario, como o lote. Dia com registro (ou o dia trabalhado de
   uma TE) fica como esta; editar o lancamento, apagar o efetivo ou substituir as
   marcacoes nao tira o dia ja marcado — ele passou a ser da grade, e quem o
-  corrige e o modal.
+  corrige e o painel do dia.
 - **O que pede decisao vira pendencia, e nao palpite**: freelancer (nao bate
   ponto), efetivo com excecao que nao seja "simples" (falta, cobertura e troca
-  pedem quem e para onde, que sao do modal), pessoa fora da grade do posto ou em
+  pedem quem e para onde, que sao do painel do dia), pessoa fora da grade do posto ou em
   duas funcoes dele, dia sem batida, previsto de folga (folga trabalhada ou
   extra?) e sigla inativa. Fora da janela do ponto o dia so "aguarda o ponto".
-- **As pendencias nao sao gravadas.** A tela "Efetivo e ponto" refaz a leitura
+- **As pendencias nao sao gravadas.** A tela "Efetivo e ponto" (no "⋯" da
+  lista e da grade) e a faixa "a decidir" da grade refazem a leitura
   a cada abertura com a mesma `planejarPeloEfetivoEPonto()` da gravacao. O botao
   refaz a gravacao da competencia inteira: e a saida para o cadastro arrumado
   depois (pessoa incluida na grade, vigencia que faltava), que nenhum disparo
@@ -2473,7 +2499,7 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 `
   invisiveis que nao estavam no modelo.
 - **A grade depende do catalogo de `eventos`.** Depois de `db:migrate` em um
-  banco vazio ele esta vazio, e o modal do dia nao tem sigla nenhuma a oferecer.
+  banco vazio ele esta vazio, e o painel do dia nao tem sigla nenhuma a oferecer.
   O minimo util e um evento de natureza `trabalho` e um de `folga`, ambos
   marcados como `padrao` — sao eles que o **previsto** escreve; sem os dois, a
   faixa P nasce em branco por mais completo que o ciclo esteja.
@@ -2482,18 +2508,18 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   com grade.
 - **O preenchimento automatico nunca desmarca um dia.** Apagar o efetivo,
   mudar o lancamento de posto ou substituir as marcacoes deixa o dia marcado
-  como estava; corrigir e no modal. A tela "Efetivo e ponto" le uma grade por
+  como estava; corrigir e no painel do dia. A tela "Efetivo e ponto" le uma grade por
   posto com efetivo na competencia — e a tela cara do modulo, e por isso nao
   esta na lista de postos.
 - **A grade nao tem campo de digitacao.** A faixa do previsto e texto, e a do
-  realizado e um botao por dia que abre o modal.
+  realizado e um botao por dia que abre o painel do dia.
 - **Funcao sem vigencia nao gera previsto**, e a faixa nasce em branco com "sem
   vigencia definida". Nao e erro: e cadastro faltando. As vigencias se declaram
-  em **Postos de trabalho**, na aba Funcoes.
+  em **Postos**, no painel da funcao.
 - **A rota da grade e `/preenchimento/[postoId]`**, e nao mais por funcao. Ao
   renomear um segmento dinamico, o `next dev` continua servindo 404 pela rota
   antiga ate ser reiniciado — nao e erro do codigo.
-- **Cuidado com `useState(prop)` no modal do dia.** O React reaproveita a
+- **Cuidado com `useState(prop)` no painel do dia.** O React reaproveita a
   instancia e `useState` **nao** se reinicia quando a prop muda: sem cuidado, o
   dia aberto mostraria os campos do anterior. Por isso a `key` do `Conteudo`
   carrega `linha:data` — e por isso so sigla e horario sao controlados (sao os
@@ -2511,7 +2537,7 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   extra?" e lido da existencia da linha em `extras` que aponta para a celula. Um
   booleano aqui poderia discordar do lancamento — mesma familia de
   `virada_turno` e `competencias.referencia`.
-- **A recusa do modal do dia mora no `onSubmit`, e nao dentro da action.** O
+- **A recusa do painel do dia mora no `onSubmit`, e nao dentro da action.** O
   React reseta o formulario depois de **toda** action, inclusive a que devolveu
   sem enviar nada: recusar la dentro limparia o que a pessoa acabou de digitar —
   os campos nao controlados voltam ao inicial e a caixa do extra se desmarca
@@ -2525,10 +2551,10 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   total da linha e do historico do dia, essa decisao precisa ser revista — nao
   basta reduzir consulta. Gravar o extra nao a revisa: ele muda **outra rota**
   (`/extras`), que e relida quando alguem a abre.
-- **O travamento ao abrir o modal era do Firefox.** No Chrome a abertura ja
+- **O travamento ao abrir o dia era do Firefox.** No Chrome a abertura ja
   estava limpa depois do `memo` e da busca assincrona; em desenvolvimento sobra
-  a primeira abertura (~180ms), que e o Turbopack avaliando o modulo do modal e
-  nao aparece em producao. Nao ha o que otimizar no `Dialog` — se o assunto
+  a primeira abertura (~180ms), que e o Turbopack avaliando o modulo do painel e
+  nao aparece em producao. Nao ha o que otimizar no `Sheet` — se o assunto
   voltar, a primeira pergunta e "em que navegador?".
 - **A caixa de intrajornada da grade nao alimenta o apontamento.** Sao tres
   leituras do mesmo assunto, e nenhuma alimenta a outra: a grade **registra**
@@ -2540,7 +2566,7 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   grade e nenhuma ocorrencia no painel, ou o contrario: a grade compara as
   batidas com o realizado, e a apuracao compara com a escala cadastrada. Nao e
   bug — sao duas perguntas. Batida "que nao aparece" num dia costuma estar no
-  dia anterior, reclamada pela virada do turno; o modal marca essas com "(dia
+  dia anterior, reclamada pela virada do turno; o painel marca essas com "(dia
   seguinte)".
 - **Mudar o ciclo de uma funcao reescreve o previsto de todo mundo nela**, em
   todas as competencias abertas pela tela, porque nada daquilo esta gravado.
@@ -2548,13 +2574,14 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   mudanca de cadastro com efeito no mes inteiro.
 - **Previsto `N` sem horario numa grade de `D` nao e bug.** E a linha com sigla
   propria: ela segue o ciclo da vigencia, mas o horario da vigencia e do turno da
-  funcao, e o portal nao inventa o da noite. O "Igual ao previsto" do modal
+  funcao, e o portal nao inventa o da noite. O "Igual ao previsto" do painel
   preenche so a sigla nesses dias. Se o noturno precisa de horario no previsto,
   o caminho hoje e uma funcao Noturno propria, com vigencias proprias — como
   GP01 e GP02 fazem.
 - **A turma da linha so muda o previsto daquela pessoa.** `escala` e o padrao;
-  `contraescala` e a outra metade do posto, com ciclo e vigencias proprios. Quem
-  esta na contraescala aparece marcado na coluna do nome.
+  `contraescala` e a outra metade do posto, com ciclo e vigencias proprios. A
+  coluna do nome nao a marca: a faixa P ja mostra o ciclo, e a turma esta no
+  painel da pessoa.
 - **Vigencia com ciclo e sem ancora quase sempre erra o dia** quando ela e a
   **inicial** (sem data): ai a posicao 1 cai no primeiro dia da competencia, e
   21/08 e uma sexta — um 5x2 folgaria quarta e quinta. Se as folgas "nao
@@ -2906,3 +2933,6 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-15 | Grupo de WhatsApp lido por dia: mensagens e extracao lado a lado            | a extracao le o dia inteiro do grupo; abas separavam o que se confere junto, e o filtro de status e a paginacao nao cabem num dia                |
 | 2026-12-15 | Revisao do relatorio em tabela, com a posicao na fila na barra              | um cartao por pessoa virava rolagem longa; as marcas de celula mostram o que a tela sugeriu e o que impede confirmar                             |
 | 2026-12-15 | Efetivos como lista de postos do dia e o posto escolhido, sem painel        | os postos sao a fila do dia; o WhatsApp chega como relatorio a confirmar, e o formulario so abre para o que a mensagem nao trouxe                |
+| 2026-12-15 | Painel lateral do dia, com as siglas em botoes (supera o modal de 09-09)    | a grade fica a vista ao lado e outro dia se abre sem fechar nada; a sigla vira um clique ou uma letra, em vez de abrir uma lista                 |
+| 2026-12-15 | Grade sem abas: incluir por faixa e painel da pessoa (supera 09-07)         | incluir e ajustar quem esta na escala e feito olhando a grade; as abas escondiam justamente o que se confere junto                               |
+| 2026-12-15 | Faixa "a decidir" na grade, e nao na lista de postos                        | a fila sai da grade e do plano automatico do posto; contar para todos os postos a cada visita da lista seria a leitura mais cara do portal       |

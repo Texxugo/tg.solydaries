@@ -6,19 +6,21 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatarData } from "@/features/competencias/periodo";
+import { diaDaSemana, formatarData } from "@/features/competencias/periodo";
 import { duracaoEmMinutos } from "@/features/escalas/jornada";
+import { classesDaCor } from "@/features/eventos/cores";
+import { nomeParaExibir } from "@/lib/nome";
 import { cn } from "@/lib/utils";
 import type { EventoDaGrade } from "@/features/eventos/types";
 import { formatarMinutos } from "@/features/ponto/apuracao";
@@ -34,11 +36,14 @@ import type {
 import { OBSERVACAO_DA_SINALIZACAO_MAX } from "@/features/preenchimento/types";
 
 /**
- * O dia aberto: um modal com tudo o que o **realizado** daquela data precisa
+ * O dia aberto: um painel lateral, a direita da grade, com tudo o que o **realizado** daquela data precisa
  * dizer — a sigla, o horario, quem cobriu, para onde a pessoa foi e o bilhete.
  *
- * Um unico modal para a grade toda, montado no nivel de cima e alimentado pela
- * celula aberta: um por celula seriam centenas de dialogos no DOM.
+ * Um unico painel para a grade toda, montado no nivel de cima e alimentado pela
+ * celula aberta: um por celula seriam centenas de dialogos no DOM. Ele nao e
+ * modal (`modal={false}`, sem fundo escurecido): a grade continua a vista e
+ * clicavel, e clicar em outro dia troca o dia do painel. Clique fora nao fecha —
+ * fecha o X e o Esc.
  *
  * **Ele nao grava: manda gravar.** O `useActionState` mora na grade, porque o
  * conteudo do modal e remontado no mesmo clique do "Gravar dia" (e pode ser
@@ -54,7 +59,7 @@ import { OBSERVACAO_DA_SINALIZACAO_MAX } from "@/features/preenchimento/types";
  * O previsto nao entra aqui. Ele e derivado das vigencias da funcao — muda em
  * Postos de trabalho, e nao dia a dia —, e aparece so como referencia no topo.
  */
-export function ModalDoDia({
+export function PainelDoDia({
   aoFechar,
   aoTrocarDeDia,
   dia,
@@ -65,7 +70,13 @@ export function ModalDoDia({
   aplicar,
   aoSinalizar,
   aoAnotar,
+  fila,
 }: {
+  /**
+   * O dia veio da faixa "a decidir": a posicao na fila, o porque e o proximo.
+   * `null` fora da fila.
+   */
+  fila: { posicao: number; total: number; motivo: string; aoProximo: (() => void) | null } | null;
   aoFechar: () => void;
   /** Abre outro dia da mesma linha (as setas), sem fechar o modal. */
   aoTrocarDeDia: (data: string) => void;
@@ -99,14 +110,19 @@ export function ModalDoDia({
   aoAnotar: (observacao: string) => void;
 }) {
   return (
-    <Dialog open={dia !== null} onOpenChange={(proximo) => (proximo ? null : aoFechar())}>
-      <DialogContent
-        className="outline-none"
+    <Sheet
+      open={dia !== null}
+      modal={false}
+      onOpenChange={(proximo) => (proximo ? null : aoFechar())}
+    >
+      <SheetContent
+        className="w-[400px] gap-0 outline-none sm:max-w-[400px]"
+        // Clicar na grade troca o dia; o painel so fecha pelo X e pelo Esc.
+        onInteractOutside={(evento) => evento.preventDefault()}
         /*
-          O foco abre no proprio modal, e nao no primeiro campo. No campo da
-          sigla as setas trocariam a sigla (e o que um `<select>` fechado faz com
-          elas), e o atalho de trocar de dia so funcionaria depois de um clique
-          fora. O Tab continua levando ao primeiro campo.
+          O foco abre no proprio painel, e nao no primeiro campo: as setas
+          trocam de dia e as letras escolhem a sigla, e os dois atalhos so
+          valem fora de um campo de digitacao. O Tab leva ao primeiro botao.
         */
         onOpenAutoFocus={(evento) => {
           evento.preventDefault();
@@ -134,10 +150,11 @@ export function ModalDoDia({
             aoTrocarDeDia={aoTrocarDeDia}
             aoSinalizar={aoSinalizar}
             aoAnotar={aoAnotar}
+            fila={fila}
           />
         ) : null}
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -151,8 +168,10 @@ function Conteudo({
   aoTrocarDeDia,
   aoSinalizar,
   aoAnotar,
+  fila,
 }: {
-  dia: NonNullable<Parameters<typeof ModalDoDia>[0]["dia"]>;
+  fila: Parameters<typeof PainelDoDia>[0]["fila"];
+  dia: NonNullable<Parameters<typeof PainelDoDia>[0]["dia"]>;
   eventos: readonly EventoDaGrade[];
   blocos: readonly BlocoDaGrade[];
   gravar: (formData: FormData) => void;
@@ -181,13 +200,13 @@ function Conteudo({
 
     /*
       Gravar e trocar de dia remontam este conteudo, e o botao clicado sai do
-      DOM levando o foco junto. Sem devolve-lo ao modal, o Tab recomecaria do
-      topo da pagina, por tras dele.
+      DOM levando o foco junto. Sem devolve-lo ao painel, o Tab recomecaria do
+      topo da pagina, e os atalhos (setas e letras) parariam de valer.
     */
-    const modal = formulario.current?.closest<HTMLElement>("[data-slot=dialog-content]");
+    const painel = formulario.current?.closest<HTMLElement>("[data-slot=sheet-content]");
 
-    if (modal && !modal.contains(document.activeElement)) {
-      modal.focus();
+    if (painel && !painel.contains(document.activeElement)) {
+      painel.focus();
     }
   }, []);
 
@@ -209,39 +228,6 @@ function Conteudo({
 
     aoTrocarDeDia(destino);
   }
-
-  // Sem lista de dependencias: o ouvinte e refeito a cada render e sempre ve o
-  // `trocarPara` atual. Custa um add/remove por render de um modal.
-  useEffect(() => {
-    function aoTeclar(tecla: KeyboardEvent) {
-      if (tecla.key !== "ArrowLeft" && tecla.key !== "ArrowRight") {
-        return;
-      }
-
-      if (
-        tecla.defaultPrevented ||
-        tecla.altKey ||
-        tecla.ctrlKey ||
-        tecla.metaKey ||
-        tecla.shiftKey
-      ) {
-        return;
-      }
-
-      // Dentro de um campo a seta e do campo: anda no texto, muda o horario,
-      // troca a opcao do `<select>`.
-      if (ehCampoDeDigitacao(tecla.target)) {
-        return;
-      }
-
-      tecla.preventDefault();
-      trocarPara(tecla.key === "ArrowLeft" ? dia.diaAnterior : dia.diaSeguinte);
-    }
-
-    window.addEventListener("keydown", aoTeclar);
-
-    return () => window.removeEventListener("keydown", aoTeclar);
-  });
 
   /*
     Sigla e horario sao controlados; o resto e nao controlado.
@@ -300,6 +286,79 @@ function Conteudo({
 
   const evento = eventos.find((atual) => atual.id === eventoId) ?? null;
 
+  /*
+    As letras digitadas fora de um campo, juntas enquanto chegam em menos de
+    0,8s: "T" escolhe o T, "TE" o TE. Vale a sigla exata; sem ela, a primeira
+    que comeca com o que foi digitado.
+  */
+  const digitado = useRef({ texto: "", em: 0 });
+
+  function escolherPelaLetra(letra: string) {
+    const agora = Date.now();
+    const texto =
+      (agora - digitado.current.em < 800 ? digitado.current.texto : "") + letra.toUpperCase();
+    digitado.current = { texto, em: agora };
+
+    const escolhido =
+      eventos.find((atual) => atual.codigo.toUpperCase() === texto) ??
+      eventos.find((atual) => atual.codigo.toUpperCase().startsWith(texto));
+
+    if (escolhido) {
+      setEventoId(escolhido.id);
+    }
+  }
+
+  // Sem lista de dependencias: o ouvinte e refeito a cada render e sempre ve o
+  // `trocarPara` atual. Custa um add/remove por render do painel.
+  useEffect(() => {
+    function aoTeclar(tecla: KeyboardEvent) {
+      const letra = /^[a-z0-9]$/i.test(tecla.key);
+
+      if (tecla.key !== "ArrowLeft" && tecla.key !== "ArrowRight" && !letra) {
+        return;
+      }
+
+      if (
+        tecla.defaultPrevented ||
+        tecla.altKey ||
+        tecla.ctrlKey ||
+        tecla.metaKey ||
+        tecla.shiftKey
+      ) {
+        return;
+      }
+
+      // Dentro de um campo a seta e do campo: anda no texto, muda o horario,
+      // troca a opcao do `<select>`.
+      if (ehCampoDeDigitacao(tecla.target)) {
+        return;
+      }
+
+      // So com o foco no painel: na grade ou num menu, a tecla e de quem tem o
+      // foco.
+      const painel = formulario.current?.closest("[data-slot=sheet-content]");
+
+      if (!(tecla.target instanceof Node) || !painel?.contains(tecla.target)) {
+        return;
+      }
+
+      tecla.preventDefault();
+
+      if (letra) {
+        if (!dia.trocaQueTrabalhou) {
+          escolherPelaLetra(tecla.key);
+        }
+        return;
+      }
+
+      trocarPara(tecla.key === "ArrowLeft" ? dia.diaAnterior : dia.diaSeguinte);
+    }
+
+    window.addEventListener("keydown", aoTeclar);
+
+    return () => window.removeEventListener("keydown", aoTeclar);
+  });
+
   /**
    * Copia o previsto para os campos — o caso mais comum de todos, que e o dia
    * ter acontecido como estava previsto.
@@ -340,7 +399,7 @@ function Conteudo({
    */
   function conferir() {
     if (horaEntrada && horaEntrada === horaSaida) {
-      setErroDoHorario("Entrada e saida iguais: seriam 24h ou nenhuma");
+      setErroDoHorario("Entrada e saída iguais: seriam 24h ou nenhuma");
       return false;
     }
 
@@ -355,7 +414,7 @@ function Conteudo({
       quem quer o horario da funcao tem o "Igual ao previsto" a um clique.
     */
     if (extra && (!horaEntrada || !horaSaida)) {
-      setErroDoExtra("Informe a entrada e a saida: e o horario que vira hora extra");
+      setErroDoExtra("Informe a entrada e a saída: é o horário que vira hora extra");
       return false;
     }
 
@@ -429,9 +488,28 @@ function Conteudo({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle className="pr-8">{dia.pessoaNome}</DialogTitle>
-        <div className="flex items-center gap-1">
+      <SheetHeader className="border-b pr-12">
+        {fila ? (
+          <div className="text-primary mb-1 flex items-center gap-2 text-xs font-medium">
+            <span>
+              A decidir · {fila.posicao} de {fila.total}
+            </span>
+            {fila.aoProximo ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="text-primary -my-1 ml-auto"
+                onClick={fila.aoProximo}
+              >
+                Próximo
+                <ChevronRight aria-hidden />
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        <SheetTitle>{nomeParaExibir(dia.pessoaNome)}</SheetTitle>
+        <div className="-ml-1.5 flex items-center gap-1">
           <Button
             type="button"
             variant="ghost"
@@ -444,7 +522,7 @@ function Conteudo({
             <span className="sr-only">Dia anterior</span>
           </Button>
           <span className="text-foreground text-sm font-medium tabular-nums">
-            {formatarData(dia.data)}
+            {diaDaSemana(dia.data)} {formatarData(dia.data)}
           </span>
           <Button
             type="button"
@@ -458,32 +536,24 @@ function Conteudo({
             <span className="sr-only">Dia seguinte</span>
           </Button>
         </div>
+        <SheetDescription>
+          {previsto ? (
+            <>
+              Previsto <span className="text-foreground font-medium">{previsto.eventoCodigo}</span>
+              {previsto.entrada ? ` · ${previsto.entrada}–${previsto.saida}` : null}
+            </>
+          ) : (
+            "Sem previsto: a função não tem vigência neste dia."
+          )}
+        </SheetDescription>
+        {fila ? <p className="text-aviso text-sm">{fila.motivo}</p> : null}
         {avisoDeTroca ? (
-          <p role="status" className="text-sm text-amber-700 dark:text-amber-400">
-            Este dia tem alteracoes nao gravadas. Grave o dia, ou use a seta de novo para trocar sem
+          <p role="status" className="text-aviso text-sm">
+            Este dia tem alterações não gravadas. Grave, ou use a seta de novo para trocar sem
             gravar.
           </p>
         ) : null}
-        <DialogDescription>
-          Realizado.{" "}
-          {previsto ? (
-            <>
-              Previsto: <strong>{previsto.eventoCodigo}</strong>
-              {previsto.entrada ? ` ${previsto.entrada}-${previsto.saida}` : null}.
-            </>
-          ) : (
-            "Esta funcao nao declara vigencia, entao nao ha previsto para comparar."
-          )}
-        </DialogDescription>
-      </DialogHeader>
-
-      <Relogio
-        relogio={dia.relogio}
-        previsto={previsto}
-        sinalizacao={dia.sinalizacao}
-        aoSinalizar={aoSinalizar}
-        aoAnotar={aoAnotar}
-      />
+      </SheetHeader>
 
       {/*
         A recusa mora no `onSubmit`, e nao dentro da action.
@@ -503,38 +573,67 @@ function Conteudo({
             envio.preventDefault();
           }
         }}
-        className="space-y-4"
+        className="flex min-h-0 flex-1 flex-col"
       >
         <input type="hidden" name="linhaId" value={dia.linhaId} />
         <input type="hidden" name="data" value={dia.data} />
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="dia-eventoId">O que aconteceu</Label>
-            <NativeSelect
-              id="dia-eventoId"
-              name="eventoId"
-              value={eventoId}
-              onChange={(campo) => setEventoId(campo.target.value)}
-              // O dia trabalhado de uma TE ja tem o que dizer: e trabalho, e quem
-              // o diz e a TE. Outra sigla aqui contaria o mesmo dia duas vezes.
-              disabled={dia.trocaQueTrabalhou !== null}
+        <div className="flex-1 space-y-5 overflow-y-auto p-4">
+          <Relogio
+            relogio={dia.relogio}
+            previsto={previsto}
+            sinalizacao={dia.sinalizacao}
+            aoSinalizar={aoSinalizar}
+            aoAnotar={aoAnotar}
+          />
+
+          <fieldset className="space-y-2" disabled={dia.trocaQueTrabalhou !== null}>
+            <legend className="mb-2 text-sm font-medium">O que aconteceu</legend>
+            <input type="hidden" name="eventoId" value={eventoId} />
+            {/*
+              Um botao por sigla, na cor do evento: um clique escolhe, e a letra
+              no teclado tambem (fora de um campo). Clicar na escolhida a tira.
+              O dia trabalhado de uma TE ja tem o que dizer: e trabalho, e quem
+              o diz e a TE — outra sigla aqui contaria o mesmo dia duas vezes.
+            */}
+            <div
+              role="radiogroup"
+              aria-label="O que aconteceu"
               aria-describedby={dia.trocaQueTrabalhou ? "dia-eventoId-troca" : undefined}
+              className="flex flex-wrap gap-1.5"
             >
-              <option value="">Sem sigla</option>
-              {eventos.map((atual) => (
-                <option key={atual.id} value={atual.id}>
-                  {atual.codigo} — {atual.rotulo}
-                </option>
-              ))}
-            </NativeSelect>
-            {dia.trocaQueTrabalhou ? (
-              <p id="dia-eventoId-troca" className="text-muted-foreground text-sm">
-                Dia trabalhado no lugar de {formatarData(dia.trocaQueTrabalhou.data)} (
-                {dia.trocaQueTrabalhou.eventoCodigo}). Para mudar, abra aquele dia.
-              </p>
-            ) : null}
-          </div>
+              {eventos.map((atual) => {
+                const escolhido = atual.id === eventoId;
+
+                return (
+                  <button
+                    key={atual.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={escolhido}
+                    title={atual.rotulo}
+                    onClick={() => setEventoId(escolhido ? "" : atual.id)}
+                    className={cn(
+                      "focus-visible:ring-ring/50 inline-flex h-7 min-w-9 items-center justify-center rounded-md px-2 font-mono text-xs font-medium transition-shadow outline-none focus-visible:ring-3 disabled:opacity-50",
+                      classesDaCor(atual.cor),
+                      escolhido
+                        ? "ring-primary ring-offset-background ring-2 ring-offset-1"
+                        : "opacity-80 hover:opacity-100",
+                    )}
+                  >
+                    {atual.codigo}
+                  </button>
+                );
+              })}
+            </div>
+            <p id="dia-eventoId-troca" className="text-muted-foreground text-sm">
+              {dia.trocaQueTrabalhou
+                ? `Dia trabalhado no lugar de ${formatarData(dia.trocaQueTrabalhou.data)} (${dia.trocaQueTrabalhou.eventoCodigo}). Para mudar, abra aquele dia.`
+                : evento
+                  ? evento.rotulo
+                  : "Sem sigla."}
+            </p>
+          </fieldset>
 
           {evento?.exigeDiaTrabalhado ? (
             <CampoDiaTrabalhado
@@ -552,78 +651,89 @@ function Conteudo({
           ) : null}
 
           <div className="space-y-2">
-            <Label htmlFor="dia-horaEntrada">Entrada</Label>
-            <Input
-              id="dia-horaEntrada"
-              name="horaEntrada"
-              type="time"
-              value={horaEntrada}
-              onChange={(campo) => {
-                setHoraEntrada(campo.target.value);
-                setErroDoHorario(null);
-                // O aviso do extra fala justamente destes dois campos: deixa-lo
-                // na tela depois de preenchidos seria cobrar o que ja foi feito.
-                setErroDoExtra(null);
-              }}
-              // Um horario sem o outro nao mede jornada nenhuma — mesma regra do
-              // `check preenchimento_dias_horario_completo`. Aqui ela e so o
-              // atalho: a action confere de novo.
-              required={horaSaida !== ""}
-              aria-invalid={Boolean(erroDoHorario)}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="dia-horaSaida">Saida</Label>
-            <Input
-              id="dia-horaSaida"
-              name="horaSaida"
-              type="time"
-              value={horaSaida}
-              onChange={(campo) => {
-                setHoraSaida(campo.target.value);
-                setErroDoHorario(null);
-                setErroDoExtra(null);
-              }}
-              required={horaEntrada !== ""}
-              aria-invalid={Boolean(erroDoHorario)}
-              aria-describedby={erroDoHorario ? "dia-horario-erro" : "dia-horario-ajuda"}
-            />
-          </div>
-
-          <div className="sm:col-span-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="dia-horaEntrada">Entrada</Label>
+                <Input
+                  id="dia-horaEntrada"
+                  name="horaEntrada"
+                  type="time"
+                  value={horaEntrada}
+                  onChange={(campo) => {
+                    setHoraEntrada(campo.target.value);
+                    setErroDoHorario(null);
+                    // O aviso do extra fala justamente destes dois campos: deixa-lo
+                    // na tela depois de preenchidos seria cobrar o que ja foi feito.
+                    setErroDoExtra(null);
+                  }}
+                  // Um horario sem o outro nao mede jornada nenhuma — mesma regra do
+                  // `check preenchimento_dias_horario_completo`. Aqui ela e so o
+                  // atalho: a action confere de novo.
+                  required={horaSaida !== ""}
+                  aria-invalid={Boolean(erroDoHorario)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="dia-horaSaida">Saída</Label>
+                <Input
+                  id="dia-horaSaida"
+                  name="horaSaida"
+                  type="time"
+                  value={horaSaida}
+                  onChange={(campo) => {
+                    setHoraSaida(campo.target.value);
+                    setErroDoHorario(null);
+                    setErroDoExtra(null);
+                  }}
+                  required={horaEntrada !== ""}
+                  aria-invalid={Boolean(erroDoHorario)}
+                  aria-describedby={erroDoHorario ? "dia-horario-erro" : "dia-horario-ajuda"}
+                />
+              </div>
+            </div>
             {erroDoHorario ? (
               <p id="dia-horario-erro" className="text-destructive text-sm">
                 {erroDoHorario}
               </p>
             ) : (
-              <p id="dia-horario-ajuda" className="text-muted-foreground text-sm">
-                So quando o horario difere do previsto. Em branco, o dia seguiu a jornada da funcao.
+              <p id="dia-horario-ajuda" className="text-muted-foreground text-xs">
+                Só quando difere do previsto.
               </p>
             )}
           </div>
 
-          <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="dia-pessoa">
-              Quem cobriu / com quem trocou
-              {evento?.exigePessoa ? <span className="text-destructive"> *</span> : null}
-            </Label>
-            <CampoPessoa
-              id="dia-pessoa"
-              name="pessoa"
-              valor={pessoa.valor}
-              nome={pessoa.nome}
-              aoEscolher={(escolha) => {
-                setPessoa(escolha);
-                setErroDaPessoa(null);
-              }}
-              erro={erroDaPessoa ?? undefined}
-            />
-          </div>
+          {evento?.exigePessoa || pessoa.valor ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="dia-pessoa">
+                Quem cobriu / com quem trocou
+                {evento?.exigePessoa ? <span className="text-destructive"> *</span> : null}
+              </Label>
+              <CampoPessoa
+                id="dia-pessoa"
+                name="pessoa"
+                valor={pessoa.valor}
+                nome={pessoa.nome}
+                aoEscolher={(escolha) => {
+                  setPessoa(escolha);
+                  setErroDaPessoa(null);
+                }}
+                erro={erroDaPessoa ?? undefined}
+              />
+            </div>
+          ) : (
+            <input type="hidden" name="pessoa" value="" />
+          )}
 
-          <div className="space-y-2 sm:col-span-2">
+          {/*
+            O destino nao e controlado: ele so aparece quando a sigla pede (ou
+            quando o dia ja tem um), e escondido continua postando o gravado
+            — sumir com o campo nao pode apagar o que o dia diz.
+          */}
+          <div
+            className={cn("space-y-1.5", !evento?.exigeDestino && !celula?.destinoId && "hidden")}
+          >
             <Label htmlFor="dia-destino">
-              Posto de destino
+              Para onde
               {evento?.exigeDestino ? <span className="text-destructive"> *</span> : null}
             </Label>
             <NativeSelect
@@ -641,96 +751,81 @@ function Conteudo({
             </NativeSelect>
           </div>
 
-          {/* O valor num campo escondido: a caixa do Radix e um `button`, e
+          {/* Os valores em campos escondidos: a caixa do Radix e um `button`, e
               botao nao posta valor nenhum. */}
           <input type="hidden" name="extra" value={extra ? "on" : ""} />
+          <input type="hidden" name="intrajornada" value={intrajornada ? "on" : ""} />
 
-          {/* O que as duas caixas fazem esta na ajuda; aqui so o erro do extra,
-              que e o que a pessoa precisa ler para conseguir gravar. */}
-          <div
-            className={cn(
-              "flex gap-3 rounded-md border p-3",
-              erroDoExtra ? "items-start" : "items-center",
-            )}
-          >
-            <Checkbox
-              id="dia-extra"
-              checked={extra}
-              onCheckedChange={(marcado) => {
-                setExtra(marcado === true);
-                setErroDoExtra(null);
-              }}
-              aria-invalid={Boolean(erroDoExtra)}
-              aria-describedby={erroDoExtra ? "dia-extra-erro" : undefined}
-              className={erroDoExtra ? "mt-0.5" : undefined}
-            />
-            <div className="space-y-1">
-              <Label htmlFor="dia-extra">Extra</Label>
-              {erroDoExtra ? (
-                <p id="dia-extra-erro" className="text-destructive text-sm">
-                  {erroDoExtra}
-                </p>
-              ) : null}
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="dia-extra"
+                checked={extra}
+                onCheckedChange={(marcado) => {
+                  setExtra(marcado === true);
+                  setErroDoExtra(null);
+                }}
+                aria-invalid={Boolean(erroDoExtra)}
+                aria-describedby={erroDoExtra ? "dia-extra-erro" : undefined}
+              />
+              <Label htmlFor="dia-extra" className="font-normal">
+                Extra — lança as horas em Horas extras
+              </Label>
+            </div>
+            {erroDoExtra ? (
+              <p id="dia-extra-erro" className="text-destructive text-sm">
+                {erroDoExtra}
+              </p>
+            ) : null}
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="dia-intrajornada"
+                checked={intrajornada}
+                onCheckedChange={(marcado) => setIntrajornada(marcado === true)}
+              />
+              <Label htmlFor="dia-intrajornada" className="font-normal">
+                Intrajornada não usufruída
+              </Label>
             </div>
           </div>
 
-          <input type="hidden" name="intrajornada" value={intrajornada ? "on" : ""} />
-
-          <div className="flex items-center gap-3 rounded-md border p-3">
-            <Checkbox
-              id="dia-intrajornada"
-              checked={intrajornada}
-              onCheckedChange={(marcado) => setIntrajornada(marcado === true)}
-            />
-            <Label htmlFor="dia-intrajornada">Intrajornada nao usufruida</Label>
-          </div>
-
-          <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="dia-observacao">Observacao</Label>
+          <div className="space-y-1.5">
+            <Label htmlFor="dia-observacao">Observação</Label>
             <Textarea
               id="dia-observacao"
               name="observacao"
               rows={2}
               maxLength={200}
               defaultValue={celula?.observacao ?? ""}
-              placeholder="Cobriu em TI, sem cobertura, atestado entregue..."
+              placeholder="Cobriu em TI, atestado entregue..."
             />
           </div>
         </div>
 
-        <DialogFooter>
-          {/* Sem estado de "gravando": o dia ja esta desenhado na grade e no
-              modal. O aviso so aparece se o servidor recusar. */}
-          <Button type="submit">
-            <Save aria-hidden />
-            Gravar dia
-          </Button>
-
+        <SheetFooter className="flex-row items-center border-t">
           {previsto ? (
-            <Button type="button" variant="secondary" onClick={copiarDoPrevisto}>
+            <Button type="button" variant="ghost" size="sm" onClick={copiarDoPrevisto}>
               <Wand2 aria-hidden />
               Igual ao previsto
             </Button>
           ) : null}
 
-          {/* Na mesma linha dos outros botoes, e sempre desenhado: numa linha
-              propria, que so existia com o dia gravado, o modal crescia no
-              primeiro "Gravar dia" e encolhia no "Apagar". Sem registro ele fica
-              desabilitado — nao ha o que apagar. O botao pertence ao formulario
-              de baixo pelo atributo `form`: `<form>` dentro de `<form>` nao
-              existe em HTML. */}
-          <Button
-            type="submit"
-            form="dia-apagar"
-            variant="ghost"
-            size="sm"
-            className="ml-auto"
-            disabled={!celula}
-          >
+          {/* Sempre desenhado, para o rodape nao mudar de forma no primeiro
+              "Gravar"; sem registro, desabilitado. Pertence ao formulario de
+              baixo pelo atributo `form`: `<form>` dentro de `<form>` nao existe
+              em HTML. */}
+          <Button type="submit" form="dia-apagar" variant="ghost" size="sm" disabled={!celula}>
             <Trash2 aria-hidden />
-            Apagar este dia
+            Apagar dia
           </Button>
-        </DialogFooter>
+
+          {/* Sem estado de "gravando": o dia ja esta desenhado na grade e no
+              painel. O aviso so aparece se o servidor recusar. */}
+          <Button type="submit" className="ml-auto">
+            <Save aria-hidden />
+            Gravar
+          </Button>
+        </SheetFooter>
       </form>
 
       {/* Formulario proprio, vazio de campos visiveis: apagar o dia e outro
@@ -796,7 +891,7 @@ function Relogio({
     <section aria-labelledby="dia-relogio" className="bg-muted/40 space-y-1 rounded-md px-3 py-2">
       <div className="flex items-center justify-between gap-2">
         <h3 id="dia-relogio" className="text-muted-foreground text-xs font-medium">
-          Relogio de ponto
+          Relógio de ponto
         </h3>
         <BotaoDeSinalizar estado={sinalizacao?.estado ?? null} aoSinalizar={aoSinalizar} />
       </div>
@@ -847,7 +942,7 @@ function BotaoDeSinalizar({
         pendente
           ? "Dia sinalizado — clique para tirar a marca"
           : estado === "resolvida"
-            ? "Sinalizacao resolvida — clique para sinalizar de novo"
+            ? "Sinalização resolvida — clique para sinalizar de novo"
             : "Sinalizar este dia para conferir em Dias sinalizados"
       }
     >
@@ -913,7 +1008,7 @@ function ObservacaoDaMarca({
             gravarSeMudou();
           }
         }}
-        placeholder="Bateu so a entrada, cobriu sem avisar..."
+        placeholder="Bateu só a entrada, cobriu sem avisar..."
       />
     </div>
   );
@@ -928,12 +1023,12 @@ function ConteudoDoRelogio({
 }) {
   switch (relogio.situacao) {
     case "freelancer":
-      return <p className="text-muted-foreground text-sm">Freelancer nao bate ponto.</p>;
+      return <p className="text-muted-foreground text-sm">Freelancer não bate ponto.</p>;
 
     case "sem_carga":
       return (
         <p className="text-muted-foreground text-sm">
-          Nenhum arquivo de ponto importado nesta competencia.
+          Nenhum arquivo de ponto importado nesta competência.
         </p>
       );
 
@@ -941,7 +1036,7 @@ function ConteudoDoRelogio({
       return (
         <p className="text-muted-foreground text-sm">
           O ponto importado vai de {formatarData(relogio.janela.inicio)} a{" "}
-          {formatarData(relogio.janela.fim)} — este dia ainda nao tem arquivo.
+          {formatarData(relogio.janela.fim)} — este dia ainda não tem arquivo.
         </p>
       );
 
@@ -974,14 +1069,14 @@ function ConteudoDoRelogio({
           </p>
           <p className="text-muted-foreground text-sm">
             {trabalhado === null
-              ? "Marcacao impar: as batidas nao fecham pares, e as horas nao se somam."
+              ? "Marcação ímpar: as batidas não fecham pares, e as horas não se somam."
               : `${formatarMinutos(trabalhado)} trabalhadas${
                   previstoMinutos !== null
                     ? ` de ${formatarMinutos(previstoMinutos)} previstas`
                     : ""
                 }.`}
             {batidas.some((batida) => batida.incluida)
-              ? " * incluida a mao no sistema de ponto."
+              ? " * incluída à mão no sistema de ponto."
               : null}
           </p>
         </>
@@ -1050,7 +1145,7 @@ function CampoDiaTrabalhado({
         {disponiveis.map((outro) => (
           <option key={outro.data} value={outro.data}>
             {formatarData(outro.data)} — previsto {outro.previsto?.eventoCodigo ?? "em branco"}
-            {outro.celula?.eventoCodigo ? ` · lancado ${outro.celula.eventoCodigo}` : ""}
+            {outro.celula?.eventoCodigo ? ` · lançado ${outro.celula.eventoCodigo}` : ""}
           </option>
         ))}
       </NativeSelect>
@@ -1060,7 +1155,7 @@ function CampoDiaTrabalhado({
           {relogio.situacao === "apurado" && batidas.length > 0 ? (
             <>
               <span>
-                Marcacoes de {formatarData(escolhido.data)}:{" "}
+                Marcações de {formatarData(escolhido.data)}:{" "}
                 <span className="font-mono">
                   {batidas.map((batida) => batida.hora).join(" · ")}
                 </span>
@@ -1072,19 +1167,19 @@ function CampoDiaTrabalhado({
                   size="sm"
                   onClick={() => aoUsarMarcacoes(batidas[0].hora, batidas[batidas.length - 1].hora)}
                 >
-                  Usar as marcacoes
+                  Usar as marcações
                 </Button>
               ) : null}
             </>
           ) : (
-            <span className="text-amber-700 dark:text-amber-400">
+            <span className="text-aviso">
               {relogio.situacao === "apurado"
-                ? `Nenhuma marcacao em ${formatarData(escolhido.data)}.`
+                ? `Nenhuma marcação em ${formatarData(escolhido.data)}.`
                 : relogio.situacao === "fora_da_janela"
-                  ? `O relogio ainda nao foi importado para ${formatarData(escolhido.data)}.`
+                  ? `O relógio ainda não foi importado para ${formatarData(escolhido.data)}.`
                   : relogio.situacao === "sem_carga"
-                    ? "Nenhum arquivo de ponto importado nesta competencia."
-                    : "Freelancer nao bate ponto."}
+                    ? "Nenhum arquivo de ponto importado nesta competência."
+                    : "Freelancer não bate ponto."}
             </span>
           )}
         </div>

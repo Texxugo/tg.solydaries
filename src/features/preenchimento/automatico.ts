@@ -46,13 +46,13 @@ export type MotivoDaPendencia =
   | "sem_sigla";
 
 export const ROTULO_DA_PENDENCIA: Record<MotivoDaPendencia, string> = {
-  freelancer: "Freelancer nao bate ponto — preencha no modal do dia",
-  excecao: "Efetivo com excecao (falta, cobertura ou troca) — preencha no modal do dia",
-  fora_da_grade: "Nao esta na grade deste posto",
-  mais_de_uma_funcao: "Esta em mais de uma funcao deste posto",
-  sem_batida: "O relogio nao tem batida neste dia",
-  previsto_nao_e_trabalho: "O previsto do dia nao e de trabalho (folga ou sem previsto)",
-  sem_sigla: "A sigla do previsto nao esta no catalogo de eventos ativos",
+  freelancer: "Freelancer não bate ponto — preencha no painel do dia",
+  excecao: "Efetivo com exceção (falta, cobertura ou troca) — preencha no painel do dia",
+  fora_da_grade: "Não está na grade deste posto",
+  mais_de_uma_funcao: "Está em mais de uma função deste posto",
+  sem_batida: "O relógio não tem batida neste dia",
+  previsto_nao_e_trabalho: "O previsto do dia não é de trabalho (folga ou sem previsto)",
+  sem_sigla: "A sigla do previsto não está no catálogo de eventos ativos",
 };
 
 export type DecisaoDoDia =

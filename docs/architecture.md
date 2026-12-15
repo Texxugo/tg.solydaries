@@ -908,7 +908,7 @@ lerOcorrencias()  ->  listarResponsaveisComPendencias()  ->  tela (um card por r
    a celula uma vez por alteracao. As quatro que dependem da competencia (as
    siglas padrao, as linhas, as celulas do **realizado** e o historico) saem num
    `Promise.all` — em fila seriam quatro esperas em cada redesenho.
-6. O historico vem **junto** com a grade, e nao ao abrir o modal: um roundtrip
+6. O historico vem **junto** com a grade, e nao ao abrir o painel: um roundtrip
    por dia aberto e justamente o que a rotina diaria nao aguenta. O recorte e por
    celula (`row_number` particionado), senao um dia muito remexido consumiria a
    cota dos outros.
@@ -916,35 +916,51 @@ lerOcorrencias()  ->  listarResponsaveisComPendencias()  ->  tela (um card por r
    escolhe o contrato que valia, e `preveTrabalho()` pergunta a ele. Os totais das
    duas faixas saem de `totalizar()` a cada leitura.
 
-**As duas faixas nao sao a mesma coisa.** A do previsto e texto: ela sai do
-contrato do posto e muda em Postos de trabalho, nao celula a celula. A do
-realizado e um botao por dia, e clicar abre o `ModalDoDia` com tudo o que
-aquele dia pode dizer — sigla, horario, quem cobriu, para onde a pessoa foi, o
-bilhete e o historico.
+8. A pagina chama tambem `planejarPeloEfetivoEPonto({ postoIds, grade })` com a
+   grade ja lida: as pendencias do preenchimento automatico daquele posto viram,
+   junto com os sinais do relogio, a faixa "a decidir" (`filaADecidir()`, na
+   tela). Passar a grade evita a segunda leitura; `obterGrade()` nao e memoizada
+   com `cache()` porque as actions a leem antes e depois de gravar.
 
-**Um modal para a grade toda**, montado no nivel de cima e alimentado pela celula
-aberta: um por dia seriam centenas de dialogos no DOM, cada um com o proprio
-`useActionState`. O alvo do clique e o dia inteiro — a celula tem 40px, e mirar
+**A tela e a grade, sem abas.** Posto, competencia e as acoes (‹ › para o posto
+vizinho, "Preencher varios dias", Legenda e "⋯") vao para a barra do topo.
+Incluir e por faixa — o rodape de cada funcao abre um painel lateral com o
+formulario so daquela funcao —, e o nome da pessoa abre o painel da pessoa
+(`PainelDaPessoa`: turma, sigla do previsto, observacao, Retirar), que grava ao
+alterar com `definirPessoasDaFuncao`.
+
+**As duas faixas nao sao a mesma coisa.** A do previsto e texto: ela sai do
+contrato do posto e muda em Postos, nao celula a celula. A do realizado e um
+botao por dia, e clicar abre o `PainelDoDia` — um `Sheet` de 400px a direita,
+**nao modal** (`modal={false}`, clique fora nao fecha), com tudo o que aquele
+dia pode dizer: relogio, sigla (botoes na cor do evento, ou a letra no
+teclado), horario, quem cobriu, para onde a pessoa foi, extra, intrajornada e
+observacao. A grade continua visivel e clicavel ao lado; ‹ › no cabecalho andam
+um dia, e "Proximo ›" anda pela fila "a decidir".
+
+**Um painel para a grade toda**, montado no nivel de cima e alimentado pela
+celula aberta: um por dia seriam centenas de dialogos no DOM, cada um com o
+proprio `useActionState`. O alvo do clique e o dia inteiro — a celula tem 40px, e mirar
 um icone dentro dela seria pior que digitar.
 
 **Abrir o dia nao pode redesenhar a grade.** Medido em desenvolvimento, o clique
 custava 159ms de tarefa longa, em duas partes independentes:
 
-- **87ms** eram as 620 celulas redesenhando por causa de um estado que so o modal
+- **87ms** eram as 620 celulas redesenhando por causa de um estado que so o painel
   usa. A tabela virou um componente proprio sob `memo`, e `aoAbrir` vem de um
   `useCallback` — sem isso a comparacao rasa falharia a cada render e o `memo`
   nao seguraria nada. Numa grade pequena esse custo era zero, e e assim que se
   sabe que era ele;
 - **72ms** eram os ~314 `<option>` do campo "quem cobriu", montados junto com o
-  modal. Esses nao foram adiados: foram **removidos**. A lista de pessoas nao
+  painel. Esses nao foram adiados: foram **removidos**. A lista de pessoas nao
   vem mais com a grade, e o campo virou uma busca (`CampoPessoa`).
 
 Com as duas, abrir um dia deixou de produzir tarefa longa nenhuma.
 
 **O que sobrou nao e do Radix.** Em desenvolvimento a **primeira** abertura da
-pagina ainda custa ~180ms mesmo com o modal ja sem lista nenhuma — e em
+pagina ainda custa ~180ms mesmo com o painel ja sem lista nenhuma — e em
 producao ela nao custa tarefa longa alguma. E o Turbopack avaliando o modulo do
-modal pela primeira vez, e nao o `Dialog`: e a diferenca entre `next dev` e
+painel pela primeira vez, e nao o `Sheet`: e a diferenca entre `next dev` e
 `next start`, nao entre um primitivo e outro.
 
 ### A busca de quem cobriu (`buscarPessoas`)
@@ -973,11 +989,11 @@ como todo endpoint refaz `exigirAcesso()`.
 O valor viaja num `input[type=hidden]`, como em `CampoEscala`: a action recebe
 `pessoa` no mesmo formato `f:`/`l:` e nao sabe que o campo mudou. O que se
 perde e o `required` do navegador — campo escondido fica fora da validacao
-nativa —, entao a sigla que exige pessoa e cobrada pelo proprio modal antes de
+nativa —, entao a sigla que exige pessoa e cobrada pelo proprio painel antes de
 enviar. O **destino** continua sendo um `<select>` e continua com `required`.
 
-**A gravacao mora na grade, e nao no modal.** O `useActionState` e a camada
-otimista (`useOptimistic`) vivem no componente de cima; o modal so monta a
+**A gravacao mora na grade, e nao no painel.** O `useActionState` e a camada
+otimista vivem no componente de cima; o painel so monta a
 celula que vai ser desenhada e despacha o formulario. Sao duas consequencias, e
 as duas sao o ponto:
 
@@ -985,8 +1001,8 @@ as duas sao o ponto:
   esta no formulario, entao nada ali e adivinhacao — e um mes preenchido sao
   centenas de gravacoes, cada uma das quais parava a tela pelo roundtrip
   inteiro;
-- o modal fecha no mesmo clique. Se o estado da action morasse dentro dele, o
-  proprio fechamento levaria junto a resposta.
+- o painel pode fechar ou trocar de dia no meio do envio. Se o estado da action
+  morasse dentro dele, o fechamento levaria junto a resposta.
 
 **E por isso que gravar um dia nao chama `refresh()`.** Ele redesenha a rota
 inteira: medido em dev, o POST era ~330ms para uma action de ~60ms, e o GET da
@@ -1032,7 +1048,7 @@ tabela, numa secao propria: `<form>` dentro de `<form>` nao existe em HTML.
 3. Um POST por dia, e nao um envio da grade inteira: o realizado se preenche
    quando algo acontece naquele dia, e mandar seiscentas celulas para corrigir
    uma so obrigaria a action a adivinhar o que mudou.
-4. O modal desenha **todos** os campos do dia, entao campo vazio **apaga** o que
+4. O painel desenha **todos** os campos do dia, entao campo vazio **apaga** o que
    estava la. E o inverso do risco da versao anterior: la, campo que a tela por
    acaso nao desenhasse chegaria vazio e apagaria o dia sem que ninguem pedisse.
 5. Sigla que pede detalhe (`exige_pessoa`, `exige_destino`) sem o detalhe e
@@ -1064,7 +1080,7 @@ tabela, numa secao propria: `<form>` dentro de `<form>` nao existe em HTML.
 
 ### A cobertura que vira hora extra (`sincronizarExtra`)
 
-O modal do dia tem uma caixa **Extra**. Marcada, aquele dia lanca uma hora extra
+O painel do dia tem uma caixa **Extra**. Marcada, aquele dia lanca uma hora extra
 na Conferencia — e o lancamento e uma linha de `extras` como qualquer outra, so
 que apontando para a celula que a gerou (`extras.preenchimento_dia_id`).
 
@@ -1150,7 +1166,7 @@ incluida), e devolve um de tres sinais:
 | `batida_em_ausencia`  | realizado de folga, falta ou afastamento, com batida        | ambar    |
 
 Fora da janela nao ha sinal; freelancer nao tem batidas (`null`, e nao lista
-vazia); celula sem sigla nao contradiz nada. O modal do dia mostra as batidas
+vazia); celula sem sigla nao contradiz nada. O painel do dia mostra as batidas
 (incluidas a mao marcadas com `*`, as da madrugada seguinte com "(dia
 seguinte)"), as horas trabalhadas contra as previstas e o sinal.
 
@@ -1230,7 +1246,7 @@ confirmarRelatorio()  salvarLancamento()  confirmarRascunho()     importarMarcac
   entra; o efetivo continua valendo por data.
 - **So dia em branco, so sigla, nunca desmarca.** Editar o lancamento para
   outro posto, apagar o efetivo ou substituir as marcacoes nao tira o dia ja
-  marcado: o dia e da grade, e quem o corrige e o modal.
+  marcado: o dia e da grade, e quem o corrige e o painel do dia.
 - **As pendencias nao sao gravadas.** A tela "Efetivo e ponto" refaz a leitura
   a cada abertura e lista o que ficou de fora, com o motivo. O botao refaz a
   gravacao da competencia inteira — e a saida para o cadastro arrumado depois
@@ -2293,7 +2309,7 @@ tabela e nao enum.
 | `criado_em`             | `timestamptz` | `now()`                                           |
 
 `index (linha_id, data, criado_em)` — o historico de uma celula, do mais novo
-para o mais antigo, que e como o modal do dia consulta.
+para o mais antigo, que e como o painel do dia consulta.
 
 **Guarda o estado depois, e nao "o que mudou".** O que mudou e a diferenca entre
 duas linhas vizinhas, e calcular na leitura evita gravar a mesma conclusao duas

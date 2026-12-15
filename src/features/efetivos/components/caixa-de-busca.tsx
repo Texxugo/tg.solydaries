@@ -4,7 +4,10 @@ import { LoaderCircle } from "lucide-react";
 import { useId, useRef, useState, type Ref } from "react";
 
 import { Input } from "@/components/ui/input";
+import { normalizarBusca } from "@/lib/busca";
 import { cn } from "@/lib/utils";
+
+export { normalizarBusca };
 
 export type OpcaoDaBusca = {
   valor: string;
@@ -266,13 +269,4 @@ export function CaixaDeBusca({
       ) : null}
     </div>
   );
-}
-
-/** "Sao Joao", "sao joao" e "SAO JOÃO" casam: ninguem digita acento num lancamento corrido. */
-export function normalizarBusca(texto: string) {
-  return texto
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim();
 }
