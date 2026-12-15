@@ -732,6 +732,83 @@ leitura sugeriu não se distinguia do que já estava certo.
 - `confirmarRelatorio`, `descartarRelatorio` e as conferências de
   `efetivos/validacao.ts` não mudam.
 
+### Efetivos (o dia)
+
+Quadro "Operação › Efetivos" no protótipo. A tela (`/efetivos`) tinha, de cima
+para baixo: quatro botões no cabeçalho (Exportar XLS, Revisar do WhatsApp,
+Grupos do WhatsApp, Locais e tipos), o painel do dia em quatro cartões (postos
+com efetivo, faltas sem cobertura, faltas cobertas, conflitos), o formulário de
+lançamento num cartão (data e posto em cima), o "Copiar da mesma equipe (D-2)"
+e, por último, a tabela do que já foi lançado.
+
+**O caminho principal é a revisão do WhatsApp**, e não o lançamento à mão: a
+meta é cadastrar o mínimo possível. Por isso a tela vira a **conferência do
+dia** — o que chegou, o que falta confirmar, o que está faltando —, e o
+formulário fica recolhido.
+
+**Barra do topo**
+
+- `Efetivos`, o navegador de dia "‹ Seg 14/12 · hoje ›" (clicar na data abre o
+  calendário) e "⋯" com Exportar XLS…. Os outros três botões saem: estão no
+  menu.
+
+**Postos do dia, à esquerda** (~300px)
+
+- No topo, "8 de 14 postos com efetivo" com uma barra (verde = lançado, azul =
+  a confirmar) e os chips **A confirmar · Sem efetivo · Faltas · Conflitos**,
+  cada um com a contagem; clicar filtra a lista. Abaixo, "Buscar posto".
+- Uma linha por posto ativo: ponto de estado, código, nome e, à direita, o
+  resumo — "6", "5 lidas · a confirmar", "6 · 1 conflito", "7 · 1 falta",
+  "sem efetivo". Cores do ponto: verde lançado, azul a confirmar, cinza sem
+  efetivo, vermelho falta sem cobertura, âmbar conflito.
+- A lista substitui o campo Posto e os quatro cartões do painel: o que eles
+  diziam passa a estar nos chips, nos pontos e na linha da pessoa.
+
+**O posto escolhido, à direita** (até ~920px, centralizado)
+
+- Título "GP03 · Residencial Aurora", o resumo ("6 pessoas · 4 pelo WhatsApp")
+  e "Mensagens do grupo hoje →" (o dia do grupo).
+- **Relatório pendente em destaque**: quando há relatório `a_confirmar` do
+  posto e do dia, uma faixa azul vem antes de tudo — "Relatório do WhatsApp a
+  confirmar", quantas pessoas foram lidas, de quem e a que horas, os pontos
+  para conferir, e "Revisar →" (abre a revisão daquele relatório). Abaixo dela,
+  só o que já foi lançado e a nota "Os demais entram quando o relatório for
+  confirmado."
+- **Tabela do dia**, uma linha por pessoa: Pessoa · Local · Horário · Exceção
+  (quadradinho de cor + tipo, e a contraparte em cinza) · **Origem** · "⋯" ao
+  passar o mouse. A origem diz de onde a linha veio: "WhatsApp · 06:51", "À
+  mão" ou "Copiado de D-2". Conflito fica na própria linha (fundo âmbar, barra
+  à esquerda e "conflito com GP08 13:00–21:00"); a falta coberta aparece sob a
+  tabela ("Faltou: Joana Prado, coberta por …"). Clicar na linha corrige ali
+  mesmo; freelancer leva a etiqueta.
+- **Lançar à mão é recolhido**: "+ Lançar pessoa" abre uma linha no pé da
+  tabela, com Pessoa, Local, Entrada, Saída, a caixa Exceção e "Adicionar", e
+  a dica **Tab** próximo campo · **Enter** adiciona e volta para a pessoa ·
+  **Esc** fecha. O fluxo de teclado de hoje continua valendo; a exceção abre a
+  sublinha com o tipo e o que ele pede, como na revisão.
+- **Posto sem efetivo**: no lugar da tabela, um quadro vazio — "Nenhum
+  lançamento neste posto hoje", qual foi a última equipe registrada — com
+  "Copiar a equipe de Sáb 12/12" em destaque e "+ Lançar pessoa". O rascunho
+  do D-2 abre ali mesmo, com uma caixa por pessoa.
+
+**O que muda no código (quando implementar):**
+
+- A página perde os quatro botões do cabeçalho; `ExportarEfetivos` vai para o
+  "⋯".
+- `PainelDoDia` vira a lista de postos: `obterPainelDoDia` passa a devolver,
+  **por posto**, quantos foram lançados, relatórios `a_confirmar` (com
+  quantas pessoas lidas e alertas), faltas e conflitos. Os filtros entram como
+  `?filtro=` ao lado de `?data=&posto=`.
+- `LancamentoEfetivo` deixa de ter os campos Data e Posto (vêm da barra e da
+  lista) e vira a linha recolhida no pé da tabela; `ListaDoDia` ganha a coluna
+  Origem, a marca de conflito por linha e a edição no clique.
+- A origem sai de `efetivos.relatorio_efetivo_id` (WhatsApp, com a hora da
+  mensagem) e de `criado_por`. **"Copiado de D-2" não é gravado hoje**: pede
+  uma coluna nova (com migration) em `efetivos`, ou fica como "À mão".
+- `CopiarD2` passa a ser o estado vazio do posto.
+- `salvarLancamento`, `excluirLancamento`, `confirmarRascunho` e as
+  conferências de `efetivos/validacao.ts` não mudam.
+
 ## 6. Em aberto
 
 - **Onde ficam as subtelas que não entraram no menu:** Efetivo e ponto
@@ -740,6 +817,11 @@ leitura sugeriu não se distinguia do que já estava certo.
 - **Escalas:** "Duplicar escala" no "⋯" e o link "Ver na lista de
   funcionários" (filtro por escala) estão no protótipo, mas não foram
   confirmados.
+- **Confirmar sozinho o relatório sem ponto para conferir.** A meta é não
+  lançar nada à mão; o passo seguinte seria a extração confirmar direto o
+  relatório em que tudo casou (pessoa, local, posto, horário) e nenhum alerta
+  apareceu, deixando para a revisão só o que tem dúvida. Muda a regra de hoje
+  ("nada vira lançamento sem a revisão") e merece conversa própria.
 - **Telas, uma a uma**, na ordem que o uso pedir.
 
 ## Histórico de decisões
@@ -800,3 +882,7 @@ leitura sugeriu não se distinguia do que já estava certo.
 | 2026-12-14 | Revisão em tabela, uma linha por pessoa                        | cartões com campos empilhados faziam de dez pessoas uma rolagem longa                     |
 | 2026-12-14 | Destaques do sugerido, do corrigido e do sem correspondência   | o palpite da tela parecia leitura do Claude; a linha sem pessoa precisa saltar aos olhos   |
 | 2026-12-14 | Posição na fila com ‹ › no lugar de Voltar e Pular             | quem revisa anda pela fila; a posição diz quanto falta                                     |
+| 2026-12-14 | Efetivos como conferência do dia, e não formulário             | o caminho principal é a revisão do WhatsApp; à mão é exceção e fica recolhido             |
+| 2026-12-14 | Postos do dia numa lista à esquerda, com estado por posto      | o campo Posto não mostrava o que faltava; os quatro cartões do painel viram chips e pontos |
+| 2026-12-14 | Relatório a confirmar em destaque no posto, com "Revisar →"   | liga as duas portas de entrada: quem abre o posto vê o que chegou e ainda não entrou       |
+| 2026-12-14 | Coluna Origem no lançamento (WhatsApp, à mão, D-2)             | na conferência importa saber de onde a linha veio; D-2 pede coluna nova                    |
