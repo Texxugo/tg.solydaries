@@ -1,3 +1,4 @@
+import type { TomDaSituacao } from "@/components/chip-situacao";
 import type {
   MensagemEfetivoImagemStatus,
   MensagemEfetivoStatus,
@@ -30,8 +31,8 @@ export const TIPOS_DE_MENSAGEM: Record<MensagemEfetivoTipo, string> = {
 
 export const STATUS_DA_MENSAGEM: Record<MensagemEfetivoStatus, string> = {
   pendente: "Pendente",
-  em_extracao: "Em extracao",
-  extraida: "Extraida",
+  em_extracao: "Em extração",
+  extraida: "Extraída",
   ignorada: "Ignorada",
   erro: "Erro",
 };
@@ -40,6 +41,25 @@ export const IDS_STATUS_DA_MENSAGEM = Object.keys(STATUS_DA_MENSAGEM) as [
   MensagemEfetivoStatus,
   ...MensagemEfetivoStatus[],
 ];
+
+/**
+ * Em que pe esta a leitura das mensagens de um dia do grupo. Sai do status das
+ * mensagens do dia (e da ultima extracao), e nao de coluna: e o mesmo que o job
+ * olha para decidir o que ler.
+ */
+export type EstadoDaLeitura = "sem_mensagens" | "aguardando" | "lendo" | "erro" | "lida";
+
+export const LEITURAS: Record<EstadoDaLeitura, { rotulo: string; tom: TomDaSituacao }> = {
+  sem_mensagens: { rotulo: "Sem mensagens", tom: "neutro" },
+  aguardando: { rotulo: "Aguardando", tom: "aviso" },
+  lendo: { rotulo: "Lendo", tom: "destaque" },
+  erro: { rotulo: "Erro", tom: "perigo" },
+  lida: { rotulo: "Lida", tom: "ok" },
+};
+
+/** Os chips de situacao da lista; "coletando" e o padrao e nao vai na URL. */
+export const SITUACOES_DOS_GRUPOS = ["coletando", "desativados", "todos"] as const;
+export type SituacaoDosGrupos = (typeof SITUACOES_DOS_GRUPOS)[number];
 
 /** Um grupo cadastrado, como a lista o mostra. */
 export type GrupoMonitorado = {
@@ -52,6 +72,10 @@ export type GrupoMonitorado = {
   mensagens: number;
   /** Ja formatada no fuso do portal; `null` quando nada chegou ainda. */
   ultimaMensagem: string | null;
+  /** Mensagens de hoje. */
+  hoje: number;
+  /** A leitura das mensagens de hoje. */
+  leituraDeHoje: EstadoDaLeitura;
 };
 
 /** Um grupo que mandou mensagem e nao esta cadastrado. */
@@ -78,45 +102,27 @@ export type MensagemColetada = {
   imagemErro: string | null;
   imagemTamanho: number | null;
   enviada: string;
+  /** "07:12", a hora de envio no fuso do portal: a linha do tempo do dia. */
+  hora: string;
   recebida: string;
   status: MensagemEfetivoStatus;
   /** O payload do webhook, indentado, para conferir o que a Z-API mandou. */
   payload: string;
 };
 
-export const MENSAGENS_POR_PAGINA = 20;
-
-export type FiltrosDeMensagens = {
-  /** `YYYY-MM-DD`, o dia de envio no fuso do portal. */
-  data: string | null;
-  status: MensagemEfetivoStatus | null;
-  pagina: number;
-};
-
-export type PaginaDeMensagens = {
+/** Um dia do grupo: as mensagens, em ordem, e a leitura delas. */
+export type DiaDoGrupo = {
   mensagens: MensagemColetada[];
-  total: number;
-  pagina: number;
-  paginas: number;
+  leitura: EstadoDaLeitura;
+  /**
+   * Quando o dia fica pronto para o job: a ultima mensagem mais a espera.
+   * So enquanto ha mensagem aguardando leitura.
+   */
+  prontoAs: string | null;
 };
 
-export function hrefDasMensagens(grupoId: string, filtros: FiltrosDeMensagens) {
-  const parametros = new URLSearchParams();
-
-  if (filtros.data) {
-    parametros.set("data", filtros.data);
-  }
-
-  if (filtros.status) {
-    parametros.set("status", filtros.status);
-  }
-
-  if (filtros.pagina > 1) {
-    parametros.set("pagina", String(filtros.pagina));
-  }
-
-  const busca = parametros.toString();
-  return busca ? `${hrefDoGrupo(grupoId)}?${busca}` : hrefDoGrupo(grupoId);
+export function hrefDoDiaDoGrupo(id: string, dia: string, hoje: string) {
+  return dia === hoje ? hrefDoGrupo(id) : `${hrefDoGrupo(id)}?dia=${dia}`;
 }
 
 export const NOME_MAXIMO_DO_GRUPO = 120;

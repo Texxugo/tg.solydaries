@@ -1822,7 +1822,7 @@ estao em `docs/efetivos/`.
 | `efetivos/coleta/queries.ts`                      | grupos, grupos nao cadastrados, mensagens e a imagem         |
 | `efetivos/coleta/actions.ts`                      | `salvarGrupo`, `definirGrupoOculto`, `baixarImagemDeNovo`    |
 | `src/db/schema/coleta-efetivos.ts`                | `grupos_efetivo` + `grupos_detectados` + `mensagens_efetivo` |
-| `src/app/(portal)/efetivos/grupos/**`             | cadastro dos grupos e as mensagens de cada um                |
+| `src/app/(portal)/efetivos/grupos/**`             | a lista (com a fila dos detectados) e um dia de cada grupo   |
 | `src/app/(portal)/efetivos/mensagens/[id]/imagem` | a imagem, `inline` e `no-store`                              |
 | `docs/efetivos/`                                  | prompt de extracao e casos de teste (fases 2 e 3)            |
 
@@ -1873,6 +1873,22 @@ Regras:
   e das correcoes nascem com o codigo que as usa.
 - **As telas sao da area `efetivos`**: a coleta e a primeira metade do
   lancamento, e nao um modulo a parte — sem area nova.
+- **A lista e a fila dos detectados no topo.** Grupo que mandou mensagem sem
+  estar cadastrado aparece numa faixa azul, com Cadastrar (abre o painel ja com
+  o ID e o nome da Z-API) e Ignorar (`definirGrupoOculto`); "N ignorados" os
+  traz de volta. "Cadastrar pelo ID…" fica no "⋯" da barra. Cada grupo
+  cadastrado diz as mensagens de hoje e a **leitura de hoje** (sem mensagens,
+  aguardando, lendo, erro, lida), tirada do status das mensagens do dia — o
+  mesmo que o job olha —, e nao de coluna. `?situacao=` (Coletando por padrao).
+- **A tela do grupo e um dia, sem abas** (`?dia=`, hoje por padrao, nunca
+  depois de hoje): as mensagens em linha do tempo a esquerda e a extracao do dia
+  a direita, porque a extracao le o dia inteiro e as duas sao o mesmo dia visto
+  de dois lados. Sem filtro de status nem paginacao: um dia de um grupo cabe
+  numa tela. Texto original e payload abrem no "⋯" da mensagem; as leituras
+  substituidas do dia ficam recolhidas embaixo da que vale.
+- **Cadastro e edicao num painel lateral** (`PainelDoGrupo`); o ID da Z-API so
+  se digita no "Cadastrar pelo ID…". Desativar e o "⋯" da tela do grupo, com
+  confirmacao: mensagem que chega com o grupo desativado nao e guardada.
 
 ### Extracao do efetivo com o Claude (fase 2)
 
@@ -1881,18 +1897,18 @@ o que ele entendeu como **relatorios a confirmar**: o posto, a data, quem esteve
 em que local, em que horario e com que excecao. Nada vira lancamento em
 `efetivos` sozinho — quem confirma e a revisao (fase 3).
 
-| Arquivo                                       | Papel                                                             |
-| --------------------------------------------- | ----------------------------------------------------------------- |
-| `efetivos/extracao/prompt.ts`                 | regras (system), catalogo numerado e blocos das mensagens (puro)  |
-| `efetivos/extracao/saida.ts`                  | schema da resposta e traducao numero -> uuid, com alertas (puro)  |
-| `efetivos/extracao/catalogo.ts`               | postos, locais, tipos de excecao e pessoas ativas, numerados      |
-| `efetivos/extracao/claude.ts`                 | a chamada a API do Claude (`server-only`)                         |
-| `efetivos/extracao/extrair.ts`                | o job: dias prontos, reserva, chamada e gravacao                  |
-| `efetivos/extracao/queries.ts`                | as extracoes do grupo para a tela                                 |
-| `efetivos/extracao/actions.ts`                | `extrairAgora`                                                    |
-| `src/db/schema/extracao-efetivos.ts`          | `extracoes_efetivo` + `relatorios_efetivo` + `efetivos_extraidos` |
-| `src/app/api/efetivos/extracao/route.ts`      | o job, chamado por cron com `Authorization: Bearer`               |
-| `src/app/(portal)/efetivos/grupos/[id]` (aba) | as extracoes do grupo e o "Extrair agora"                         |
+| Arquivo                                  | Papel                                                             |
+| ---------------------------------------- | ----------------------------------------------------------------- |
+| `efetivos/extracao/prompt.ts`            | regras (system), catalogo numerado e blocos das mensagens (puro)  |
+| `efetivos/extracao/saida.ts`             | schema da resposta e traducao numero -> uuid, com alertas (puro)  |
+| `efetivos/extracao/catalogo.ts`          | postos, locais, tipos de excecao e pessoas ativas, numerados      |
+| `efetivos/extracao/claude.ts`            | a chamada a API do Claude (`server-only`)                         |
+| `efetivos/extracao/extrair.ts`           | o job: dias prontos, reserva, chamada e gravacao                  |
+| `efetivos/extracao/queries.ts`           | as leituras de um dia do grupo (`listarExtracoesDoDia`)           |
+| `efetivos/extracao/actions.ts`           | `extrairAgora`                                                    |
+| `src/db/schema/extracao-efetivos.ts`     | `extracoes_efetivo` + `relatorios_efetivo` + `efetivos_extraidos` |
+| `src/app/api/efetivos/extracao/route.ts` | o job, chamado por cron com `Authorization: Bearer`               |
+| `src/app/(portal)/efetivos/grupos/[id]`  | a extracao do dia, ao lado das mensagens, e o "Extrair agora"     |
 
 Regras:
 
@@ -2856,3 +2872,4 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-15 | Situacao do posto fora de `atualizarPosto()`, no "⋯" da barra               | o bloco lateral salva campo a campo; um `ativo` que ele nao desenha chegaria ausente e desativaria o posto                                       |
 | 2026-12-15 | Eventos numa tela so: lista por natureza e painel lateral                   | catalogo de quinze siglas que se mexe pouco; tres telas com cartao e "Voltar" para editar uma cor e o mesmo gesto da lista                       |
 | 2026-12-15 | Locais e tipos lado a lado, editados no proprio nome                        | dois catalogos de um nome so; abas, cartoes e botoes em toda linha pesavam mais que o conteudo                                                   |
+| 2026-12-15 | Grupo de WhatsApp lido por dia: mensagens e extracao lado a lado            | a extracao le o dia inteiro do grupo; abas separavam o que se confere junto, e o filtro de status e a paginacao nao cabem num dia                |

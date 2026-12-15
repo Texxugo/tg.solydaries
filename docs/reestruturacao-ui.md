@@ -635,6 +635,7 @@ modal para cadastrar e editar. A tela do grupo (`/efetivos/grupos/[id]`) tinha
 duas abas — Mensagens, com filtro de dia e de status e paginação, e Extrações,
 com o histórico de leituras. Só que a extração lê **o dia inteiro do grupo**: as
 mensagens e o que o Claude entendeu delas são a mesma coisa vista de dois lados.
+**Implementada em 2026-12-15.**
 
 **Lista**
 

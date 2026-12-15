@@ -23,7 +23,7 @@ import type { AcaoState, GrupoState } from "./types";
  * webhook e nunca editadas pela tela — elas sao o registro do que chegou.
  */
 
-const FALHA_GENERICA = "Nao foi possivel concluir a operacao. Tente novamente.";
+const FALHA_GENERICA = "Não foi possível concluir a operação. Tente novamente.";
 
 /**
  * Cadastra ou edita um grupo monitorado. O cadastro tira o grupo da fila dos
@@ -99,14 +99,14 @@ export async function salvarGrupo(
     });
 
     if (!gravado) {
-      return { status: "error", mensagem: "O grupo nao existe mais. Recarregue a tela." };
+      return { status: "error", mensagem: "O grupo não existe mais. Recarregue a tela." };
     }
   } catch (erro) {
     if (ehViolacaoDeUnicidade(erro)) {
       return {
         status: "error",
         mensagem: "Confira os campos destacados.",
-        erros: { grupoId: ["Este grupo ja esta cadastrado"] },
+        erros: { grupoId: ["Este grupo já está cadastrado"] },
       };
     }
 
@@ -118,7 +118,11 @@ export async function salvarGrupo(
 
   return {
     status: "success",
-    mensagem: id ? `Grupo ${dados.nome} atualizado.` : `Grupo ${dados.nome} cadastrado.`,
+    mensagem: !id
+      ? `Grupo ${dados.nome} cadastrado.`
+      : dados.ativo
+        ? `Grupo ${dados.nome} salvo.`
+        : `Grupo ${dados.nome} desativado: as mensagens novas não são guardadas.`,
   };
 }
 
@@ -135,7 +139,7 @@ export async function definirGrupoOculto(
   });
 
   if (!resultado.success) {
-    return { status: "error", mensagem: "Grupo invalido." };
+    return { status: "error", mensagem: "Grupo inválido." };
   }
 
   const { grupoId, oculto } = resultado.data;
@@ -149,7 +153,7 @@ export async function definirGrupoOculto(
 
   refresh();
 
-  return { status: "success", mensagem: oculto ? "Grupo ocultado." : "Grupo de volta a lista." };
+  return { status: "success", mensagem: oculto ? "Grupo ignorado." : "Grupo de volta à fila." };
 }
 
 /**
@@ -165,7 +169,7 @@ export async function baixarImagemDeNovo(
   const id = idMensagemSchema.safeParse(formData.get("mensagemId"));
 
   if (!id.success) {
-    return { status: "error", mensagem: "Mensagem invalida." };
+    return { status: "error", mensagem: "Mensagem inválida." };
   }
 
   const resultado = await baixarImagemDaMensagem(id.data);
