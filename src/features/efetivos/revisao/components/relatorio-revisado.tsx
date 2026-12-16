@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/table";
 import { CONFIANCAS } from "@/features/efetivos/extracao/types";
 import type { RelatorioParaRevisar } from "@/features/efetivos/revisao/types";
+import { nomeParaExibir } from "@/lib/nome";
 
 /**
  * O relatorio ja revisado (ou substituido), so para consulta: o que a
@@ -18,30 +19,30 @@ export function RelatorioRevisado({ relatorio }: { relatorio: RelatorioParaRevis
   const confirmado = relatorio.status === "confirmado";
 
   return (
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 flex-1 space-y-6">
       {confirmado ? (
         <section className="space-y-2">
-          <h2 className="text-sm font-medium">Lancado</h2>
+          <h2 className="text-sm font-medium">Lançado</h2>
           {relatorio.lancados.length === 0 ? (
             <p className="text-muted-foreground text-sm">
-              Nenhum lancamento deste relatorio existe mais.
+              Nenhum lançamento deste relatório existe mais.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-xl border">
+            <div className="overflow-x-auto">
               <Table className="w-0 min-w-full">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Pessoa</TableHead>
                     <TableHead>Local</TableHead>
-                    <TableHead>Horario</TableHead>
-                    <TableHead>Excecao</TableHead>
+                    <TableHead>Horário</TableHead>
+                    <TableHead>Exceção</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {relatorio.lancados.map((lancamento) => (
                     <TableRow key={lancamento.id}>
                       <TableCell>
-                        {lancamento.nome}
+                        {nomeParaExibir(lancamento.nome)}
                         {lancamento.acrescentado ? (
                           <Badge variant="outline" className="ml-2">
                             Acrescentado
@@ -64,16 +65,16 @@ export function RelatorioRevisado({ relatorio }: { relatorio: RelatorioParaRevis
 
       <section className="space-y-2">
         <h2 className="text-sm font-medium">O que a leitura entendeu</h2>
-        <div className="overflow-x-auto rounded-xl border">
+        <div className="overflow-x-auto">
           <Table className="w-0 min-w-full">
             <TableHeader>
               <TableRow>
                 <TableHead>Pessoa</TableHead>
                 <TableHead>Local</TableHead>
-                <TableHead>Horario</TableHead>
+                <TableHead>Horário</TableHead>
                 <TableHead>Escala</TableHead>
-                <TableHead>Excecao</TableHead>
-                <TableHead>Confianca</TableHead>
+                <TableHead>Exceção</TableHead>
+                <TableHead>Confiança</TableHead>
                 {confirmado ? <TableHead /> : null}
               </TableRow>
             </TableHeader>
@@ -93,7 +94,7 @@ export function RelatorioRevisado({ relatorio }: { relatorio: RelatorioParaRevis
                   <TableCell>{linha.confianca ? CONFIANCAS[linha.confianca] : "—"}</TableCell>
                   {confirmado ? (
                     <TableCell className="text-muted-foreground whitespace-nowrap">
-                      {linha.lancado ? "Lancado" : "Nao lancado"}
+                      {linha.lancado ? "Lançado" : "Não lançado"}
                     </TableCell>
                   ) : null}
                 </TableRow>

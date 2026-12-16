@@ -2,52 +2,55 @@ import {
   ArrowLeftRight,
   CalendarClock,
   CalendarRange,
-  ClipboardCheck,
   CircleAlert,
+  ClipboardCheck,
+  ClipboardList,
   ClipboardPenLine,
+  FileUp,
   FileWarning,
+  Inbox,
   KeyRound,
-  LayoutList,
+  ListChecks,
   MapPin,
-  Tags,
-  UserCheck,
-  Timer,
+  MessagesSquare,
+  Scale,
+  Send,
   Table2,
+  Tags,
+  Timer,
+  UserCheck,
   Users,
-  Workflow,
   type LucideIcon,
 } from "lucide-react";
 
-import type { AreaPortal } from "@/db/schema";
-
-import type { ModuloPortal } from "./modulos";
+import type { IdDoItem } from "./itens";
 
 /**
- * Icone de cada modulo e de cada area. Fica separado dos catalogos porque
- * `areas.ts` e `modulos.ts` sao modulos puros — a DAL importa o primeiro e nao
- * deve arrastar componentes React junto.
+ * Icone de cada item do menu. Fica separado do catalogo porque `itens.ts` e
+ * modulo puro — o layout o importa e nao deve arrastar componentes React.
  *
- * Os `Record<...>` garantem que um modulo ou uma area nova nao passe
- * despercebido no typecheck.
+ * O `Record<IdDoItem, ...>` garante que um item novo nao passe sem icone.
  */
-export const iconesDeModulo: Record<ModuloPortal, LucideIcon> = {
-  gestao: LayoutList,
-  operacao: Workflow,
-};
-
-export const iconesDeArea: Record<AreaPortal, LucideIcon> = {
-  competencias: CalendarRange,
-  escalas: CalendarClock,
-  funcionarios: Users,
-  ponto: ClipboardCheck,
-  apontamentos: ClipboardPenLine,
-  postos: MapPin,
-  eventos: Tags,
+export const iconesDoItem: Record<IdDoItem, LucideIcon> = {
   efetivos: UserCheck,
-  preenchimento: Table2,
-  extras: Timer,
+  revisao: Inbox,
+  escala: Table2,
   movimentacoes: ArrowLeftRight,
   ocorrencias: FileWarning,
-  sinalizacoes: CircleAlert,
+  extras: Timer,
+  sinalizados: CircleAlert,
+  conferencia: ClipboardCheck,
+  pendencias: ListChecks,
+  envio: Send,
+  "importar-marcacoes": FileUp,
+  apontamentos: ClipboardPenLine,
+  regras: Scale,
+  funcionarios: Users,
+  postos: MapPin,
+  escalas: CalendarClock,
+  eventos: Tags,
+  locais: ClipboardList,
+  grupos: MessagesSquare,
+  competencias: CalendarRange,
   acessos: KeyRound,
 };

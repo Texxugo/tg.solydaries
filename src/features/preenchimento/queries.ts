@@ -623,13 +623,13 @@ export const listarDisponiveis = cache(async (): Promise<PessoaDisponivel[]> => 
 });
 
 /**
- * Quantas pessoas e quantos dias de realizado a competencia em vigor ja tem — o
- * resumo que a lista de postos mostra no cabecalho.
- *
- * Serve para responder "a escala deste periodo ja foi conferida?" sem abrir
- * posto por posto, que e a primeira pergunta de quem entra na tela.
+ * O mes preenchido de cada posto, ate ontem: quantos dias do realizado ja tem
+ * registro, contra pessoas escaladas x dias passados. Hoje fica de fora porque
+ * ainda esta acontecendo. Uma consulta so, agrupada por posto.
  */
-export async function resumoDaCompetencia(): Promise<{ pessoas: number; celulas: number } | null> {
+export async function progressoDosPostos(
+  hoje: string,
+): Promise<{ porPosto: Map<string, { preenchidos: number; total: number }>; dias: number } | null> {
   await connection();
 
   const vigor = await competenciaEmVigor();
@@ -638,16 +638,39 @@ export async function resumoDaCompetencia(): Promise<{ pessoas: number; celulas:
     return null;
   }
 
-  const [linha] = await db
+  const { id, dataInicio, dataFim } = vigor.competencia;
+  const ontem = diaAnterior(hoje);
+  const ate = ontem < dataFim ? ontem : dataFim;
+  const dias = ate < dataInicio ? 0 : diasDoPeriodo(dataInicio, ate).length;
+
+  const linhas = await db
     .select({
+      postoId: funcoesPosto.postoId,
       pessoas: sql<number>`cast(count(distinct ${preenchimentoLinhas.id}) as int)`,
-      celulas: sql<number>`cast(count(${preenchimentoDias.id}) as int)`,
+      preenchidos: sql<number>`cast(count(${preenchimentoDias.id}) as int)`,
     })
     .from(preenchimentoLinhas)
-    .leftJoin(preenchimentoDias, eq(preenchimentoDias.linhaId, preenchimentoLinhas.id))
-    .where(eq(preenchimentoLinhas.competenciaId, vigor.competencia.id));
+    .innerJoin(funcoesPosto, eq(funcoesPosto.id, preenchimentoLinhas.funcaoId))
+    .leftJoin(
+      preenchimentoDias,
+      and(
+        eq(preenchimentoDias.linhaId, preenchimentoLinhas.id),
+        gte(preenchimentoDias.data, dataInicio),
+        lte(preenchimentoDias.data, ate),
+      ),
+    )
+    .where(eq(preenchimentoLinhas.competenciaId, id))
+    .groupBy(funcoesPosto.postoId);
 
-  return linha ?? { pessoas: 0, celulas: 0 };
+  return {
+    dias,
+    porPosto: new Map(
+      linhas.map((linha) => [
+        linha.postoId,
+        { preenchidos: linha.preenchidos, total: linha.pessoas * dias },
+      ]),
+    ),
+  };
 }
 
 /**

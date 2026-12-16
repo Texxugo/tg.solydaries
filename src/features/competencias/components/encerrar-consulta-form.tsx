@@ -8,8 +8,14 @@ import { Button } from "@/components/ui/button";
 import { encerrarConsulta } from "@/features/competencias/actions";
 import { estadoInicialConsulta } from "@/features/competencias/types";
 
-/** Encerra a consulta: a sessao volta a trabalhar na competencia aberta. */
-export function EncerrarConsultaForm({ competenciaId }: { competenciaId: string }) {
+/** Desliga a consulta: o usuario volta a trabalhar na competencia aberta. */
+export function EncerrarConsultaForm({
+  competenciaId,
+  rotulo,
+}: {
+  competenciaId: string;
+  rotulo: string;
+}) {
   const [estado, formAction, pendente] = useActionState(encerrarConsulta, estadoInicialConsulta);
 
   useEffect(() => {
@@ -21,9 +27,9 @@ export function EncerrarConsultaForm({ competenciaId }: { competenciaId: string 
   return (
     <form action={formAction}>
       <input type="hidden" name="competenciaId" value={competenciaId} />
-      <Button type="submit" variant="outline" size="sm" disabled={pendente}>
+      <Button type="submit" variant="ghost" size="sm" disabled={pendente}>
         {pendente ? <LoaderCircle className="animate-spin" /> : <LogOut aria-hidden />}
-        {pendente ? "Encerrando..." : "Voltar a competencia ativa"}
+        {pendente ? "Voltando…" : rotulo}
       </Button>
     </form>
   );

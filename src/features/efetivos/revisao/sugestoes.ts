@@ -35,19 +35,30 @@ function palavras(nome: string) {
  * primeiro nome sozinho e palpite.
  */
 export function casarPorNome<T extends { nome: string }>(texto: string | null, candidatos: T[]) {
+  const encontrados = candidatosPorNome(texto, candidatos);
+
+  return encontrados.length === 1 ? encontrados[0] : null;
+}
+
+/**
+ * Todos os candidatos que o criterio de `casarPorNome()` aceita. Com mais de
+ * um, a tela diz quantos sao ("2 possiveis") em vez de escolher.
+ */
+export function candidatosPorNome<T extends { nome: string }>(
+  texto: string | null,
+  candidatos: T[],
+) {
   const procuradas = palavras(texto ?? "");
 
   if (procuradas.length < 2) {
-    return null;
+    return [];
   }
 
-  const encontrados = candidatos.filter((candidato) => {
+  return candidatos.filter((candidato) => {
     const dele = palavras(candidato.nome);
 
     return dele[0] === procuradas[0] && procuradas.every((palavra) => dele.includes(palavra));
   });
-
-  return encontrados.length === 1 ? encontrados[0] : null;
 }
 
 /**

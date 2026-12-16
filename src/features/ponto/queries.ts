@@ -2,9 +2,10 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import { and, asc, count, desc, eq, gte, inArray, isNull, lte, max, min, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, lte, max, min, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { connection } from "next/server";
+import { cache } from "react";
 
 import { db } from "@/db";
 import {
@@ -50,7 +51,6 @@ import {
   tipoDoConsolidado,
   type DestinoDaMensagem,
 } from "./contato";
-import { sugerirEscalas, type EscalaCandidata } from "./inferencia";
 import { modeloConsolidado, modeloDaMensagem, modeloParaResponsavel } from "./mensagens";
 import { idFuncionarioSchema } from "./schema";
 import { tratativaEncerrada } from "./tratativas";
@@ -69,13 +69,11 @@ import {
   type OcorrenciaDetalhada,
   type PaginaDaConferencia,
   type PaginaDePendencias,
-  type PaginaDeSugestoes,
   type PaginaDosResponsaveis,
   type ResponsavelComPendencias,
   type ResumoDaConferencia,
   type ResumoDasOcorrencias,
   type StatusDaApuracao,
-  SEM_SUGESTOES,
 } from "./types";
 
 /**
@@ -944,7 +942,7 @@ type LeituraDasOcorrencias = {
  * montagens divergiriam, e o consolidado diria "5 pendencias" com o painel
  * mostrando seis.
  */
-async function lerOcorrencias(): Promise<LeituraDasOcorrencias> {
+async function lerOcorrenciasDaRequisicao(): Promise<LeituraDasOcorrencias> {
   await connection();
 
   const vigor = await competenciaEmVigor();
@@ -1018,6 +1016,13 @@ async function lerOcorrencias(): Promise<LeituraDasOcorrencias> {
 
   return { competencia, janela, itens };
 }
+
+/**
+ * Memoizada por requisicao: o Inicio le o painel de pendencias **e** os
+ * responsaveis, e a apuracao da competencia inteira e a leitura cara do portal
+ * — feita uma vez, serve as duas.
+ */
+const lerOcorrencias = cache(lerOcorrenciasDaRequisicao);
 
 export async function listarPendencias(filtros: FiltrosDeOcorrencias): Promise<PaginaDePendencias> {
   const { competencia, janela, itens } = await lerOcorrencias();
@@ -1377,117 +1382,3 @@ export async function obterOcorrencia(
   };
 }
 
-/* -------------------------------------------------------------------------- */
-/* Escalas sugeridas pelo ponto                                               */
-/* -------------------------------------------------------------------------- */
-
-/**
- * A escala que o ponto sugere para quem esta sem uma.
- *
- * A leitura e a mesma da conferencia — batidas da competencia contra o
- * catalogo —, so que ao contrario: la a escala e conhecida e se procura a
- * divergencia; aqui a divergencia e o criterio e se procura a escala.
- *
- * Sem janela apurada nao ha o que sugerir: "ninguem bateu ponto" e "ninguem
- * importou o arquivo" continuam sendo coisas diferentes.
- */
-export async function sugerirEscalasDoPonto(): Promise<PaginaDeSugestoes> {
-  await connection();
-
-  const vigor = await competenciaEmVigor();
-
-  if (!vigor) {
-    return SEM_SUGESTOES;
-  }
-
-  const competencia = vigor.competencia;
-  const janela = await janelaApurada(competencia);
-
-  if (!janela) {
-    return { ...SEM_SUGESTOES, competencia };
-  }
-
-  const [pendentes, catalogo, batidas] = await Promise.all([
-    db
-      .select({
-        id: funcionarios.id,
-        nome: funcionarios.nome,
-        matricula: funcionarios.matricula,
-        cargo: funcionarios.cargo,
-        empresaId: funcionarios.empresaId,
-        empresaNome: empresas.nome,
-      })
-      .from(funcionarios)
-      .innerJoin(empresas, eq(empresas.id, funcionarios.empresaId))
-      .where(and(eq(funcionarios.ativo, true), isNull(funcionarios.escalaId)))
-      .orderBy(asc(funcionarios.nome)),
-    db
-      .select({
-        id: escalas.id,
-        nome: escalas.nome,
-        diasCiclo: escalas.diasCiclo,
-        folgas: folgasDaEscala,
-        entrada: escalas.entrada,
-        saida: escalas.saida,
-        marcacoesEsperadas: escalas.marcacoesEsperadas,
-      })
-      .from(escalas)
-      .where(eq(escalas.ativa, true))
-      .orderBy(asc(escalas.nome)),
-    batidasDaCompetencia(competencia),
-  ]);
-
-  const candidatas: EscalaCandidata[] = catalogo.map((escala) => ({
-    ...escala,
-    // O `time` do Postgres volta como `HH:MM:SS`; a inferencia le `HH:MM`.
-    entrada: formatarHora(escala.entrada),
-    saida: formatarHora(escala.saida),
-  }));
-
-  // So a vespera (dia da competencia passada) nao faz de ninguem "com ponto".
-  const comPonto = pendentes.filter((pessoa) =>
-    [...(batidas.get(pessoa.id)?.keys() ?? [])].some((data) => data >= competencia.dataInicio),
-  );
-
-  const { sugestoes, semSugestao } = sugerirEscalas({
-    pontos: comPonto.map((pessoa) => ({
-      funcionarioId: pessoa.id,
-      batidasPorData: batidas.get(pessoa.id)!,
-    })),
-    escalas: candidatas,
-    janela: { inicio: janela.inicio, fim: janela.fim },
-  });
-
-  const porId = new Map(pendentes.map((pessoa) => [pessoa.id, pessoa]));
-  const dados = (funcionarioId: string) => {
-    const pessoa = porId.get(funcionarioId)!;
-
-    return {
-      nome: pessoa.nome,
-      matricula: pessoa.matricula,
-      cargo: pessoa.cargo,
-      empresaId: pessoa.empresaId,
-      empresaNome: pessoa.empresaNome,
-    };
-  };
-
-  return {
-    competencia,
-    janela,
-    // Confiavel primeiro, e dentro de cada bloco quem tem mais acerto: quem
-    // confere comeca pela lista que so precisa de um olhar.
-    sugestoes: sugestoes
-      .map((sugestao) => ({ ...sugestao, ...dados(sugestao.funcionarioId) }))
-      .sort(
-        (a, b) =>
-          Number(b.confiavel) - Number(a.confiavel) ||
-          b.percentual - a.percentual ||
-          a.nome.localeCompare(b.nome),
-      ),
-    semSugestao: semSugestao
-      .map((pessoa) => ({ ...pessoa, ...dados(pessoa.funcionarioId) }))
-      .sort((a, b) => a.nome.localeCompare(b.nome)),
-    semPonto: pendentes.length - comPonto.length,
-    totalSemEscala: pendentes.length,
-  };
-}

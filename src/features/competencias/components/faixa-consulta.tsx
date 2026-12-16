@@ -1,34 +1,42 @@
 import { History } from "lucide-react";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { formatarPeriodo, nomeDaCompetencia } from "@/features/competencias/periodo";
+import { FUSO_DO_PORTAL, nomeDaCompetencia } from "@/features/competencias/periodo";
+import { competenciaAberta } from "@/features/competencias/queries";
 import type { CompetenciaEmVigor } from "@/features/competencias/types";
 
 import { EncerrarConsultaForm } from "./encerrar-consulta-form";
 
+const formatador = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short",
+  timeZone: FUSO_DO_PORTAL,
+});
+
 /**
- * Faixa fixa no topo enquanto a sessao trabalha numa competencia encerrada.
- * O portal inteiro esta em outro periodo — o que se grava vai para ele —, entao
- * o aviso e a saida precisam estar sempre a mao, em qualquer tela.
+ * Faixa abaixo da barra do topo enquanto uma competencia encerrada esta em
+ * vigor para este usuario. O portal inteiro esta em outro periodo — o que se
+ * grava vai para ele —, entao o aviso e a volta precisam estar em toda tela.
  */
-export function FaixaConsulta({ vigor }: { vigor: CompetenciaEmVigor }) {
+export async function FaixaConsulta({ vigor }: { vigor: CompetenciaEmVigor }) {
   const { competencia } = vigor;
+  const aberta = await competenciaAberta();
 
   return (
-    <div className="border-b px-4 py-3">
-      <Alert>
-        <History aria-hidden />
-        <AlertTitle>
-          Trabalhando na competencia de {nomeDaCompetencia(competencia.dataFim)}
-        </AlertTitle>
-        <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-          <span>
-            {formatarPeriodo(competencia.dataInicio, competencia.dataFim)}. O que for lancado agora
-            entra nesta competencia. Para as outras pessoas o portal continua na competencia ativa.
+    <div className="border-aviso/30 bg-aviso/10 text-foreground flex shrink-0 items-center gap-2 border-b px-4 py-1">
+      <History className="text-aviso size-4 shrink-0" aria-hidden />
+      <span className="flex-1">
+        Trabalhando em{" "}
+        <strong className="font-semibold">{nomeDaCompetencia(competencia.dataFim)}</strong>
+        {competencia.encerradaEm ? (
+          <span className="text-muted-foreground">
+            , encerrada em {formatador.format(competencia.encerradaEm)}
           </span>
-          <EncerrarConsultaForm competenciaId={competencia.id} />
-        </AlertDescription>
-      </Alert>
+        ) : null}
+        . O que for lançado agora entra nela.
+      </span>
+      <EncerrarConsultaForm
+        competenciaId={competencia.id}
+        rotulo={aberta ? `Voltar para ${nomeDaCompetencia(aberta.dataFim)}` : "Voltar"}
+      />
     </div>
   );
 }

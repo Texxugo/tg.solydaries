@@ -2,12 +2,7 @@ import { z } from "zod";
 
 import { ehDataValida } from "@/features/competencias/periodo";
 
-import {
-  IDS_STATUS_DA_MENSAGEM,
-  NOME_MAXIMO_DO_GRUPO,
-  OBSERVACOES_MAXIMAS,
-  type FiltrosDeMensagens,
-} from "./types";
+import { NOME_MAXIMO_DO_GRUPO, OBSERVACOES_MAXIMAS, SITUACOES_DOS_GRUPOS } from "./types";
 
 /**
  * O id do grupo como a Z-API o manda em `phone`: digitos e hifens, com o
@@ -34,10 +29,10 @@ export const salvarGrupoSchema = z.object({
     .string()
     .trim()
     .min(1, "Informe o nome do grupo")
-    .max(NOME_MAXIMO_DO_GRUPO, `Ate ${NOME_MAXIMO_DO_GRUPO} caracteres`),
+    .max(NOME_MAXIMO_DO_GRUPO, `Até ${NOME_MAXIMO_DO_GRUPO} caracteres`),
   postoId: z.union([z.uuid(), z.literal("")]).transform((valor) => valor || null),
   ativo: z.boolean(),
-  observacoesExtracao: textoOpcional(OBSERVACOES_MAXIMAS, `Ate ${OBSERVACOES_MAXIMAS} caracteres`),
+  observacoesExtracao: textoOpcional(OBSERVACOES_MAXIMAS, `Até ${OBSERVACOES_MAXIMAS} caracteres`),
 });
 
 export const ocultarGrupoSchema = z.object({
@@ -47,12 +42,7 @@ export const ocultarGrupoSchema = z.object({
 
 export const idMensagemSchema = z.uuid();
 
-/**
- * Os filtros da lista de mensagens, lidos da URL. Um `catch` por campo, como nos
- * extras: filtro torto e "sem esse filtro", e um recusado nao derruba os outros.
- */
-export const filtrosMensagensSchema = z.object({
-  data: z.string().refine(ehDataValida).nullable().catch(null),
-  status: z.enum(IDS_STATUS_DA_MENSAGEM).nullable().catch(null),
-  pagina: z.coerce.number().int().min(1).catch(1),
-}) satisfies z.ZodType<FiltrosDeMensagens>;
+/** O `?dia=` da tela do grupo: data torta e "hoje", e nao tela de erro. */
+export const diaDoGrupoSchema = z.string().refine(ehDataValida).nullable().catch(null);
+
+export const situacaoGruposSchema = z.enum(SITUACOES_DOS_GRUPOS).catch("coletando");

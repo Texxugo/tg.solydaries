@@ -59,7 +59,7 @@ import {
  * constantes da feature ficam em `types.ts`.
  */
 
-const FALHA_GENERICA = "Nao foi possivel concluir a operacao. Tente novamente.";
+const FALHA_GENERICA = "Não foi possível concluir a operação. Tente novamente.";
 
 function lerValores(formData: FormData) {
   return {
@@ -105,7 +105,7 @@ export async function salvarLocal(
     }
   } catch (erro) {
     if (ehViolacaoDeUnicidade(erro)) {
-      return recusa(valores, { nome: ["Ja existe um local com este nome"] });
+      return recusa(valores, { nome: ["Já existe um local com este nome"] });
     }
 
     console.error("Falha ao salvar local", erro);
@@ -149,7 +149,7 @@ export async function salvarTipoDeExcecao(
     }
   } catch (erro) {
     if (ehViolacaoDeUnicidade(erro)) {
-      return recusa(valores, { nome: ["Ja existe um tipo com este nome"] });
+      return recusa(valores, { nome: ["Já existe um tipo com este nome"] });
     }
 
     console.error("Falha ao salvar tipo de excecao", erro);
@@ -178,7 +178,7 @@ async function definirSituacao(tabela: typeof locais | typeof efetivoTipos, form
   });
 
   if (!resultado.success) {
-    return { status: "error", mensagem: "Cadastro invalido.", versao: Date.now() } as const;
+    return { status: "error", mensagem: "Cadastro inválido.", versao: Date.now() } as const;
   }
 
   const { id, ativo } = resultado.data;
@@ -297,7 +297,7 @@ export async function salvarLancamento(
       .where(eq(efetivos.id, id));
 
     if (!linha) {
-      return { status: "error", mensagem: "Este lancamento nao existe mais.", versao: Date.now() };
+      return { status: "error", mensagem: "Este lançamento não existe mais.", versao: Date.now() };
     }
 
     anterior = {
@@ -317,15 +317,15 @@ export async function salvarLancamento(
   ]);
 
   if (!postoOk) {
-    return recusaDoLancamento("postoId", "Posto nao encontrado ou inativo");
+    return recusaDoLancamento("postoId", "Posto não encontrado ou inativo");
   }
 
   if (!localOk) {
-    return recusaDoLancamento("localId", "Local nao encontrado ou inativo");
+    return recusaDoLancamento("localId", "Local não encontrado ou inativo");
   }
 
   if (!pessoaOk) {
-    return recusaDoLancamento("pessoa", "Pessoa nao encontrada ou inativa");
+    return recusaDoLancamento("pessoa", "Pessoa não encontrada ou inativa");
   }
 
   // --- a excecao -----------------------------------------------------------
@@ -379,7 +379,7 @@ export async function salvarLancamento(
     if (conflitos.length > 0) {
       return {
         status: "error",
-        mensagem: "Conflito de horario.",
+        mensagem: "Conflito de horário.",
         conflitos,
         versao: Date.now(),
       };
@@ -399,7 +399,7 @@ export async function salvarLancamento(
     if (ehViolacaoDeUnicidade(erro)) {
       return recusaDoLancamento(
         "pessoa",
-        "Esta pessoa ja esta lancada neste posto, neste dia, com a mesma entrada",
+        "Esta pessoa já está lançada neste posto, neste dia, com a mesma entrada",
       );
     }
 
@@ -419,7 +419,7 @@ export async function salvarLancamento(
   return {
     status: "success",
     mensagem:
-      (id ? "Lancamento atualizado." : "Lancamento adicionado.") + (escala ? ` ${escala}` : ""),
+      (id ? "Lançamento atualizado." : "Lançamento adicionado.") + (escala ? ` ${escala}` : ""),
     versao: Date.now(),
   };
 }
@@ -438,7 +438,7 @@ export async function excluirLancamento(
   const resultado = idLancamentoSchema.safeParse(String(formData.get("id") ?? ""));
 
   if (!resultado.success) {
-    return { status: "error", mensagem: "Lancamento invalido.", versao: Date.now() };
+    return { status: "error", mensagem: "Lançamento inválido.", versao: Date.now() };
   }
 
   try {
@@ -450,7 +450,7 @@ export async function excluirLancamento(
 
   refresh();
 
-  return { status: "success", mensagem: "Lancamento excluido.", versao: Date.now() };
+  return { status: "success", mensagem: "Lançamento excluído.", versao: Date.now() };
 }
 
 /**
@@ -468,7 +468,7 @@ export async function cadastrarFreelancerDoEfetivo(nome: string): Promise<Freela
   const resultado = nomeFreelancerSchema.safeParse(nome);
 
   if (!resultado.success) {
-    return { ok: false, mensagem: resultado.error.issues[0]?.message ?? "Nome invalido" };
+    return { ok: false, mensagem: resultado.error.issues[0]?.message ?? "Nome inválido" };
   }
 
   const limpo = resultado.data;
@@ -481,7 +481,7 @@ export async function cadastrarFreelancerDoEfetivo(nome: string): Promise<Freela
 
     if (existente) {
       if (!existente.ativo) {
-        return { ok: false, mensagem: `O freelancer ${existente.nome} esta desativado.` };
+        return { ok: false, mensagem: `O freelancer ${existente.nome} está desativado.` };
       }
 
       return {
@@ -538,7 +538,7 @@ export async function confirmarRascunho(
   if (!resultado.success) {
     return {
       status: "error",
-      mensagem: resultado.error.issues[0]?.message ?? "Rascunho invalido.",
+      mensagem: resultado.error.issues[0]?.message ?? "Rascunho inválido.",
       versao: Date.now(),
     };
   }
@@ -546,7 +546,7 @@ export async function confirmarRascunho(
   const { data, postoId } = resultado.data;
 
   if (!(await cadastroValido(postos, postoId, false))) {
-    return { status: "error", mensagem: "Posto nao encontrado ou inativo.", versao: Date.now() };
+    return { status: "error", mensagem: "Posto não encontrado ou inativo.", versao: Date.now() };
   }
 
   const { pessoaAtiva, localAtivo } = await ativosDoLote(resultado.data.itens);
@@ -572,7 +572,7 @@ export async function confirmarRascunho(
     );
 
     if (conflitos.length > 0) {
-      return { status: "error", mensagem: "Conflito de horario.", conflitos, versao: Date.now() };
+      return { status: "error", mensagem: "Conflito de horário.", conflitos, versao: Date.now() };
     }
   }
 

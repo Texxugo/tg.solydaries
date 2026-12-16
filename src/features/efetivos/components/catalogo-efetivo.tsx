@@ -1,22 +1,19 @@
 "use client";
 
-import { Check, LoaderCircle, Pencil, Plus, X } from "lucide-react";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { LoaderCircle, MoreHorizontal, Plus, X } from "lucide-react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { Badge } from "@/components/ui/badge";
+import { Tecla } from "@/components/tecla";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import type { EfetivoComportamento } from "@/db/schema";
 import {
   definirSituacaoLocal,
   definirSituacaoTipo,
@@ -31,18 +28,19 @@ import {
   type CatalogoState,
   type ItemDoCatalogo,
 } from "@/features/efetivos/types";
+import { cn } from "@/lib/utils";
 
 /**
- * As actions de cada cadastro. Referencias de modulo, e nao props: Server
- * Action passada de um Server Component funcionaria, mas o par fica mais claro
- * aqui, ao lado de quem o usa.
+ * As actions e os textos de cada cadastro. Referencias de modulo, e nao props:
+ * o par fica mais claro aqui, ao lado de quem o usa.
  */
 const ACOES: Record<
   Catalogo,
   {
     salvar: (estado: CatalogoState, formData: FormData) => Promise<CatalogoState>;
     situacao: (estado: CatalogoState, formData: FormData) => Promise<CatalogoState>;
-    rotuloDoCampo: string;
+    titulo: string;
+    novo: string;
     exemplo: string;
     vazio: string;
   }
@@ -50,16 +48,18 @@ const ACOES: Record<
   locais: {
     salvar: salvarLocal,
     situacao: definirSituacaoLocal,
-    rotuloDoCampo: "Novo local",
-    exemplo: "Ex.: Garagem",
-    vazio: "Nenhum local cadastrado.",
+    titulo: "Locais",
+    novo: "Novo local",
+    exemplo: "Garagem",
+    vazio: "Nenhum local ativo.",
   },
   tipos: {
     salvar: salvarTipoDeExcecao,
     situacao: definirSituacaoTipo,
-    rotuloDoCampo: "Novo tipo",
-    exemplo: "Ex.: Treinamento",
-    vazio: "Nenhum tipo de excecao cadastrado.",
+    titulo: "Tipos de exceção",
+    novo: "Novo tipo",
+    exemplo: "Treinamento",
+    vazio: "Nenhum tipo ativo.",
   },
 };
 
@@ -79,7 +79,11 @@ function useAvisos(estado: CatalogoState, aoSalvar?: () => void) {
   }, [estado]);
 }
 
-/** Lista e cadastro de um dos dois catalogos (locais ou tipos de excecao). */
+/**
+ * Um dos dois catalogos (locais ou tipos de excecao): a lista dos ativos, a
+ * inclusao no pe e os inativos escondidos atras de "N inativos". Um nome so
+ * nao pede painel lateral: editar e clicar no nome, incluir e a faixa no pe.
+ */
 export function CatalogoEfetivo({
   catalogo,
   itens,
@@ -87,109 +91,77 @@ export function CatalogoEfetivo({
   catalogo: Catalogo;
   itens: ItemDoCatalogo[];
 }) {
-  const comComportamento = catalogo === "tipos";
+  const { titulo, novo, vazio } = ACOES[catalogo];
+  const [incluindo, setIncluindo] = useState(false);
+  const [comInativos, setComInativos] = useState(false);
+
+  const ativos = itens.filter((item) => item.ativo);
+  const inativos = itens.filter((item) => !item.ativo);
 
   return (
-    <div className="space-y-6">
-      <NovoItem catalogo={catalogo} />
+    <section className="min-w-0 flex-1" aria-label={titulo}>
+      <header className="flex items-baseline gap-2 border-b pb-2">
+        <h2 className="font-medium">{titulo}</h2>
+        <span className="text-muted-foreground tabular-nums">{ativos.length}</span>
+      </header>
 
-      {itens.length === 0 ? (
-        <p className="text-muted-foreground py-6 text-center text-sm">{ACOES[catalogo].vazio}</p>
+      {ativos.length === 0 ? (
+        <p className="text-muted-foreground border-b px-2 py-3">{vazio}</p>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Nome</TableHead>
-              {comComportamento ? <TableHead>Comportamento</TableHead> : null}
-              <TableHead>Situacao</TableHead>
-              <TableHead className="sr-only">Acoes</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {itens.map((item) => (
-              <LinhaDoCatalogo
-                key={`${item.id}-${item.nome}-${item.ativo}`}
-                catalogo={catalogo}
-                item={item}
-              />
-            ))}
-          </TableBody>
-        </Table>
+        <ul className="divide-y border-b">
+          {ativos.map((item) => (
+            <LinhaDoCatalogo key={`${item.id}-${item.nome}`} catalogo={catalogo} item={item} />
+          ))}
+        </ul>
       )}
-    </div>
+
+      {incluindo ? (
+        <NovoItem catalogo={catalogo} aoFechar={() => setIncluindo(false)} />
+      ) : (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground mt-1"
+          onClick={() => setIncluindo(true)}
+        >
+          <Plus aria-hidden />
+          {novo}
+        </Button>
+      )}
+
+      {inativos.length > 0 ? (
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() => setComInativos((atual) => !atual)}
+            aria-expanded={comInativos}
+            className="text-muted-foreground hover:text-foreground px-2 text-xs"
+          >
+            {comInativos
+              ? "Esconder inativos"
+              : `${inativos.length} inativo${inativos.length === 1 ? "" : "s"}`}
+          </button>
+
+          {comInativos ? (
+            <ul className="mt-1 divide-y border-y">
+              {inativos.map((item) => (
+                <LinhaInativa key={item.id} catalogo={catalogo} item={item} />
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
-function NovoItem({ catalogo }: { catalogo: Catalogo }) {
-  const { salvar, rotuloDoCampo, exemplo } = ACOES[catalogo];
-  const [estado, formAction, pendente] = useActionState(salvar, estadoInicialCatalogo);
-  const campo = useRef<HTMLInputElement>(null);
-  const comComportamento = catalogo === "tipos";
-
-  // Depois de cadastrar, o foco volta ao nome: cadastrar varios seguidos e so
-  // digitar e dar Enter.
-  useAvisos(estado, () => campo.current?.focus());
-
-  const recusado = estado.status === "error" ? estado.valores : undefined;
-
-  return (
-    <form action={formAction} className="space-y-1.5">
-      {/* Os erros ficam abaixo da linha inteira, e nao de cada campo: dentro do
-          campo eles empurravam o botao para fora do alinhamento. */}
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-48 flex-1 space-y-1.5">
-          <Label htmlFor={`novo-${catalogo}`}>{rotuloDoCampo}</Label>
-          <Input
-            key={`nome-${estado.versao ?? 0}`}
-            ref={campo}
-            id={`novo-${catalogo}`}
-            name="nome"
-            placeholder={exemplo}
-            defaultValue={recusado?.nome ?? ""}
-            aria-invalid={Boolean(estado.erros?.nome)}
-            autoComplete="off"
-            required
-          />
-        </div>
-
-        {comComportamento ? (
-          <div className="min-w-56 space-y-1.5">
-            <Label htmlFor="novo-comportamento">Comportamento</Label>
-            <NativeSelect
-              key={`comportamento-${estado.versao ?? 0}`}
-              id="novo-comportamento"
-              name="comportamento"
-              defaultValue={recusado?.comportamento ?? ""}
-              aria-invalid={Boolean(estado.erros?.comportamento)}
-              required
-            >
-              <option value="" disabled>
-                Escolha...
-              </option>
-              {IDS_COMPORTAMENTOS.map((id) => (
-                <option key={id} value={id}>
-                  {COMPORTAMENTOS[id].rotulo} — {COMPORTAMENTOS[id].descricao}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-        ) : null}
-
-        <Button type="submit" disabled={pendente}>
-          {pendente ? <LoaderCircle className="animate-spin" /> : <Plus aria-hidden />}
-          Adicionar
-        </Button>
-      </div>
-
-      {[...(estado.erros?.nome ?? []), ...(estado.erros?.comportamento ?? [])]
-        .slice(0, 2)
-        .map((erro) => (
-          <p key={erro} role="alert" className="text-destructive text-sm">
-            {erro}
-          </p>
-        ))}
-    </form>
-  );
+/** O que a linha diz do tipo: o comportamento, em cinza ao lado do nome. */
+function Comportamento({ item }: { item: ItemDoCatalogo }) {
+  return item.comportamento ? (
+    <span className="text-muted-foreground shrink-0 truncate">
+      {COMPORTAMENTOS[item.comportamento].rotulo}
+    </span>
+  ) : null;
 }
 
 function LinhaDoCatalogo({ catalogo, item }: { catalogo: Catalogo; item: ItemDoCatalogo }) {
@@ -201,82 +173,205 @@ function LinhaDoCatalogo({ catalogo, item }: { catalogo: Catalogo; item: ItemDoC
   useAvisos(estadoNome, () => setEditando(false));
   useAvisos(estadoSituacao);
 
-  const comComportamento = catalogo === "tipos";
+  function desativar() {
+    const dados = new FormData();
+    dados.set("id", item.id);
+    dados.set("ativo", "false");
+    startTransition(() => mudarSituacao(dados));
+  }
+
+  if (editando) {
+    return (
+      <li className="px-2 py-1.5">
+        <form action={salvarNome} className="flex items-center gap-2">
+          <input type="hidden" name="id" value={item.id} />
+          <Input
+            key={`nome-${estadoNome.versao ?? 0}`}
+            name="nome"
+            aria-label="Nome"
+            defaultValue={estadoNome.valores?.nome ?? item.nome}
+            aria-invalid={Boolean(estadoNome.erros?.nome)}
+            className="h-7 min-w-0 flex-1"
+            autoComplete="off"
+            autoFocus
+            onFocus={(campo) => campo.currentTarget.select()}
+            required
+            onKeyDown={(tecla) => {
+              if (tecla.key === "Escape") {
+                tecla.preventDefault();
+                setEditando(false);
+              }
+            }}
+          />
+          {salvandoNome ? (
+            <LoaderCircle className="text-muted-foreground size-4 animate-spin" aria-hidden />
+          ) : null}
+          <Comportamento item={item} />
+        </form>
+        <p
+          className={cn(
+            "mt-1 flex items-center gap-1 text-xs",
+            estadoNome.erros?.nome ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {estadoNome.erros?.nome ? (
+            estadoNome.erros.nome[0]
+          ) : (
+            <>
+              <Tecla>Enter</Tecla> grava · <Tecla>Esc</Tecla> cancela
+            </>
+          )}
+        </p>
+      </li>
+    );
+  }
 
   return (
-    <TableRow className={item.ativo ? undefined : "text-muted-foreground"}>
-      <TableCell>
-        {editando ? (
-          <form action={salvarNome} className="flex items-center gap-2">
-            <input type="hidden" name="id" value={item.id} />
-            <Input
-              key={`nome-${estadoNome.versao ?? 0}`}
-              name="nome"
-              aria-label="Nome"
-              defaultValue={estadoNome.valores?.nome ?? item.nome}
-              aria-invalid={Boolean(estadoNome.erros?.nome)}
-              className="h-7 max-w-64"
-              autoComplete="off"
-              autoFocus
-              required
-              onKeyDown={(evento) => {
-                if (evento.key === "Escape") {
-                  setEditando(false);
-                }
-              }}
-            />
-            <Button type="submit" size="icon-sm" disabled={salvandoNome} aria-label="Salvar">
-              {salvandoNome ? <LoaderCircle className="animate-spin" /> : <Check />}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Cancelar"
-              onClick={() => setEditando(false)}
-            >
-              <X />
-            </Button>
-            {estadoNome.erros?.nome ? (
-              <span className="text-destructive text-sm">{estadoNome.erros.nome[0]}</span>
-            ) : null}
-          </form>
-        ) : (
-          <span className="font-medium">{item.nome}</span>
-        )}
-      </TableCell>
+    <li className="group hover:bg-muted/40 flex h-9 items-center gap-2 px-2">
+      <button
+        type="button"
+        onClick={() => setEditando(true)}
+        title="Clique para renomear"
+        className="min-w-0 truncate text-left font-medium hover:underline"
+      >
+        {item.nome}
+      </button>
+      <Comportamento item={item} />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Mais ações de ${item.nome}`}
+            disabled={mudando}
+            className="ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+          >
+            {mudando ? <LoaderCircle className="animate-spin" /> : <MoreHorizontal aria-hidden />}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem variant="destructive" onSelect={desativar}>
+            Desativar
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  );
+}
+
+function LinhaInativa({ catalogo, item }: { catalogo: Catalogo; item: ItemDoCatalogo }) {
+  const [estado, mudarSituacao, mudando] = useActionState(
+    ACOES[catalogo].situacao,
+    estadoInicialCatalogo,
+  );
+
+  useAvisos(estado);
+
+  return (
+    <li className="text-muted-foreground flex h-9 items-center gap-2 px-2">
+      <span className="min-w-0 truncate">{item.nome}</span>
+      <Comportamento item={item} />
+      <form action={mudarSituacao} className="ml-auto">
+        <input type="hidden" name="id" value={item.id} />
+        <input type="hidden" name="ativo" value="true" />
+        <Button type="submit" variant="ghost" size="sm" disabled={mudando}>
+          {mudando ? <LoaderCircle className="animate-spin" /> : null}
+          Reativar
+        </Button>
+      </form>
+    </li>
+  );
+}
+
+/**
+ * A faixa de inclusao no pe da lista. Enter grava e o foco volta ao nome, para
+ * cadastrar o proximo; Esc fecha. No tipo, o comportamento vem em quatro
+ * opcoes com o que a escolhida faz — ele nao muda depois de criado.
+ */
+function NovoItem({ catalogo, aoFechar }: { catalogo: Catalogo; aoFechar: () => void }) {
+  const { salvar, novo, exemplo } = ACOES[catalogo];
+  const [estado, formAction, pendente] = useActionState(salvar, estadoInicialCatalogo);
+  const [comportamento, setComportamento] = useState<EfetivoComportamento | null>(null);
+  const campo = useRef<HTMLInputElement>(null);
+  const comComportamento = catalogo === "tipos";
+
+  useAvisos(estado, () => campo.current?.focus());
+
+  const recusado = estado.status === "error" ? estado.valores : undefined;
+  const erros = [...(estado.erros?.nome ?? []), ...(estado.erros?.comportamento ?? [])];
+
+  return (
+    <form
+      action={formAction}
+      onKeyDown={(tecla) => {
+        if (tecla.key === "Escape") {
+          tecla.preventDefault();
+          aoFechar();
+        }
+      }}
+      className="bg-muted/40 mt-2 space-y-3 rounded-md border p-3"
+    >
+      <div className="flex items-center gap-2">
+        <Input
+          key={`nome-${estado.versao ?? 0}`}
+          ref={campo}
+          name="nome"
+          aria-label={novo}
+          placeholder={exemplo}
+          defaultValue={recusado?.nome ?? ""}
+          aria-invalid={Boolean(estado.erros?.nome)}
+          className="bg-background h-7 min-w-0 flex-1"
+          autoComplete="off"
+          autoFocus
+          required
+        />
+        <Button type="submit" size="sm" disabled={pendente}>
+          {pendente ? <LoaderCircle className="animate-spin" /> : null}
+          Adicionar
+        </Button>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="Fechar" onClick={aoFechar}>
+          <X aria-hidden />
+        </Button>
+      </div>
 
       {comComportamento ? (
-        <TableCell className="text-sm">
-          {item.comportamento ? COMPORTAMENTOS[item.comportamento].rotulo : null}
-        </TableCell>
+        <div className="space-y-2">
+          <input type="hidden" name="comportamento" value={comportamento ?? ""} />
+          <div role="radiogroup" aria-label="Comportamento" className="grid grid-cols-2 gap-1.5">
+            {IDS_COMPORTAMENTOS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={comportamento === id}
+                onClick={() => setComportamento(id)}
+                className={cn(
+                  "h-7 truncate rounded-md border px-2 text-sm whitespace-nowrap transition-colors",
+                  comportamento === id
+                    ? "border-primary bg-primary/10 text-foreground font-medium"
+                    : "bg-background text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {COMPORTAMENTOS[id].rotulo}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs">
+            {comportamento ? (
+              <span className="text-muted-foreground">
+                {COMPORTAMENTOS[comportamento].descricao}.{" "}
+              </span>
+            ) : null}
+            <span className="text-aviso">Não muda depois de criado.</span>
+          </p>
+        </div>
       ) : null}
 
-      <TableCell>
-        {item.ativo ? (
-          <Badge variant="outline">Ativo</Badge>
-        ) : (
-          <Badge variant="ghost">Inativo</Badge>
-        )}
-      </TableCell>
-
-      <TableCell>
-        <div className="flex justify-end gap-1">
-          {editando ? null : (
-            <Button variant="ghost" size="sm" onClick={() => setEditando(true)}>
-              <Pencil aria-hidden />
-              Editar
-            </Button>
-          )}
-          <form action={mudarSituacao}>
-            <input type="hidden" name="id" value={item.id} />
-            <input type="hidden" name="ativo" value={item.ativo ? "false" : "true"} />
-            <Button type="submit" variant="ghost" size="sm" disabled={mudando}>
-              {item.ativo ? "Desativar" : "Reativar"}
-            </Button>
-          </form>
-        </div>
-      </TableCell>
-    </TableRow>
+      {erros.slice(0, 2).map((erro) => (
+        <p key={erro} role="alert" className="text-destructive text-xs">
+          {erro}
+        </p>
+      ))}
+    </form>
   );
 }

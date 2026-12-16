@@ -12,7 +12,7 @@ import type {
 
 export const STATUS_DA_EXTRACAO: Record<ExtracaoEfetivoStatus, string> = {
   em_andamento: "Em andamento",
-  concluida: "Concluida",
+  concluida: "Concluída",
   erro: "Erro",
 };
 
@@ -20,7 +20,7 @@ export const STATUS_DO_RELATORIO: Record<RelatorioEfetivoStatus, string> = {
   a_confirmar: "A confirmar",
   confirmado: "Confirmado",
   descartado: "Descartado",
-  substituido: "Substituido",
+  substituido: "Substituído",
 };
 
 export const EXCECOES_EXTRAIDAS: Record<EfetivoExtraidoExcecao, string> = {
@@ -32,12 +32,9 @@ export const EXCECOES_EXTRAIDAS: Record<EfetivoExtraidoExcecao, string> = {
 
 export const CONFIANCAS: Record<EfetivoExtraidoConfianca, string> = {
   alta: "Alta",
-  media: "Media",
+  media: "Média",
   baixa: "Baixa",
 };
-
-/** Quantas extracoes a tela do grupo mostra (as mais recentes). */
-export const EXTRACOES_NA_TELA = 10;
 
 export type RegistroExtraidoNaTela = {
   id: string;
@@ -78,6 +75,7 @@ export type ExtracaoNaTela = {
   dia: string;
   diaIso: string;
   status: ExtracaoEfetivoStatus;
+  /** "07:40", a hora em que a leitura comecou. */
   iniciadaEm: string;
   mensagens: number;
   modelo: string;

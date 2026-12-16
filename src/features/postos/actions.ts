@@ -2,6 +2,7 @@
 
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { db } from "@/db";
@@ -26,6 +27,7 @@ import {
   camposDaVigenciaSchema,
   criarFuncaoSchema,
   criarPostoSchema,
+  definirAtivoPostoSchema,
   definirResponsavelSchema,
   donoDaVigenciaSchema,
   idPostoSchema,
@@ -36,6 +38,7 @@ import {
 import type {
   AtualizarPostoState,
   CriarPostoState,
+  DefinirAtivoPostoState,
   FuncaoState,
   GrupoState,
   ValoresDaFuncao,
@@ -43,6 +46,7 @@ import type {
   ValoresDoPosto,
   VigenciaState,
 } from "./types";
+import { ROTA_POSTOS } from "./types";
 
 /**
  * Escritas do cadastro de postos e das funcoes que moram neles.
@@ -56,7 +60,7 @@ import type {
 
 const AREA = "postos" as const;
 
-const FALHA_GENERICA = "Nao foi possivel concluir a operacao. Tente novamente.";
+const FALHA_GENERICA = "Não foi possível concluir a operação. Tente novamente.";
 
 /**
  * Traduz a recusa do banco para o campo certo do formulario — a tabela de
@@ -66,9 +70,9 @@ const FALHA_GENERICA = "Nao foi possivel concluir a operacao. Tente novamente.";
 function erroDePosto(erro: unknown) {
   switch (restricaoViolada(erro)) {
     case "postos_codigo_unico":
-      return { codigo: ["Ja existe um posto com este codigo"] };
+      return { codigo: ["Já existe um posto com este código"] };
     case "postos_nome_unico":
-      return { nome: ["Ja existe um posto com este nome"] };
+      return { nome: ["Já existe um posto com este nome"] };
     default:
       return null;
   }
@@ -101,9 +105,11 @@ export async function criarPosto(
   }
 
   const posto = resultado.data;
+  let id: string;
 
   try {
-    await db.insert(postos).values(posto);
+    const [criado] = await db.insert(postos).values(posto).returning({ id: postos.id });
+    id = criado.id;
   } catch (erro) {
     const erros = ehViolacaoDeUnicidade(erro) ? erroDePosto(erro) : null;
 
@@ -115,9 +121,9 @@ export async function criarPosto(
     return { status: "error", mensagem: FALHA_GENERICA, valores };
   }
 
-  refresh();
-
-  return { status: "success", mensagem: `Posto ${posto.codigo} cadastrado.` };
+  // Fora do `try`: o `redirect()` funciona lancando, e o `catch` o engoliria.
+  // Cadastrado, o posto abre na ficha — e la que as funcoes e o grupo nascem.
+  redirect(`${ROTA_POSTOS}/${id}`);
 }
 
 export async function atualizarPosto(
@@ -129,7 +135,6 @@ export async function atualizarPosto(
   const resultado = atualizarPostoSchema.safeParse({
     ...lerValoresDoPosto(formData),
     postoId: String(formData.get("postoId") ?? ""),
-    ativo: formData.get("ativo") !== null,
   });
 
   if (!resultado.success) {
@@ -157,10 +162,40 @@ export async function atualizarPosto(
 
   refresh();
 
-  return { status: "success", mensagem: `Posto ${posto.codigo} atualizado.` };
+  return { status: "success", mensagem: "Dados salvos." };
 }
 
-const NOME_DE_FUNCAO_EM_USO = "Este posto ja tem uma funcao com este nome";
+/** Desativar e reativar: o "⋯" da barra da ficha, fora do bloco de dados. */
+export async function definirAtivoPosto(
+  _estadoAnterior: DefinirAtivoPostoState,
+  formData: FormData,
+): Promise<DefinirAtivoPostoState> {
+  await exigirAcesso(AREA);
+
+  const resultado = definirAtivoPostoSchema.safeParse({
+    postoId: String(formData.get("postoId") ?? ""),
+    ativo: String(formData.get("ativo") ?? ""),
+  });
+
+  if (!resultado.success) {
+    return { status: "error", mensagem: "Pedido inválido." };
+  }
+
+  const { postoId, ativo } = resultado.data;
+
+  try {
+    await db.update(postos).set({ ativo }).where(eq(postos.id, postoId));
+  } catch (erro) {
+    console.error("Falha ao mudar a situacao do posto", erro);
+    return { status: "error", mensagem: FALHA_GENERICA };
+  }
+
+  refresh();
+
+  return { status: "success", mensagem: ativo ? "Posto reativado." : "Posto desativado." };
+}
+
+const NOME_DE_FUNCAO_EM_USO = "Este posto já tem uma função com este nome";
 
 function lerValoresDaFuncao(formData: FormData): ValoresDaFuncao {
   return {
@@ -190,17 +225,22 @@ export async function criarFuncao(
   }
 
   const funcao = { ...campos.data, postoId: dono.data.postoId };
+  let funcaoId: string;
 
   try {
     // A ordem sai do proprio banco, e nao de um campo do formulario: quem
     // cadastra a quinta funcao de um posto nao deve ter de saber que ela e a
     // quinta. Reordenar depois e outro assunto — hoje se resolve pelo nome.
-    await db.insert(funcoesPosto).values({
-      ...funcao,
-      ordem: sql`coalesce((
-        select max(ordem) + 1 from ${funcoesPosto} irma where irma.posto_id = ${funcao.postoId}
-      ), 0)`,
-    });
+    const [criada] = await db
+      .insert(funcoesPosto)
+      .values({
+        ...funcao,
+        ordem: sql`coalesce((
+          select max(ordem) + 1 from ${funcoesPosto} irma where irma.posto_id = ${funcao.postoId}
+        ), 0)`,
+      })
+      .returning({ id: funcoesPosto.id });
+    funcaoId = criada.id;
   } catch (erro) {
     if (ehViolacaoDeUnicidade(erro)) {
       return {
@@ -219,10 +259,10 @@ export async function criarFuncao(
 
   return {
     status: "success",
-    mensagem: `Funcao ${funcao.nome} cadastrada.`,
-    // Remonta o formulario limpo: os campos sao nao controlados, e sem trocar a
-    // chave o nome recem-cadastrado continuaria na tela.
+    mensagem: `Função ${funcao.nome} cadastrada.`,
     chave: crypto.randomUUID(),
+    // O painel segue na funcao recem-criada: o proximo passo e a escala dela.
+    funcaoId,
   };
 }
 
@@ -269,7 +309,11 @@ export async function atualizarFuncao(
 
   refresh();
 
-  return { status: "success", mensagem: `Funcao ${funcao.nome} atualizada.` };
+  return {
+    status: "success",
+    mensagem: ativa ? `Função ${funcao.nome} salva.` : `Função ${funcao.nome} desativada.`,
+    funcaoId,
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -353,8 +397,8 @@ export async function salvarVigencia(
         erros: {
           vigenciaInicio: [
             valores.vigenciaInicio
-              ? "Esta turma ja tem uma vigencia comecando neste dia"
-              : "Esta turma ja tem uma configuracao inicial — informe a data em que esta passa a valer",
+              ? "Esta turma já tem uma vigência começando neste dia"
+              : "Esta turma já tem uma configuração inicial — informe a data em que esta passa a valer",
           ],
         },
         valores,
@@ -369,7 +413,7 @@ export async function salvarVigencia(
 
   return {
     status: "success",
-    mensagem: dono.data.vigenciaId ? "Vigencia atualizada." : "Vigencia cadastrada.",
+    mensagem: dono.data.vigenciaId ? "Vigência gravada." : "Vigência cadastrada.",
     chave: crypto.randomUUID(),
   };
 }
@@ -393,7 +437,7 @@ export async function removerVigencia(
   });
 
   if (!resultado.success) {
-    return { status: "error", mensagem: "Vigencia invalida." };
+    return { status: "error", mensagem: "Vigência inválida." };
   }
 
   try {
@@ -405,7 +449,7 @@ export async function removerVigencia(
 
   refresh();
 
-  return { status: "success", mensagem: "Vigencia removida." };
+  return { status: "success", mensagem: "Vigência removida." };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -460,7 +504,7 @@ export async function definirResponsavel(
       .where(eq(funcionarios.id, responsavel));
 
     if (!pessoa || !pessoa.ativo) {
-      return { status: "error", mensagem: "O responsavel precisa ser um funcionario ativo." };
+      return { status: "error", mensagem: "O responsável precisa ser um funcionário ativo." };
     }
 
     const [noGrupo] = await db
@@ -471,7 +515,7 @@ export async function definirResponsavel(
     if (noGrupo) {
       return {
         status: "error",
-        mensagem: `${pessoa.nome} esta no grupo deste posto. Retire-o do grupo antes de torna-lo responsavel.`,
+        mensagem: `${pessoa.nome} está no grupo deste posto. Retire-o do grupo antes de torná-lo responsável.`,
       };
     }
   }
@@ -484,7 +528,7 @@ export async function definirResponsavel(
       .returning({ id: postos.id });
 
     if (atualizados.length === 0) {
-      return { status: "error", mensagem: "Posto nao encontrado." };
+      return { status: "error", mensagem: "Posto não encontrado." };
     }
   } catch (erro) {
     console.error("Falha ao definir o responsavel do posto", erro);
@@ -495,7 +539,7 @@ export async function definirResponsavel(
 
   return {
     status: "success",
-    mensagem: responsavel ? "Responsavel definido." : "Responsavel retirado do posto.",
+    mensagem: responsavel ? "Responsável salvo." : "Responsável retirado.",
     chave: crypto.randomUUID(),
   };
 }
@@ -533,17 +577,17 @@ export async function incluirNoGrupo(
   ]);
 
   if (!posto) {
-    return { status: "error", mensagem: "Posto nao encontrado." };
+    return { status: "error", mensagem: "Posto não encontrado." };
   }
 
   if (!pessoa || !pessoa.ativo) {
-    return { status: "error", mensagem: "Escolha um funcionario ativo." };
+    return { status: "error", mensagem: "Escolha um funcionário ativo." };
   }
 
   if (posto.responsavelId === funcionarioId) {
     return {
       status: "error",
-      mensagem: `${pessoa.nome} e o responsavel deste posto e nao entra no proprio grupo.`,
+      mensagem: `${pessoa.nome} é o responsável deste posto e não entra no próprio grupo.`,
     };
   }
 
@@ -556,8 +600,8 @@ export async function incluirNoGrupo(
       return {
         status: "error",
         mensagem: codigo
-          ? `${pessoa.nome} ja esta no grupo do posto ${codigo}. Retire-o de la antes.`
-          : `${pessoa.nome} ja esta em outro grupo.`,
+          ? `${pessoa.nome} já está no grupo do posto ${codigo}. Retire-o de lá antes.`
+          : `${pessoa.nome} já está em outro grupo.`,
       };
     }
 
@@ -569,7 +613,7 @@ export async function incluirNoGrupo(
 
   return {
     status: "success",
-    mensagem: `${pessoa.nome} incluido no grupo.`,
+    mensagem: "Incluído no grupo.",
     chave: crypto.randomUUID(),
   };
 }
@@ -631,13 +675,13 @@ export async function trazerDaGrade(
   const postoId = idPostoSchema.safeParse(String(formData.get("postoId") ?? ""));
 
   if (!postoId.success) {
-    return { status: "error", mensagem: "Posto invalido." };
+    return { status: "error", mensagem: "Posto inválido." };
   }
 
   const vigor = await competenciaEmVigor();
 
   if (!vigor) {
-    return { status: "error", mensagem: "Nao ha competencia em vigor para ler a grade." };
+    return { status: "error", mensagem: "Não há competência em vigor para ler a grade." };
   }
 
   const [posto] = await db
@@ -646,7 +690,7 @@ export async function trazerDaGrade(
     .where(eq(postos.id, postoId.data));
 
   if (!posto) {
-    return { status: "error", mensagem: "Posto nao encontrado." };
+    return { status: "error", mensagem: "Posto não encontrado." };
   }
 
   const escalados = await db
@@ -669,7 +713,7 @@ export async function trazerDaGrade(
   if (candidatos.length === 0) {
     return {
       status: "error",
-      mensagem: "Ninguem da folha esta escalado neste posto na competencia em vigor.",
+      mensagem: "Ninguém da folha está escalado neste posto na competência em vigor.",
     };
   }
 
@@ -708,12 +752,12 @@ export async function trazerDaGrade(
 
   refresh();
 
-  const partes = [incluidos === 1 ? "1 pessoa incluida." : `${incluidos} pessoas incluidas.`];
+  const partes = [incluidos === 1 ? "1 pessoa incluída." : `${incluidos} pessoas incluídas.`];
 
   if (emOutros.length > 0) {
     const codigos = [...new Set(emOutros.map((linha) => linha.codigo))].sort().join(", ");
     partes.push(
-      `${emOutros.length} ${emOutros.length === 1 ? "ja esta" : "ja estao"} no grupo de outro posto (${codigos}).`,
+      `${emOutros.length} ${emOutros.length === 1 ? "já está" : "já estão"} no grupo de outro posto (${codigos}).`,
     );
   }
 

@@ -1,14 +1,14 @@
 import "server-only";
 
-import { asc, desc, eq, ilike, or } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { connection } from "next/server";
 import { cache } from "react";
 
 import { db } from "@/db";
 import { eventos } from "@/db/schema";
 
-import { idEventoSchema } from "./schema";
-import type { EventoDaGrade, EventoResumo } from "./types";
+import { idEventoSchema, SITUACOES_DOS_EVENTOS } from "./schema";
+import type { EventoDaGrade, EventoResumo, ListaDeEventos, PadraoDaNatureza } from "./types";
 
 /**
  * Leituras do catalogo de eventos: chamadas por Server Components, nunca pelo
@@ -36,36 +36,35 @@ const colunas = {
   ativo: eventos.ativo,
 };
 
-/** Mesmo escape de `listarEscalas`: sem ele, buscar "%" traria a tabela inteira. */
-function padraoDeBusca(busca?: string) {
-  const termo = busca?.trim();
-
-  return termo ? `%${termo.replace(/[\\%_]/g, (caractere) => `\\${caractere}`)}%` : null;
-}
-
 /**
- * O catalogo inteiro, ativos primeiro. Sem paginacao de proposito: o
- * vocabulario de uma operacao tem dezenas de siglas, e quem cadastra precisa
- * ver todas de uma vez para nao inventar a segunda sigla da mesma coisa.
+ * O catalogo para a lista, recortado pela situacao, e o padrao de cada natureza.
+ *
+ * Le tudo e recorta em memoria, sem paginacao nem busca: o vocabulario de uma
+ * operacao tem dezenas de siglas, e quem cadastra precisa ver todas de uma vez
+ * para nao inventar a segunda sigla da mesma coisa. Ler tudo e tambem o que da
+ * o padrao de cada natureza sem consulta a mais — ele vale entre os ativos,
+ * qualquer que seja o recorte na tela.
  */
-export async function listarEventos(busca?: string): Promise<EventoResumo[]> {
+export async function listarEventos(
+  situacao: (typeof SITUACOES_DOS_EVENTOS)[number],
+): Promise<ListaDeEventos> {
   await connection();
 
-  const padrao = padraoDeBusca(busca);
+  const todos = await db.select(colunas).from(eventos).orderBy(asc(eventos.codigo));
 
-  return db
-    .select(colunas)
-    .from(eventos)
-    .where(
-      padrao
-        ? or(
-            ilike(eventos.codigo, padrao),
-            ilike(eventos.rotulo, padrao),
-            ilike(eventos.descricao, padrao),
-          )
-        : undefined,
-    )
-    .orderBy(desc(eventos.ativo), asc(eventos.codigo));
+  const padroes: Partial<Record<EventoResumo["natureza"], PadraoDaNatureza>> = {};
+
+  for (const evento of todos) {
+    if (evento.ativo && evento.padrao) {
+      padroes[evento.natureza] = { id: evento.id, codigo: evento.codigo, rotulo: evento.rotulo };
+    }
+  }
+
+  const visiveis = todos.filter((evento) =>
+    situacao === "todos" ? true : evento.ativo === (situacao === "ativos"),
+  );
+
+  return { eventos: visiveis, foraPelaSituacao: todos.length - visiveis.length, padroes };
 }
 
 /**

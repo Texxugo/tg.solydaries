@@ -47,8 +47,8 @@ export function IncluirPessoa({
   if (funcoes.length === 0) {
     return (
       <p className="text-muted-foreground text-sm">
-        Este posto nao tem funcao ativa nenhuma — nao ha em que turno escalar alguem. Cadastre uma
-        em Postos de trabalho.
+        Este posto não tem função ativa nenhuma — não há em que turno escalar alguém. Cadastre uma
+        em Postos.
       </p>
     );
   }
@@ -84,7 +84,7 @@ function CampoFuncao({
 
   return (
     <div className="min-w-48 space-y-2">
-      <Label htmlFor={`${prefixo}-funcaoId`}>Funcao</Label>
+      <Label htmlFor={`${prefixo}-funcaoId`}>Função</Label>
       <NativeSelect id={`${prefixo}-funcaoId`} name="funcaoId" defaultValue={funcoes[0].id}>
         {funcoes.map((funcao) => (
           <option key={funcao.id} value={funcao.id}>
@@ -121,7 +121,7 @@ function FuncionarioForm({
   }, [estado]);
 
   if (disponiveis.length === 0) {
-    return <p className="text-muted-foreground text-sm">Nenhum funcionario ativo cadastrado.</p>;
+    return <p className="text-muted-foreground text-sm">Nenhum funcionário ativo cadastrado.</p>;
   }
 
   return (
@@ -134,7 +134,7 @@ function FuncionarioForm({
       <CampoFuncao funcoes={funcoes} prefixo="funcionario" />
 
       <div className="min-w-64 flex-1 space-y-2">
-        <Label htmlFor="funcionarioId">Funcionario</Label>
+        <Label htmlFor="funcionarioId">Funcionário</Label>
         {/* `<select>` nativo mesmo com centenas de opcoes: o navegador ja busca
             por digitacao dentro dele, e trocar por um menu do Radix custaria a
             navegacao sem JavaScript que o resto do portal preserva. */}
@@ -165,7 +165,7 @@ function FuncionarioForm({
 
       <Button type="submit" variant="secondary" disabled={pendente}>
         {pendente ? <LoaderCircle className="animate-spin" /> : <UserPlus aria-hidden />}
-        {pendente ? "Incluindo..." : "Incluir na escala"}
+        {pendente ? "Incluindo…" : "Incluir na escala"}
       </Button>
     </form>
   );
@@ -229,7 +229,7 @@ function FreelancerForm({
         </div>
 
         <div className="w-32 space-y-2">
-          <Label htmlFor="freelancer-codigo">Codigo</Label>
+          <Label htmlFor="freelancer-codigo">Código</Label>
           <Input
             id="freelancer-codigo"
             name="codigo"
@@ -248,7 +248,7 @@ function FreelancerForm({
 
         <Button type="submit" variant="secondary" disabled={pendente}>
           {pendente ? <LoaderCircle className="animate-spin" /> : <UserPlus aria-hidden />}
-          {pendente ? "Incluindo..." : "Incluir freelancer"}
+          {pendente ? "Incluindo…" : "Incluir freelancer"}
         </Button>
       </div>
     </form>

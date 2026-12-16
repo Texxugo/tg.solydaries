@@ -34,6 +34,7 @@ export function CampoEscala({
   ajuda,
   erro,
   disabled,
+  aoMudar,
 }: {
   escalas: readonly EscalaParaAtribuicao[];
   id: string;
@@ -45,6 +46,8 @@ export function CampoEscala({
   ajuda?: string;
   erro?: string;
   disabled?: boolean;
+  /** Chamado com o id escolhido ("" = vazio). E o que o bloco que salva ao alterar usa. */
+  aoMudar?: (valor: string) => void;
 }) {
   const listaId = useId();
   const campoBusca = useRef<HTMLInputElement>(null);
@@ -96,6 +99,10 @@ export function CampoEscala({
   function escolher(proximo: string) {
     setValor(proximo);
     setAberto(false);
+
+    if (proximo !== valor) {
+      aoMudar?.(proximo);
+    }
   }
 
   /** Move o destaque, dando a volta, e mantem a opcao destacada a vista. */

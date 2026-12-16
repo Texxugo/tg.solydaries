@@ -20,14 +20,14 @@ const nomeSchema = z
   .string()
   .trim()
   .min(3, "O nome precisa de pelo menos 3 caracteres")
-  .max(120, "O nome pode ter no maximo 120 caracteres");
+  .max(120, "O nome pode ter no máximo 120 caracteres");
 
 /** O "Codigo" da folha. Texto, e nao numero: e um identificador, nao uma quantidade. */
 const matriculaSchema = z
   .string()
   .trim()
-  .min(1, "Informe a matricula")
-  .max(20, "A matricula pode ter no maximo 20 caracteres");
+  .min(1, "Informe a matrícula")
+  .max(20, "A matrícula pode ter no máximo 20 caracteres");
 
 /**
  * O CPF chega mascarado da tela e cru da planilha; normalizamos antes de
@@ -37,13 +37,13 @@ const cpfSchema = z
   .string()
   .trim()
   .transform(normalizarCpf)
-  .refine(ehCpfValido, "Informe um CPF valido");
+  .refine(ehCpfValido, "Informe um CPF válido");
 
 /** Campo opcional: o input vazio chega como "" e vira `null` na coluna. */
 const cargoSchema = z
   .string()
   .trim()
-  .max(80, "O cargo pode ter no maximo 80 caracteres")
+  .max(80, "O cargo pode ter no máximo 80 caracteres")
   .transform((valor) => valor || null);
 
 /**
@@ -57,20 +57,20 @@ const telefoneSchema = z
   .string()
   .trim()
   .transform((valor) => (valor ? normalizarTelefone(valor) : ""))
-  .refine((valor) => valor === "" || ehTelefoneValido(valor), "Informe um telefone valido")
+  .refine((valor) => valor === "" || ehTelefoneValido(valor), "Informe um telefone válido")
   .transform((valor) => valor || null);
 
 /**
  * `<input type="date">` sempre posta `YYYY-MM-DD`, que e tambem o formato do
  * `date` no Postgres — a string atravessa sem conversao.
  */
-const dataSchema = z.string().trim().refine(ehDataValida, "Informe uma data valida");
+const dataSchema = z.string().trim().refine(ehDataValida, "Informe uma data válida");
 
 /** Data que pode nao ter sido informada: "" vira `null`, o resto e conferido. */
 const dataOpcionalSchema = z
   .string()
   .trim()
-  .refine((valor) => valor === "" || ehDataValida(valor), "Informe uma data valida")
+  .refine((valor) => valor === "" || ehDataValida(valor), "Informe uma data válida")
   .transform((valor) => valor || null);
 
 /**
@@ -79,13 +79,13 @@ const dataOpcionalSchema = z
  * codigo novo sem que isso seja motivo para recusar o cadastro.
  */
 const situacaoSchema = z.coerce
-  .number({ error: "Informe a situacao" })
-  .int("Informe um codigo de situacao inteiro")
-  .min(1, "Situacao invalida")
-  .max(99, "Situacao invalida");
+  .number({ error: "Informe a situação" })
+  .int("Informe um código de situação inteiro")
+  .min(1, "Situação inválida")
+  .max(99, "Situação inválida");
 
-export const idFuncionarioSchema = z.uuid("Funcionario invalido");
-export const idEmpresaSchema = z.uuid("Empresa invalida");
+export const idFuncionarioSchema = z.uuid("Funcionário inválido");
+export const idEmpresaSchema = z.uuid("Empresa inválida");
 
 /**
  * O termo da busca, vindo de `?busca=` — entrada do usuario como qualquer
@@ -108,11 +108,24 @@ export const filtroEmpresaSchema = z
   .catch(null)
   .transform((valor) => valor ?? null);
 
-/** `?pendentes=1` liga o filtro; qualquer outra coisa o deixa desligado. */
-export const filtroPendentesSchema = z
-  .literal(["1", "true"])
-  .transform(() => true)
-  .catch(false);
+/**
+ * `?cadastro=`: quem a lista mostra. "ativos" e o padrao e nao vai na URL —
+ * quem foi desativado so aparece quando alguem pede.
+ */
+export const CADASTROS_DA_LISTA = ["ativos", "inativos", "todos"] as const;
+export const filtroCadastroSchema = z.enum(CADASTROS_DA_LISTA).catch("ativos");
+
+/** `?situacao=`: o codigo da folha. Torto vale como "todas". */
+export const filtroSituacaoSchema = z.coerce.number().int().min(1).max(99).nullable().catch(null);
+
+/**
+ * `?escala=`: o id de uma escala ou `sem` (quem ainda nao tem). Substitui o
+ * `?pendentes=1`, que continua sendo lido como `sem` para os links antigos.
+ */
+export const filtroEscalaSchema = z
+  .union([z.uuid(), z.literal("sem")])
+  .nullable()
+  .catch(null);
 
 /**
  * Escala e inicio de ciclo: os dois ou nenhum.
@@ -123,7 +136,7 @@ export const filtroPendentesSchema = z
  * a comecar; a pendencia legitima e nao ter nenhum dos dois.
  */
 const jornadaSchema = z.object({
-  escalaId: z.union([z.uuid("Escala invalida"), z.literal("")]).transform((valor) => valor || null),
+  escalaId: z.union([z.uuid("Escala inválida"), z.literal("")]).transform((valor) => valor || null),
   inicioCiclo: dataOpcionalSchema,
 });
 
@@ -135,7 +148,7 @@ function conferirJornada(
     ctx.addIssue({
       code: "custom",
       path: ["inicioCiclo"],
-      message: "Informe o dia em que o ciclo comeca a valer para esta pessoa",
+      message: "Informe o início do ciclo",
     });
   }
 
@@ -180,9 +193,23 @@ export const criarFuncionarioSchema = dadosDoFuncionario
  * formulario por acaso nao desenhou chegaria vazio, apagando a jornada de quem
  * ja tinha uma.
  */
-export const atualizarFuncionarioSchema = dadosDoFuncionario.extend({
+export const atualizarFuncionarioSchema = dadosDoFuncionario.omit({ telefone: true }).extend({
   funcionarioId: idFuncionarioSchema,
-  ativo: z.boolean(),
+});
+
+/**
+ * O WhatsApp tem action propria: e o unico campo que a folha nao conhece, e na
+ * ficha ele mora no bloco lateral que salva ao alterar, ao lado da jornada.
+ */
+export const definirTelefoneSchema = z.object({
+  funcionarioId: idFuncionarioSchema,
+  telefone: telefoneSchema,
+});
+
+/** Desativar e reativar: o "⋯" da ficha, com confirmacao para desativar. */
+export const definirAtivoSchema = z.object({
+  funcionarioId: idFuncionarioSchema,
+  ativo: z.enum(["true", "false"]).transform((valor) => valor === "true"),
 });
 
 /**
@@ -209,13 +236,14 @@ export const atribuirEscalaSchema = z.object({
   inicioCiclo: dataSchema,
   funcionarios: z
     .array(idFuncionarioSchema)
-    .min(1, "Selecione pelo menos um funcionario")
-    .max(500, "Selecione no maximo 500 funcionarios por vez"),
+    .min(1, "Selecione pelo menos um funcionário")
+    .max(500, "Selecione no máximo 500 funcionários por vez"),
 });
 
 export type CriarFuncionarioInput = z.infer<typeof criarFuncionarioSchema>;
 export type AtualizarFuncionarioInput = z.infer<typeof atualizarFuncionarioSchema>;
 export type DefinirJornadaInput = z.infer<typeof definirJornadaSchema>;
+export type DefinirTelefoneInput = z.infer<typeof definirTelefoneSchema>;
 export type AtribuirEscalaInput = z.infer<typeof atribuirEscalaSchema>;
 
 /**
@@ -234,17 +262,17 @@ export const registrarAfastamentoSchema = z
     observacao: z
       .string()
       .trim()
-      .max(200, "A observacao pode ter no maximo 200 caracteres")
+      .max(200, "A observação pode ter no máximo 200 caracteres")
       .transform((valor) => valor || null),
   })
   // Datas ISO comparam como texto na mesma ordem em que comparam como data.
   .refine((periodo) => periodo.dataFim >= periodo.dataInicio, {
     path: ["dataFim"],
-    error: "A data final nao pode ser anterior a inicial",
+    error: "A data final não pode ser anterior à inicial",
   });
 
 export const removerAfastamentoSchema = z.object({
-  afastamentoId: z.uuid("Afastamento invalido"),
+  afastamentoId: z.uuid("Afastamento inválido"),
 });
 
 export type RegistrarAfastamentoInput = z.infer<typeof registrarAfastamentoSchema>;

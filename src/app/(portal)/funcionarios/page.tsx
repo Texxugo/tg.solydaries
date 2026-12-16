@@ -1,101 +1,197 @@
 import type { Metadata } from "next";
-import { FileSpreadsheet, UserPlus } from "lucide-react";
 import Link from "next/link";
 
-import { Button } from "@/components/ui/button";
+import { BarraDaPagina } from "@/components/barra-da-pagina";
+import { BuscaDaLista } from "@/components/lista/busca-da-lista";
+import { ChipDeFiltro } from "@/components/lista/chip-de-filtro";
+import { FaixaDaLista } from "@/components/lista/faixa-da-lista";
+import { MenuDeFiltro } from "@/components/lista/menu-de-filtro";
+import { Paginacao } from "@/components/lista/paginacao";
 import { exigirAcesso } from "@/features/auth/queries";
 import { hojeNoPortal } from "@/features/competencias/periodo";
 import { listarEscalasAtivas } from "@/features/escalas/queries";
-import { AtribuirEscalaEmLote } from "@/features/funcionarios/components/atribuir-escala-form";
-import { FiltrosFuncionarios } from "@/features/funcionarios/components/filtros-funcionarios";
-import { PaginacaoFuncionarios } from "@/features/funcionarios/components/paginacao-funcionarios";
-import { listarEmpresas, listarFuncionarios } from "@/features/funcionarios/queries";
+import { AcoesDaLista } from "@/features/funcionarios/components/acoes-da-lista";
+import { ListaFuncionarios } from "@/features/funcionarios/components/lista-funcionarios";
+import {
+  listarEmpresas,
+  listarFuncionarios,
+  situacoesNoCadastro,
+} from "@/features/funcionarios/queries";
 import {
   buscaFuncionariosSchema,
+  filtroCadastroSchema,
   filtroEmpresaSchema,
-  filtroPendentesSchema,
+  filtroEscalaSchema,
+  filtroSituacaoSchema,
   paginaFuncionariosSchema,
 } from "@/features/funcionarios/schema";
-import { AREA_FUNCIONARIOS, type FiltrosDeFuncionarios } from "@/features/funcionarios/types";
+import { rotuloDaSituacao } from "@/features/funcionarios/situacoes";
+import {
+  AREA_FUNCIONARIOS,
+  FUNCIONARIOS_POR_PAGINA,
+  ROTA_FUNCIONARIOS,
+  type CadastroDaLista,
+  type FiltrosDeFuncionarios,
+} from "@/features/funcionarios/types";
+import { nomeParaExibir } from "@/lib/nome";
+import { hrefDaLista } from "@/lib/url";
 
 export const metadata: Metadata = {
-  title: "Funcionarios",
-  description: "Cadastro de funcionarios, com a escala e o inicio de ciclo de cada um.",
+  title: "Funcionários",
+  description: "Cadastro de funcionários, escala de cada um e importação da folha.",
+};
+
+const ROTULOS_DO_CADASTRO: Record<CadastroDaLista, string> = {
+  ativos: "Ativos",
+  inativos: "Inativos",
+  todos: "Todos",
 };
 
 export default async function FuncionariosPage({ searchParams }: PageProps<"/funcionarios">) {
-  // Repetida mesmo com a guarda no layout de `(portal)`: layout nao roda em toda
-  // navegacao — e o layout so exige sessao, nao esta area. A DAL e memoizada,
-  // entao nao custa consulta extra.
   await exigirAcesso(AREA_FUNCIONARIOS);
 
-  // Os quatro parametros sao entrada do usuario como qualquer outra: passam pelo
-  // Zod antes de virar filtro e de voltar para a tela.
   const parametros = await searchParams;
+  // `?pendentes=1` e o link antigo da fila "sem escala"; vale como `?escala=sem`.
+  const escalaPedida = parametros.escala ?? (parametros.pendentes ? "sem" : undefined);
   const filtros: FiltrosDeFuncionarios = {
     busca: buscaFuncionariosSchema.parse(parametros.busca),
+    cadastro: filtroCadastroSchema.parse(parametros.cadastro),
     empresaId: filtroEmpresaSchema.parse(parametros.empresa),
-    pendentes: filtroPendentesSchema.parse(parametros.pendentes),
+    situacao: filtroSituacaoSchema.parse(parametros.situacao),
+    escala: filtroEscalaSchema.parse(escalaPedida),
     pagina: paginaFuncionariosSchema.parse(parametros.pagina),
   };
 
-  const [pagina, empresas, escalas] = await Promise.all([
+  const [pagina, empresas, escalas, situacoes] = await Promise.all([
     listarFuncionarios(filtros),
     listarEmpresas(),
     listarEscalasAtivas(),
+    situacoesNoCadastro(),
   ]);
 
-  // Calculado no servidor e passado para baixo: no cliente, o primeiro render
-  // poderia cair em outro dia e a hidratacao acusaria a diferenca.
-  const hoje = hojeNoPortal();
+  const atuais = { ...parametros, pendentes: undefined, escala: escalaPedida };
+  const href = (mudancas: Record<string, string | number | null>) =>
+    hrefDaLista(ROTA_FUNCIONARIOS, atuais, { pendentes: null, pagina: null, ...mudancas });
+
+  const empresa = empresas.find((atual) => atual.id === filtros.empresaId);
+  const rotuloDaEscala =
+    filtros.escala === "sem"
+      ? "Sem escala"
+      : (escalas.find((atual) => atual.id === filtros.escala)?.nome ?? "Escala inativa");
+  const filtrada =
+    filtros.busca !== "" ||
+    filtros.cadastro !== "ativos" ||
+    filtros.empresaId !== null ||
+    filtros.situacao !== null ||
+    filtros.escala !== null;
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-8 px-6 py-10">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="max-w-2xl space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Funcionarios</h1>
-        </div>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <BarraDaPagina contagem={pagina.total} acoes={<AcoesDaLista />} />
 
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="secondary">
-            <Link href="/funcionarios/importar">
-              <FileSpreadsheet aria-hidden />
-              Importar planilha
+      <FaixaDaLista
+        direita={
+          pagina.semEscala > 0 && filtros.escala !== "sem" ? (
+            <Link
+              href={href({ escala: "sem", cadastro: null })}
+              className="text-aviso hover:underline"
+            >
+              {pagina.semEscala} sem escala
             </Link>
-          </Button>
-
-          <Button asChild>
-            <Link href="/funcionarios/novo">
-              <UserPlus aria-hidden />
-              Novo funcionario
-            </Link>
-          </Button>
-        </div>
-      </header>
-
-      <div className="space-y-4">
-        <FiltrosFuncionarios filtros={filtros} empresas={empresas} semEscala={pagina.semEscala} />
-
-        {/*
-          A `key` remonta a selecao a cada mudanca de filtro ou de pagina: so o
-          checkbox renderizado chega no FormData, e uma selecao que sobrevivesse
-          a virada de pagina prometeria atribuir a quem nem esta na tela.
-        */}
-        <AtribuirEscalaEmLote
-          key={`${filtros.busca}|${filtros.empresaId}|${filtros.pendentes}|${pagina.pagina}`}
-          funcionarios={pagina.funcionarios}
-          escalas={escalas}
-          hoje={hoje}
-          filtros={filtros}
+          ) : null
+        }
+      >
+        <BuscaDaLista placeholder="Buscar funcionário" />
+        {filtros.cadastro !== "todos" ? (
+          <ChipDeFiltro
+            rotulo="Cadastro"
+            valor={ROTULOS_DO_CADASTRO[filtros.cadastro]}
+            hrefSemFiltro={href({ cadastro: "todos" })}
+          />
+        ) : null}
+        {empresa ? (
+          <ChipDeFiltro
+            rotulo="Empresa"
+            valor={nomeParaExibir(empresa.nome)}
+            hrefSemFiltro={href({ empresa: null })}
+          />
+        ) : null}
+        {filtros.situacao !== null ? (
+          <ChipDeFiltro
+            rotulo="Situação"
+            valor={rotuloDaSituacao(filtros.situacao)}
+            hrefSemFiltro={href({ situacao: null })}
+          />
+        ) : null}
+        {filtros.escala ? (
+          <ChipDeFiltro
+            rotulo="Escala"
+            valor={rotuloDaEscala}
+            hrefSemFiltro={href({ escala: null })}
+          />
+        ) : null}
+        <MenuDeFiltro
+          grupos={[
+            {
+              rotulo: "Cadastro",
+              opcoes: (["ativos", "inativos", "todos"] as const).map((valor) => ({
+                rotulo: ROTULOS_DO_CADASTRO[valor],
+                href: href({ cadastro: valor === "ativos" ? null : valor }),
+                ativa: filtros.cadastro === valor,
+              })),
+            },
+            {
+              rotulo: "Empresa",
+              opcoes: empresas.map((atual) => ({
+                rotulo: nomeParaExibir(atual.nome),
+                href: href({ empresa: atual.id }),
+                ativa: filtros.empresaId === atual.id,
+              })),
+            },
+            {
+              rotulo: "Situação na folha",
+              opcoes: situacoes.map((atual) => ({
+                rotulo: `${rotuloDaSituacao(atual.situacao)} (${atual.total})`,
+                href: href({ situacao: atual.situacao }),
+                ativa: filtros.situacao === atual.situacao,
+              })),
+            },
+            {
+              rotulo: "Escala",
+              opcoes: [
+                {
+                  rotulo: "Sem escala",
+                  href: href({ escala: "sem" }),
+                  ativa: filtros.escala === "sem",
+                },
+                ...escalas.map((atual) => ({
+                  rotulo: atual.nome,
+                  href: href({ escala: atual.id }),
+                  ativa: filtros.escala === atual.id,
+                })),
+              ],
+            },
+          ]}
         />
+      </FaixaDaLista>
 
-        <PaginacaoFuncionarios
-          filtros={filtros}
-          pagina={pagina.pagina}
-          paginas={pagina.paginas}
-          total={pagina.total}
-        />
-      </div>
+      <ListaFuncionarios
+        // A selecao vale para o que esta na tela: filtro ou pagina nova recomeca.
+        key={JSON.stringify(filtros)}
+        funcionarios={pagina.funcionarios}
+        escalas={escalas}
+        hoje={hojeNoPortal()}
+        filtrada={filtrada}
+        hrefLimpar={ROTA_FUNCIONARIOS}
+      />
+
+      <Paginacao
+        pagina={pagina.pagina}
+        porPagina={FUNCIONARIOS_POR_PAGINA}
+        total={pagina.total}
+        hrefAnterior={href({ pagina: pagina.pagina - 1 > 1 ? pagina.pagina - 1 : null })}
+        hrefSeguinte={href({ pagina: pagina.pagina + 1 })}
+      />
     </div>
   );
 }

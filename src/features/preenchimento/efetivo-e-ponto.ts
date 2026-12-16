@@ -10,7 +10,7 @@ import type { ColaboradorEscolhido } from "@/features/extras/colaborador";
 import { decidirDia, resumoDoAutomatico, type ResultadoDoAutomatico } from "./automatico";
 import { gravarDiasEmBranco } from "./lote";
 import { obterGrade } from "./queries";
-import type { LinhaDaGrade, PlanoDoAutomatico } from "./types";
+import type { GradeDoPosto, LinhaDaGrade, PlanoDoAutomatico } from "./types";
 
 /**
  * O preenchimento automatico da grade pelo efetivo e pelo ponto: a leitura que
@@ -38,6 +38,11 @@ export type FiltroDoAutomatico = {
    * lancamento a pendencia de outra pessoa do mesmo posto e dia.
    */
   pessoas?: ColaboradorEscolhido[];
+  /**
+   * A grade ja lida pela tela, para nao le-la de novo: a pagina do posto pede o
+   * plano so daquele posto, com a mesma leitura que desenha.
+   */
+  grade?: GradeDoPosto;
 };
 
 /** O efetivo de uma destas pessoas, pela coluna de cada origem. */
@@ -131,7 +136,7 @@ export async function planejarPeloEfetivoEPonto(
   // Um posto de cada vez: cada grade sao algumas consultas, e em paralelo os
   // trinta postos tomariam o pool inteiro de conexoes.
   for (const [postoId, doPosto] of Map.groupBy(lidos, (efetivo) => efetivo.postoId)) {
-    const grade = await obterGrade(postoId);
+    const grade = filtro.grade?.posto.id === postoId ? filtro.grade : await obterGrade(postoId);
 
     if (!grade) {
       continue;

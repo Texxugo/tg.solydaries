@@ -92,80 +92,88 @@ preset atual do shadcn nao traz o componente `form`, e o par
 
 ### Navegacao
 
-O portal e um menu lateral (`sidebar` do shadcn) com **modulos expansiveis**: cada
-modulo tem um nome e, aberto, lista as areas daquele modulo que o usuario pode
-abrir. A gestao de acessos nao e modulo — ela mora no menu que abre ao clicar no
-nome do usuario, no rodape.
+O portal e um menu lateral (`sidebar` do shadcn, variante `inset`) com **grupos
+fixos, sempre abertos**, na ordem do trabalho do mes: Operacao diaria, Ponto,
+Fechamento e Cadastros, com Competencias e Acessos no rodape. O conteudo fica num
+painel com borda, que rola por dentro; a **barra do topo** (44px) mostra o
+caminho da tela e a competencia em vigor.
 
-| Arquivo                                 | Papel                                                        |
-| --------------------------------------- | ------------------------------------------------------------ |
-| `navegacao/modulos.ts`                  | catalogo dos modulos + de que modulo e cada area             |
-| `navegacao/icones.ts`                   | icone de cada modulo e de cada area                          |
-| `navegacao/types.ts`                    | `UsuarioDoMenu`, o recorte da sessao que o menu desenha      |
-| `navegacao/components/menu-lateral.tsx` | a `Sidebar`: modulos, opcoes e rota ativa                    |
-| `navegacao/components/menu-usuario.tsx` | rodape: nome do usuario -> areas da conta, senha, tema, sair |
+| Arquivo                                    | Papel                                                         |
+| ------------------------------------------ | ------------------------------------------------------------- |
+| `navegacao/itens.ts`                       | catalogo dos itens: rotulo, `href`, area, grupo (modulo puro) |
+| `navegacao/icones.ts`                      | icone de cada item                                            |
+| `navegacao/queries.ts`                     | `contadoresDoMenu()`: os numeros ao lado dos itens            |
+| `navegacao/actions.ts`                     | `buscarNoPortal()`: funcionarios e postos do Ctrl+K           |
+| `navegacao/components/menu-lateral.tsx`    | a `Sidebar`: grupos, itens, contadores e rota ativa           |
+| `navegacao/components/menu-usuario.tsx`    | rodape: nome do usuario -> senha, tema, sair                  |
+| `navegacao/components/barra-do-topo.tsx`   | caminho da tela, competencia e os encaixes da pagina          |
+| `navegacao/components/busca-do-portal.tsx` | a busca global (Ctrl+K)                                       |
+| `src/components/barra-da-pagina.tsx`       | `BarraDaPagina`: o que a pagina poe na barra (portal)         |
+| `src/components/tecla.tsx`                 | atalho desenhado como tecla                                   |
 
 Regras:
 
-- **Modulo e apresentacao, nao autorizacao.** A concessao continua sendo area a
-  area em `acessos`; modulo so agrupa o que ja passou por `podeAcessar()`. Por
-  isso o catalogo de modulos nao vai para o banco e `areas.ts` nao sabe que
-  modulos existem.
-- **Area com modulo `null` sai do menu de modulos e entra no menu do usuario.**
-  Hoje so `acessos`: e configuracao da conta, nao um modulo de trabalho. Modulo
-  sem nenhuma opcao liberada nao aparece — nao ha o que expandir.
-- **O layout filtra, o menu so desenha.** `modulosVisiveis()` e `areasDaConta()`
-  rodam no Server Component e o menu recebe a lista pronta, junto de um recorte
-  do usuario (nome, login, perfil) — nao a `UsuarioSessao` inteira.
+- **O catalogo e de itens, e nao de areas.** Uma area pode dar varios itens em
+  grupos diferentes (`efetivos` aparece em Operacao diaria e em Cadastros;
+  `ponto` da quatro itens), e as subtelas (Revisao do efetivo, Pendencias,
+  Regras, Grupos de WhatsApp...) sao itens do menu, e nao botoes escondidos
+  dentro de outra tela.
+- **Item e apresentacao, nao autorizacao.** Cada item diz a area que exige e o
+  menu so mostra o que passou por `podeAcessar()`; quem decide se alguem entra
+  continua sendo o `exigirAcesso()` da rota. O catalogo nao vai para o banco e
+  `areas.ts` nao sabe que itens existem.
+- **O item ativo e o de `href` mais longo que casa com a URL** (`itemDaRota()`):
+  sem o "mais longo", `/efetivos/revisao/123` marcaria Efetivos. A mesma funcao
+  monta o caminho da barra do topo, entao menu e barra nunca discordam.
+- **Contador so com leitura barata**: ele e desenhado em toda tela. Hoje so
+  Revisao do efetivo (relatorios a confirmar) e Dias sinalizados (nao
+  resolvidos), uma consulta cada. As pendencias do ponto ficam de fora de
+  proposito — contar exige refazer a apuracao da competencia inteira.
+- **O layout filtra, o menu so desenha.** `gruposVisiveis()` roda no Server
+  Component e o menu recebe a lista pronta, junto de um recorte do usuario (nome,
+  login, perfil) — nao a `UsuarioSessao` inteira.
+- **A pagina escreve na barra por portal** (`BarraDaPagina`): trechos do caminho
+  depois do item (o funcionario aberto), a contagem e as acoes principais. A
+  barra mora no layout, que nao sabe que pagina esta desenhando. O encaixe e
+  lido com `useSyncExternalStore` (snapshot de servidor nulo): a hidratacao sai
+  igual ao HTML e o portal aparece logo depois, sem efeito com `setState`.
+- **Sem titulo grande no corpo da pagina.** O caminho na barra ja diz onde se
+  esta; a pagina comeca pelo conteudo.
+- **A busca (Ctrl+K) filtra as telas no navegador e procura o resto no
+  servidor.** As telas ja estao no menu; funcionarios e postos vem de
+  `buscarNoPortal()`, cada tipo so para quem tem a area. A resposta so vale para
+  o termo que a pediu — uma lenta nao sobrescreve a mais nova.
 - **O logout continua sendo POST.** O `<form action={sair}>` fica fora do dropdown
   e o item o alcanca pelo atributo `form`: o item desmonta junto com o menu no
   clique, e form desmontado no meio do submit nao chega a Server Action.
-- O modulo que contem a rota atual abre sozinho (chegou pela home, pela URL ou
-  por um redirect). Fora isso, abrir e fechar e do usuario — por isso estado
-  ajustado no render, e nao `open` derivado do `pathname`.
 
-### Ajuda (orientacao de uso)
+### Inicio (painel das filas)
 
-Um botao fixo no canto inferior direito (`CircleHelp`) abre, num `Sheet`, a
-ajuda da area aberta: o que ela faz, como configura-la e como usa-la.
+A home e o painel do que precisa de atencao hoje, e nao uma lista de areas: um
+cartao por fila (efetivo de hoje, revisao, pendencias do ponto, envio aos
+responsaveis, dias sinalizados, sem escala, grupos novos, apontamentos), as
+listas do dia e o andamento da competencia. As contagens que nao tinham leitura
+pronta estao em `inicio/queries.ts`; o resto vem das queries de cada feature.
 
-| Arquivo                            | Papel                                                |
-| ---------------------------------- | ---------------------------------------------------- |
-| `ajuda/conteudo.ts`                | o texto de cada area + `AJUDA_GERAL` (modulo puro)   |
-| `ajuda/rota.ts`                    | `ajudaDaRota()`: area e secoes da tela (modulo puro) |
-| `ajuda/components/botao-ajuda.tsx` | o botao fixo e o painel                              |
-
-Regras:
-
-- **O "por que" e o "como" moram na ajuda, e nao na tela.** A tela fica com o
-  que e dela: titulo, competencia, periodo, contagens, estado vazio e aviso de
-  consequencia (`Abrir a proxima encerra Outubro/2026`, `Nada e gravado sem
-confirmacao`, a senha provisoria que aparece uma vez so). Paragrafo que
-  explica o conceito ou o modo de usar vai para `conteudo.ts`. **Tela nova nao
-  ganha paragrafo explicativo no cabecalho** — ganha secao na ajuda.
-- **Um `Record<AreaPortal, Ajuda>`**, como em `areas.ts` e `modulos.ts`: area
-  nova sem ajuda quebra o typecheck. Isso faz da ajuda o **sexto passo** de uma
-  area nova.
-- **A area sai da URL, e nao de prop.** O botao vive no layout, que nao sabe que
-  pagina esta desenhando; `usePathname()` acha a area pelo mesmo prefixo de
-  `href` do menu. Fora de area (a home) vale `AJUDA_GERAL`, com a ordem de
-  configuracao do portal.
-- **`telas` liga a secao a subtela, e vale o encaixe mais longo.** Tela com `/`
-  no fim casa com o que vier depois (`/extras/` = qualquer extra aberto); sem a
-  barra, so o caminho exato (`/extras` = a lista). Sem o "mais longo",
-  `/funcionarios/importar` traria as secoes da ficha, porque tambem comeca com
-  `/funcionarios/`. As secoes que casam sobem com a marca "Nesta tela"; as
-  demais seguem na ordem do catalogo.
-- **O texto usa os rotulos da tela.** Botao, aba e campo citados na ajuda sao
-  os que a pessoa le na tela ("Pede horario na celula", e nao `exigeHorario`).
-  Renomeou na tela, renomeie na ajuda — nada confere isso sozinho.
-- **Modulo puro e texto estatico**: nao le banco nem sessao, entao nao ha o que
-  autorizar. Quem chegou a tela ja passou por `exigirAcesso()`.
+- **So os cartoes das areas de quem abre**, e cada leitura so roda com a area:
+  o mesmo painel para todos, recortado.
+- **Fila zerada fica no lugar, com "Em dia".** Sumir com o cartao seria
+  indistinguivel de uma leitura que falhou.
+- **A faixa do dia diz ate quando o ponto foi importado**: e ela que diz se os
+  numeros de baixo estao atualizados.
+- **As pendencias sao a leitura cara.** `lerOcorrencias()` e memoizada por
+  requisicao (`cache()`), entao o cartao de pendencias e o de envio aos
+  responsaveis refazem a apuracao uma vez so. Se a home ficar lenta, o passo
+  seguinte e cache curto dessa leitura.
 
 ### Tema (claro e escuro)
 
 O submenu "Tema", no menu do usuario, troca entre Claro, Escuro e Sistema
-(padrao). O destaque do portal e **#6DC9A6** nos dois temas.
+(padrao). O visual tem o Linear como referencia: monocromatico, bordas finas,
+fonte **Inter**, densidade compacta (texto de 13px, campos e botoes de 28px,
+linha de tabela de 34px) e o destaque **azul #2563EB** nos dois temas. As
+decisoes de desenho, tela a tela, estao em
+[docs/reestruturacao-ui.md](docs/reestruturacao-ui.md).
 
 | Arquivo                             | Papel                                               |
 | ----------------------------------- | --------------------------------------------------- |
@@ -183,10 +191,18 @@ Regras:
   `eventos/cores.ts`.
 - **O destaque mora em `--destaque`**, e `--primary`, `--ring` e
   `--sidebar-primary` apontam para ele. Trocar a cor e mudar uma linha.
-- **Texto sobre o destaque e escuro** (`--destaque-foreground`): branco sobre
-  #6DC9A6 nao chega a 2:1 de contraste. Pela mesma razao o verde nao vira cor
-  de texto sobre fundo claro (`text-primary`) — ele marca fundo, borda, foco e
-  o item ativo.
+- **Texto sobre o destaque e branco** (`--destaque-foreground`): 5,2:1 sobre o
+  #2563EB. O #3B82F6 nao serve — branco sobre ele fica em 3,7:1.
+- **`--background` e o painel; `--fundo` e a moldura** atras do menu e do
+  painel. `--icone` e so para icone e decoracao, nunca texto (nao passa 4,5:1).
+  `--aviso` e `--ok` (com `--destructive` como perigo) sao as cores de
+  situacao, sempre com o texto ao lado — nunca so a cor.
+- **A densidade vem do `text-sm`** (13px) e das alturas dos primitivos de
+  `components/ui`, e nao do `font-size` da raiz: encolher a raiz encolheria
+  junto todo espacamento em `rem`.
+- **Os textos da tela tem acento** (rotulos, botoes, mensagens). Identificadores,
+  nomes de arquivo e comentarios seguem sem, como sempre. As telas antigas
+  ganham acento conforme sao refeitas.
 - **A escolha fica no `localStorage`, e nao no banco.** E preferencia do
   aparelho, e precisa valer na tela de login, antes de haver sessao. O script
   do `next-themes` aplica a classe antes do primeiro paint, e por isso o
@@ -239,18 +255,23 @@ Regras:
 - **Datas sao `date` e trafegam como string `YYYY-MM-DD`** (`mode: "string"`).
   Nada em `periodo.ts` constroi `Date` a partir delas: `new Date("2026-08-21")`
   e lido como UTC e, em fuso negativo, imprime 20/08.
-- **Consultar uma competencia encerrada e trabalhar nela.** Durante a consulta
-  a sessao le **e grava** na competencia consultada: `competenciaDeEscrita()`
+- **Consultar uma competencia encerrada e trabalhar nela.** Na tela, e o toggle
+  "Em vigor" da linha (um ligado por vez). Durante a consulta o usuario le **e
+  grava** na competencia consultada: `competenciaDeEscrita()`
   devolve a de `competenciaEmVigor()`, e todas as telas (grade, apontamentos,
   extras, ponto) funcionam como na aberta. A aberta do portal nao muda —
   ninguem mais ve diferenca.
-- **A consulta e da sessao de login, e nao do usuario.** Ela vive em
-  `consultas_competencia` com PK `sessao_id` e `cascade` de `sessoes`: dura ate
-  alguem clicar em "Voltar a competencia ativa" ou a sessao acabar (logout,
-  expiracao, troca de senha), e o mesmo usuario em outro navegador continua na
-  aberta. Nao ha prazo proprio — com escrita liberada, uma consulta que expirasse
-  sozinha mudaria o destino das gravacoes no meio do trabalho. Vive no banco, e
-  nao em cookie, porque decide onde os dados sao gravados.
+- **A consulta e do usuario, e dura ate o toggle ser desligado.** Ela vive em
+  `consultas_competencia` com PK `usuario_id` e `cascade` de `usuarios`: sair e
+  entrar de novo nao a desfaz, e o mesmo usuario em outro navegador tambem esta
+  nela. Desligar o toggle, religar a aberta ou o "Voltar para..." da faixa ambar
+  e o que a encerra. Nao ha prazo proprio — com escrita liberada, uma consulta
+  que expirasse sozinha mudaria o destino das gravacoes no meio do trabalho. Vive
+  no banco, e nao em cookie, porque decide onde os dados sao gravados.
+- **Cada informacao num lugar so.** A competencia em vigor esta na barra do
+  topo; periodo e situacao, na tabela; a consequencia de abrir e a regra do nome,
+  so no modal de "Abrir competencia" (botao da barra), que mostra o nome
+  calculado enquanto se digita a data final.
 - **Formulario sem data manda a competencia em que foi desenhado.**
   `competenciaDeEscrita(formData.get("competenciaId"))` recusa se a competencia
   em vigor mudou — sem isso, uma tela aberta antes de a consulta ser encerrada
@@ -270,13 +291,14 @@ ter e se o turno vira o dia. E contra ela que a marcacao de cada funcionario
 sera interpretada — o que e trabalho previsto, o que e intervalo e o que sobra
 como extra.
 
-| Arquivo                       | Papel                                                  |
-| ----------------------------- | ------------------------------------------------------ |
-| `escalas/jornada.ts`          | ciclo, regra do dia, duracao e virada (modulo puro)    |
-| `escalas/queries.ts`          | `listarEscalas`, `obterEscala`                         |
-| `escalas/actions.ts`          | `criarEscala`, `atualizarEscala`, `definirDiasDoCiclo` |
-| `src/db/schema/escalas.ts`    | `escalas` + `escala_folgas` + `escala_excecoes`        |
-| `src/app/(portal)/escalas/**` | lista, cadastro e edicao                               |
+| Arquivo                       | Papel                                               |
+| ----------------------------- | --------------------------------------------------- |
+| `escalas/jornada.ts`          | ciclo, regra do dia, duracao e virada (modulo puro) |
+| `escalas/queries.ts`          | `listarEscalas`, `obterEscala`                      |
+| `escalas/actions.ts`          | `salvarEscala`, `definirSituacaoEscala`             |
+| `src/db/schema/escalas.ts`    | `escalas` + `escala_folgas` + `escala_excecoes`     |
+| `escalas/components/`         | lista, faixa do ciclo e o formulario unico          |
+| `src/app/(portal)/escalas/**` | lista, cadastro e edicao                            |
 
 Regras:
 
@@ -332,24 +354,39 @@ Regras:
   colunas anulaveis nao existe "herdou ou sobrescreveu?" na hora de interpretar.
   `regraDoDia()` devolve a excecao ou o padrao, e `null` em dia de folga.
 - **Excecao e o que difere, e nao um campo que alguem marca.** O formulario
-  manda todos os dias trabalhados e `definirDiasDoCiclo()` compara com o padrao
+  manda os dias que alguem abriu e mexeu (`dia-N-*`), cada um com a jornada
+  inteira, e `salvarEscala()` compara com o padrao
   (`mesmaJornada()`): dia igual nao vira linha, e devolver o dia ao padrao apaga
   o ajuste. Mesma logica de `virada_turno` — nada que seja consequencia se
   digita.
-- **Busca e pagina moram na URL (`?busca=`, `?pagina=`) e recortam no `select`.**
-  Formulario `method="get"` e links de verdade em Server Components: o resultado
-  e compartilhavel, sobrevive ao recarregar e funciona sem JavaScript. Os dois
-  parametros passam pelo Zod (`buscaEscalasSchema`, `paginaEscalasSchema`) antes
-  de virar consulta, e `%`/`_` sao escapados no termo: sem isso, buscar "%"
-  traria a tabela inteira.
-- **A lista pagina de `ESCALAS_POR_PAGINA` em `ESCALAS_POR_PAGINA` (10) por
-  `offset`**, e nao por cursor: a tela mostra numero de pagina e total, que e
-  justamente o que cursor nao da. Pagina alem do fim cai na ultima (`Math.min`),
-  entao link velho nao vira tela vazia — e o termo de busca viaja em cada link,
-  senao virar a pagina descartaria o filtro sem avisar.
-- **Quantos dias o formulario tem vem do banco, nao do post.** A action le
-  `dias_trabalhados` da escala e so olha os campos `dia-N-*` dentro desse
-  intervalo; campo postado na mao nao inventa um sexto dia num 5x2.
+- **Um formulario so, um Salvar.** Dados, jornada padrao e ciclo vao no mesmo
+  envio e numa transacao (`salvarEscala()`), no cadastro e na edicao: a escala
+  nasce ja com os dias ajustados. A situacao fica fora — desativar e o "⋯" da
+  barra, com confirmacao (`definirSituacaoEscala()`).
+- **O ciclo se edita nos quadradinhos.** Modelos (5x2, 6x1, 12x36, 4x2, 5x1),
+  "Dias no ciclo" com − e +, e um quadradinho por dia: clicar abre o dia
+  (trabalho ou folga e, se trabalho, a jornada dele). Dia ajustado ganha ponto
+  ambar e "Voltar ao padrao". Todo o formulario e controlado — o React reseta o
+  formulario depois da action, e a recusa volta com o que foi digitado.
+- **Intervalo e extras previstas em `H:MM`**, lidos por `lerHoras()` de
+  `src/lib/horas.ts` (a mesma do apontamento); o banco continua em minutos.
+- **Quais dias sao de trabalho vem do ciclo validado, e nao dos campos.** A
+  action so olha `dia-N-*` dos dias de trabalho do ciclo que acabou de validar;
+  campo postado na mao nao inventa um sexto dia num 5x2 nem da horario a uma
+  folga, e dia sem campos segue o padrao.
+- **Busca, situacao e pagina moram na URL (`?busca=`, `?situacao=`,
+  `?pagina=`)** e passam pelo Zod antes de virar consulta; `%`/`_` sao
+  escapados no termo. A busca filtra enquanto se digita (`BuscaDaLista`, com
+  `/` para focar) e por isso depende de JavaScript. A situacao nasce "ativas"
+  (o chip ligado); tirar o chip e `?situacao=todas`, e o canto da faixa diz
+  quantas ficaram de fora.
+- **A lista pagina de 50 em 50 (`ESCALAS_POR_PAGINA`) por `offset`**, e nao por
+  cursor: o rodape mostra "1–50 de 312", que e justamente o que cursor nao da.
+  Pagina alem do fim cai na ultima (`Math.min`), e cada link carrega os filtros.
+- **"Vira o dia" nao aparece na tela.** O horario ja mostra a saida antes da
+  entrada; `virada_turno` continua no banco porque a apuracao a usa.
+- **A coluna "Em uso" conta funcionarios ativos com a escala**, numa subconsulta
+  da propria linha — e o numero que o modal de desativar repete.
 
 ### Funcionarios (quem tem jornada)
 
@@ -357,34 +394,49 @@ A escala diz o **padrao** da jornada; o funcionario diz **de quem** e a partir d
 **quando**. Sao os dois campos que fecham o modelo comecado em escalas — sem
 eles `ehDiaTrabalhado()` nao tem ancora.
 
-| Arquivo                            | Papel                                                                                                  |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `funcionarios/cpf.ts`              | normalizacao e digitos verificadores (modulo puro)                                                     |
-| `funcionarios/situacoes.ts`        | catalogo das situacoes da folha (modulo puro)                                                          |
-| `funcionarios/telefone.ts`         | normalizacao, conferencia e formatacao do WhatsApp (modulo puro)                                       |
-| `funcionarios/planilha.ts`         | leitura do relatorio: celulas -> funcionarios (puro)                                                   |
-| `funcionarios/importacao.ts`       | plano da carga: criar, atualizar, recusar (puro)                                                       |
-| `funcionarios/xlsx.ts`             | leitor minimo de `.xlsx` (ZIP + XML), `server-only`                                                    |
-| `funcionarios/queries.ts`          | `listarFuncionarios`, `obterFuncionario`, `listarEmpresas`                                             |
-| `funcionarios/actions.ts`          | `criarFuncionario`, `atualizarFuncionario`, `definirJornada`, `atribuirEscala`, `importarFuncionarios` |
-| `src/db/schema/funcionarios.ts`    | `empresas` + `funcionarios`                                                                            |
-| `src/app/(portal)/funcionarios/**` | lista, cadastro, importacao e edicao                                                                   |
+| Arquivo                            | Papel                                                                                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `funcionarios/cpf.ts`              | normalizacao e digitos verificadores (modulo puro)                                                                            |
+| `funcionarios/situacoes.ts`        | catalogo das situacoes da folha (modulo puro)                                                                                 |
+| `funcionarios/telefone.ts`         | normalizacao, conferencia e formatacao do WhatsApp (modulo puro)                                                              |
+| `funcionarios/planilha.ts`         | leitura do relatorio: celulas -> funcionarios (puro)                                                                          |
+| `funcionarios/importacao.ts`       | plano da carga: criar, atualizar, recusar (puro)                                                                              |
+| `funcionarios/xlsx.ts`             | leitor minimo de `.xlsx` (ZIP + XML), `server-only`                                                                           |
+| `funcionarios/selo.ts`             | o selo ao lado do nome: Inativo, afastamento de hoje, situacao (puro)                                                         |
+| `funcionarios/queries.ts`          | `listarFuncionarios`, `obterFuncionario`, `listarEmpresas`, `situacoesNoCadastro`                                             |
+| `funcionarios/actions.ts`          | `criar`/`atualizarFuncionario`, `definirJornada`, `definirTelefone`, `definirAtivo`, `atribuirEscala`, `importarFuncionarios` |
+| `components/lista-funcionarios`    | a lista, as caixas de selecao e o modal da atribuicao em lote                                                                 |
+| `components/importar-funcionarios` | o modal da importacao: arquivo, previa em abas e resultado                                                                    |
+| `components/ficha-funcionario`     | a ficha e o cadastro novo: dados da folha, Salvar na barra, "⋯"                                                               |
+| `components/jornada-e-contato`     | o bloco lateral que salva ao alterar: escala, inicio do ciclo, WhatsApp                                                       |
+| `components/afastamentos`          | a tabela da ficha e o painel lateral de registrar                                                                             |
+| `src/lib/nome.ts`                  | `nomeParaExibir()`: iniciais maiusculas so na tela (puro)                                                                     |
+| `src/db/schema/funcionarios.ts`    | `empresas` + `funcionarios`                                                                                                   |
+| `src/app/(portal)/funcionarios/**` | lista (com a importacao em modal), cadastro e ficha                                                                           |
 
 Regras:
 
-- **Dados e jornada sao telas separadas, com actions separadas.** Na edicao sao
-  duas **abas** com formularios independentes — `atualizarFuncionario()` para o
-  que vem da folha e `definirJornada()` para escala e inicio de ciclo (mesmo
-  arranjo da tela de editar escala, com dados e dias do ciclo). Nao e so
-  arrumacao — e nem so apresentacao: com uma action so, salvar uma correcao de cargo reenviaria a
-  jornada, e um campo que o formulario por acaso nao desenhasse chegaria vazio,
-  **apagando a escala de quem ja tinha uma**. No cadastro os dois vao no mesmo
-  envio (nao ha a quem atribuir jornada antes de a pessoa existir), mas em
-  secoes distintas.
+- **Dados da folha e jornada sao actions separadas.** A ficha e uma pagina so,
+  sem abas e sem cartoes: na coluna principal o formulario **Dados da folha**
+  (`atualizarFuncionario()`, Salvar na barra, Ctrl+Enter) e os afastamentos; ao
+  lado, o bloco **Jornada e contato**, que grava a cada alteracao
+  (`definirJornada()` e `definirTelefone()`, sem botao). Nao e so apresentacao:
+  com uma action so, salvar uma correcao de cargo reenviaria a jornada, e um
+  campo que o formulario por acaso nao desenhasse chegaria vazio, **apagando a
+  escala de quem ja tinha uma**. No cadastro novo os dois vao no mesmo envio (nao
+  ha a quem gravar antes de a pessoa existir): o bloco lateral fica dentro do
+  formulario, e salvar leva para a ficha.
+- **O bloco lateral so grava a jornada inteira.** Escolher a escala sem o inicio
+  destaca o campo do inicio e espera; tirar a escala tira o inicio junto. Abaixo
+  deles, "Hoje: dia de trabalho · dia 2 de 7 do ciclo", calculado na tela com o
+  `hoje` do servidor.
+- **Desativar e reativar sao o "⋯" da barra** (`definirAtivo()`), com
+  confirmacao para desativar. Saiu do formulario dos dados: nao e dado da folha.
 - **Ferias, atestado e INSS sao periodos, e nao a `situacao` da folha.** A
   folha manda a foto de hoje ("9 = Ferias"); `afastamentos` guarda o intervalo,
-  com inicio e fim, que e do que a apuracao precisa. Terceira aba do cadastro,
-  ao lado de dados e jornada.
+  com inicio e fim, que e do que a apuracao precisa. Na ficha e uma tabela,
+  com o atual marcado "Em curso"; registrar abre o painel lateral, e remover
+  pede confirmacao.
 - **O afastamento nao pertence a competencia.** Um INSS atravessa meses, e
   prende-lo a um periodo o faria sumir justo enquanto ainda vale. A apuracao
   cruza por **data** (`afastamentosNaJanela`), e nao por competencia — ao
@@ -403,15 +455,33 @@ Regras:
   "Relacao de Empregados" nao traz numero nenhum, entao ele nasce no portal e a
   importacao nunca o toca — nem para preencher, nem para apagar, exatamente como
   `escala_id` e `inicio_ciclo`. E ele que destrava o contato pela tela de
-  pendencias; quem esta sem numero aparece como "sem telefone" no painel.
+  pendencias; quem esta sem numero aparece como "sem telefone" no painel. Por
+  isso mora no bloco lateral da ficha, ao lado da jornada, com action propria
+  (`definirTelefone()`), e nao no formulario dos dados da folha.
 - **`definirJornada()` aceita o par vazio.** E como se tira uma escala atribuida
   por engano; sem isso, a unica saida seria o banco.
-- **As abas usam `forceMount` + `data-[state=inactive]:hidden`.** As duas coisas
-  sao necessarias: sem `forceMount` o Radix desmonta a aba escondida e o que
-  estivesse digitado e nao salvo se perde ao dar uma olhada na outra; **com**
-  `forceMount` esta versao do Radix nao marca `hidden`, e os dois paineis
-  apareceriam empilhados. Os dois `<form>` convivem no DOM sem se misturar,
-  porque cada campo pertence ao seu.
+- **A lista: busca e chips na URL, 50 por pagina.** `?busca=`, `?cadastro=`
+  (Ativos por padrao, fora da URL), `?empresa=`, `?situacao=` (so as situacoes
+  que existem no cadastro, com a contagem) e `?escala=` (id ou `sem`). O
+  `?pendentes=1` antigo vale como `?escala=sem`. Uma linha por pessoa: nome com
+  selo so quando foge do normal (`seloDoFuncionario()`), matricula, empresa,
+  cargo, escala ("Sem escala" em ambar) e Hoje. CPF e admissao ficam na ficha; o
+  CPF continua valendo na busca.
+- **A atribuicao em lote so aparece com selecao.** Marcar alguem faz surgir o
+  rodape "N selecionados · Atribuir escala…", que abre o modal; ele diz quantos
+  dos marcados ja tem escala e vao trocar. A selecao vale para a pagina na tela
+  (a lista remonta com os filtros).
+- **A importacao e um modal sobre a lista** ("⋯" da barra), e nao uma rota:
+  escolher o arquivo ja confere; a previa mostra Recusadas, Cadastrar, Atualizar
+  e Sem mudanca em abas, e abre em Recusadas quando ha recusa; o fim oferece
+  "Definir a escala de quem entrou" (`?escala=sem`). O envio monta o `FormData`
+  a mao com o arquivo guardado no estado, entao o reset do formulario depois da
+  action nao o apaga.
+- **Nome, empresa e cargo aparecem com iniciais maiusculas** (`nomeParaExibir()`,
+  em `src/lib/nome.ts`): preposicoes minusculas, siglas e palavras sem vogal
+  ("LC", "GP01") em maiusculas. So a tela muda — o banco guarda como a folha
+  mandou, e as exportacoes seguem a folha. As outras telas passam a usar a funcao
+  conforme sao refeitas.
 - **Funcionario e cadastro, nao dado datado: nao pertence a competencia.**
   Nenhuma query da feature chama `competenciaEmVigor()`, pelo mesmo motivo das
   escalas — ninguem e recontratado ao virar o periodo.
@@ -422,7 +492,8 @@ Regras:
   dois campos que a tela teria de combinar.
 - **Os dois sao anulaveis de proposito.** O relatorio da folha traz centenas de
   pessoas e nenhuma escala; obrigar travaria a importacao. Quem esta sem escala
-  vira fila de trabalho — a lista conta e `?pendentes=1` isola.
+  vira fila de trabalho — a lista conta ("N sem escala", so ativos) e
+  `?escala=sem` isola.
 - **O inicio de ciclo e o que separa as turmas.** Mesma 12x36, um dia de
   diferenca no inicio, e uma turma trabalha quando a outra folga. Por isso a
   atribuicao em lote e por turma, e nao por escala.
@@ -576,7 +647,7 @@ Regras:
   **cadastro**, e logo depois de uma importacao da folha e a maioria do cadastro
   (303 de 314, no primeiro periodo). Na frente, enterraria as pendencias de ponto
   sob centenas de linhas de tracos. A fila deles tem lugar proprio: o filtro de
-  status aqui e `?pendentes=1` em Funcionarios.
+  status aqui e `?escala=sem` em Funcionarios.
 
 ### Importacao do relatorio de marcacoes
 
@@ -617,65 +688,6 @@ pessoa/dia, um total no fim. O que ele **nao** tem e o que manda no desenho.
   a outra mente: marcacoes sem a carga deixariam batidas fora do periodo
   apurado; carga sem marcacoes faria o periodo passar a ser apurado com todo dia
   virando falta. Carga que nao alcanca ninguem e recusada pelo mesmo motivo.
-
-### Escalas sugeridas pelo ponto
-
-A folha nao traz jornada e o cadastro nasce sem escala — trezentas pessoas, uma
-a uma. O relogio traz: **em que dias a pessoa trabalha** e **em que horario**.
-Esta leitura vira sugestao de `escala_id` + `inicio_ciclo`, conferida em lote.
-
-| Arquivo                                            | Papel                                                 |
-| -------------------------------------------------- | ----------------------------------------------------- |
-| `ponto/inferencia.ts`                              | as batidas contra o catalogo de escalas (modulo puro) |
-| `ponto/queries.ts`                                 | `sugerirEscalasDoPonto()`                             |
-| `ponto/actions.ts`                                 | `definirEscalasSugeridas()`                           |
-| `ponto/components/escalas-sugeridas.tsx`           | a conferencia e a gravacao em lote                    |
-| `src/app/(portal)/funcionarios/escalas-sugeridas/` | a tela, ao lado da fila que ela resolve               |
-
-Regras:
-
-- **A inferencia escolhe entre as escalas cadastradas; nao inventa nenhuma.**
-  Derivar o ciclo do zero criaria um catalogo paralelo, cheio de variacoes de
-  uma escala so (a que tem uma falta no meio do mes). Escala e cadastro, e quem
-  cria e quem opera — se nenhuma do catalogo explica a pessoa, a tela diz isso.
-- **Cada escala e testada em todas as posicoes do ciclo.** O ciclo diz o padrao
-  e a ancora diz onde ele comeca: sao `dias_ciclo` deslocamentos, e nao um. Sem
-  isso, um 12x36 so seria reconhecido em quem por acaso trabalhou no primeiro
-  dia da janela. O `inicio_ciclo` sugerido e a data que cai na posicao 1.
-- **A atribuicao das batidas ao turno vem de `preenchimento/relogio.ts`.** Numa
-  jornada que vira o dia a saida cai na data seguinte, e sem devolve-la ao turno
-  o 12x36 noturno parece trabalhar todos os dias — o acerto cai de 98 pessoas
-  para 37. E a mesma regra da apuracao; uma segunda versao divergiria no
-  primeiro caso de borda.
-- **O desempate e hierarquico, e nao uma nota unica**: dias, depois horario,
-  depois marcacoes. Os dias identificam o ciclo; o **horario** separa o 12x36
-  diurno do noturno (o ciclo dos dois e identico); as **marcacoes** separam a
-  escala que marca o intervalo da que nao marca (06:00-18:00 com 2 ou com 4).
-  Somar tudo deixaria dez horas de diferenca serem compensadas por um dia a
-  mais de acerto.
-- **O recorte e por pessoa, da primeira a ultima batida**, e sempre dentro da
-  janela apurada. Quem foi admitido ou desligado no meio do periodo tem dias
-  vazios que nao sao folga, e conta-los como tal faz o ciclo errado ganhar —
-  assim como contar os dias que **nenhum arquivo cobriu**.
-- **Menos de `DIAS_MINIMOS` (6) dias com batida nao sustenta um ciclo**: com
-  quatro dias metade do catalogo acerta por acaso. Essas pessoas aparecem na
-  lista com o motivo, e nao somem.
-- **Confiavel e 90% dos dias e 30 minutos de horario** — so essas vem marcadas.
-  As demais continuam na tela, porque "o ponto nao explica esta pessoa" tambem
-  e resposta, e some-la esconderia quem mais precisa de olhar.
-- **A action recalcula a sugestao; do formulario vem so quem foi marcado.** Ela
-  e um POST publico, e um plano vindo do cliente gravaria a escala que quisesse
-  em quem quisesse — mesma razao pela qual a importacao reenvia o arquivo, e
-  nao a previa. Se a competencia em vigor mudou entre desenhar e confirmar, a
-  gravacao e recusada.
-- **So grava em quem continua sem escala** (`where escala_id is null`): quem foi
-  cadastrado a mao nesse meio tempo vale mais que o lote, como em
-  `preencherDias()`.
-- **A tela exige as duas areas** (`ponto` e `funcionarios`): ela mostra batidas
-  e grava cadastro de pessoal.
-- **Nada da sugestao e gravado** — nem o percentual, nem os dias que
-  divergiram. Ela e leitura, como a apuracao: importar mais um arquivo ou
-  corrigir uma escala muda a sugestao sem nenhuma linha reescrita.
 
 ### Pendencias e tratativas (o que se faz com a ocorrencia)
 
@@ -893,7 +905,8 @@ exatamente como antes.
 | `postos/queries.ts`                              | `obterGrupoDeContato`, `contatoDoFuncionario(s)`                          |
 | `postos/actions.ts`                              | `definirResponsavel`, `incluirNoGrupo`, `retirarDoGrupo`, `trazerDaGrade` |
 | `postos/busca.ts`                                | `buscarFuncionarios`, a busca do campo (so funcionarios)                  |
-| `postos/components/responsavel-do-posto.tsx`     | a aba Responsavel do posto                                                |
+| `postos/components/dados-e-responsavel.tsx`      | o bloco lateral da ficha: dados e responsavel, salvando ao alterar        |
+| `postos/components/grupo-de-contato.tsx`         | o grupo de contato, na coluna principal da ficha                          |
 | `ponto/contato.ts`                               | destino da mensagem, bloqueio e prazo de retorno (modulo puro)            |
 | `ponto/mensagens.ts`                             | `modeloParaResponsavel()` e `modeloConsolidado()`                         |
 | `ponto/queries.ts`                               | `listarResponsaveisComPendencias`, `consolidadoDoResponsavel`             |
@@ -978,24 +991,28 @@ Regras:
 - **O consolidado e o painel saem da mesma leitura** (`lerOcorrencias()`), pelo
   mesmo motivo de `apurarTodos()`: as contagens das duas telas nao podem
   divergir.
-- **A aba exige a area `postos`**, como o resto do cadastro; a busca de
+- **O grupo e o responsavel exigem a area `postos`**, como o resto do cadastro; a busca de
   funcionario e propria (`buscarFuncionarios`) porque a de `preenchimento` traz
   freelancers e exige outra area. As duas servem o mesmo `CampoPessoa`, que
   recebe a busca por prop.
 
 ### Postos e eventos (o que a grade precisa saber antes)
 
-| Arquivo                       | Papel                                                                     |
-| ----------------------------- | ------------------------------------------------------------------------- |
-| `postos/queries.ts`           | `listarPostos`, `obterPosto`, `listarBlocos`                              |
-| `postos/actions.ts`           | `criar/atualizarPosto`, `criar/atualizarFuncao`, `salvar/removerVigencia` |
-| `src/db/schema/postos.ts`     | `postos` + `funcoes_posto` + `funcao_ciclos` (vigencias)                  |
-| `eventos/cores.ts`            | cor e natureza de cada evento (modulo puro)                               |
-| `eventos/queries.ts`          | `listarEventos`, `listarEventosAtivos`                                    |
-| `src/db/schema/postos.ts`     | `postos` + `funcoes_posto`                                                |
-| `src/db/schema/eventos.ts`    | `eventos` + enums `evento_natureza` e `evento_cor`                        |
-| `src/app/(portal)/postos/**`  | lista, cadastro e as funcoes de cada posto                                |
-| `src/app/(portal)/eventos/**` | lista e cadastro das siglas                                               |
+| Arquivo                       | Papel                                                            |
+| ----------------------------- | ---------------------------------------------------------------- |
+| `postos/queries.ts`           | `listarPostos`, `obterPosto`, `listarBlocos`                     |
+| `postos/actions.ts`           | `criar/atualizarPosto`, `definirAtivoPosto`, funcoes e vigencias |
+| `components/ficha-posto`      | a ficha (funcoes, grupo, bloco lateral) e o cadastro novo        |
+| `components/funcoes-do-posto` | os cartoes das funcoes, com a faixa da competencia               |
+| `components/painel-da-funcao` | o painel lateral: dados da funcao e as vigencias das duas turmas |
+| `escalas/.../editor-do-ciclo` | modelos e quadradinhos do ciclo, das escalas e das vigencias     |
+| `src/db/schema/postos.ts`     | `postos` + `funcoes_posto` + `funcao_ciclos` (vigencias)         |
+| `eventos/cores.ts`            | cor e natureza de cada evento (modulo puro)                      |
+| `eventos/queries.ts`          | `listarEventos`, `listarEventosAtivos`                           |
+| `components/painel-do-evento` | cadastro e edicao do evento, no painel lateral sobre a lista     |
+| `src/db/schema/eventos.ts`    | `eventos` + enums `evento_natureza` e `evento_cor`               |
+| `src/app/(portal)/postos/**`  | lista, cadastro e as funcoes de cada posto                       |
+| `src/app/(portal)/eventos`    | a lista, agrupada por natureza, com o painel                     |
 
 Regras:
 
@@ -1050,30 +1067,56 @@ Regras:
   unico. Marcar um novo desmarca o anterior na mesma transacao — mesmo arranjo
   de `abrirCompetencia()`: quando so pode existir um, trocar qual e ele e a
   operacao que a pessoa quis fazer, e recusar obrigaria a editar dois cadastros.
-- **A funcao e uma linha fechada, com o contrato ao lado do nome.** Aberta, ela
-  e um formulario de dados mais duas listas de vigencias — um posto com sete
-  funcoes abria dezessete telas de formulario de uma vez. Fechada, a linha ja
-  responde o que quase sempre se quer saber (`Escala 12x36 · 06:00-18:00 → 4x2 ·
-06:00-18:00 desde 28/08`), e **turma sem vigencia aparece em vermelho**: e ela
-  que faz a faixa nascer em branco na grade. Uma aberta por vez, pelo mesmo
-  motivo — duas ja devolvem a tela para a rolagem.
-- **Funcao aberta uma vez continua montada, so escondida** (`hidden`), como as
-  abas com `forceMount`: fechar para dar uma olhada em outra nao pode levar
-  junto o que foi digitado e nao salvo. O que nao se faz e montar todas de
-  saida, que era o que enchia a aba de campos que ninguem pediu para editar.
-- **Vigencia tambem e linha, e nao formulario aberto.** Sao seis campos cada, e
-  duas turmas por funcao. A linha diz o que a vigencia faz (`4x2 · 06:00-18:00`,
-  `Vale desde 28/08 · folgas 5 6 · ancora 25/08`) e os campos aparecem em
-  Editar; adicionar tambem e um gesto, e nao um formulario permanente ao pe de
-  cada turma.
+- **Eventos sao uma tela so**: a lista agrupada por natureza (Trabalho, Folga,
+  Falta, Afastamento, Troca e Outro, cada grupo com o efeito na contagem) e o
+  cadastro e a edicao num painel lateral, sem rotas proprias. Sem busca e sem
+  paginacao: o catalogo cabe numa tela. `?situacao=` (Ativos por padrao, fora
+  da URL) e recortado em memoria, porque `listarEventos()` le tudo para achar o
+  padrao ativo de cada natureza — o aviso ambar "Sem padrao de Folga" e a frase
+  do painel ("Hoje o padrao e D: passa a ser este") saem da mesma leitura.
+- **O painel envia o `FormData` montado a mao**, com todos os campos
+  controlados: com `<form action>`, o reset depois da action passaria pelo
+  `onCheckedChange` do checkbox do Radix e a recusa desmarcaria o que se acabou
+  de marcar. O "Ativo" virou Desativar/Reativar no rodape, e as actions nao
+  mudaram. Trocar a natureza desmarca o padrao.
+- **A lista de postos nao pagina**: e a operacao inteira, e quem monta a escala
+  precisa ver todos. Busca e `?situacao=` na URL (Ativos por padrao, fora da
+  URL). Cada linha diz as funcoes ("4 · Portaria, Lider..."), o responsavel (em
+  ambar quando trava as mensagens do grupo: sem telefone ou desativado), o
+  tamanho do grupo e, na ultima coluna, "N sem escala" — as funcoes ativas sem
+  vigencia na turma `escala`, que nascem em branco na grade. Tudo em
+  subconsultas da linha: um `join` multiplicaria o posto por funcao e por
+  pessoa do grupo.
+- **A ficha e uma pagina so, sem abas e sem cartoes de secao.** Na coluna
+  principal, as funcoes e o grupo de contato; ao lado, o bloco **Dados e
+  responsavel**, que grava a cada alteracao (`atualizarPosto()` ao sair do
+  campo, `definirResponsavel()` ao escolher). Desativar e o "⋯" da barra
+  (`definirAtivoPosto()`), e por isso `atualizarPosto()` nao recebe mais
+  `ativo`: o bloco salva campo a campo, e um `ativo` que ele nao desenha
+  chegaria ausente, desativando o posto a cada correcao de nome. O cadastro novo
+  tem so os dados, e salvar leva para a ficha.
+- **A funcao e um cartao, e o cartao e o clique.** Ele mostra nome e sigla, o
+  contrato em uma linha (`Escala 12x36 · 06:00-18:00 → 4x2 · 06:00-18:00 desde
+28/08`) e a **faixa da competencia**: uma barrinha por dia, cheia no trabalho
+  e so o contorno na folga, com vao antes de cada segunda e traco ambar na troca
+  de vigencia. A conta e a da grade (`diasDaTurma()`), entao a faixa e o que a
+  faixa P vai mostrar. Funcao sem vigencia nao tem faixa: so "Sem escala
+  definida", em ambar.
+- **Editar abre o painel lateral da funcao**: nome, sigla e observacao num
+  `<form>`, e embaixo as vigencias de escala e contraescala, cada uma com o
+  proprio envio — formularios irmaos, e nao aninhados; o rodape alcanca o da
+  funcao pelo atributo `form`. Funcao nova so tem os dados, e o painel segue
+  nela assim que `criarFuncao()` devolve o id, com a escala ja aberta.
+- **Vigencia e linha, e o clique a abre para edicao, uma por vez.** O
+  formulario usa o editor de ciclo das escalas (`ModelosDoCiclo` e
+  `QuadradinhosDoCiclo`, em `escalas/components/editor-do-ciclo.tsx`): aqui o
+  quadradinho troca entre trabalho e folga, porque vigencia nao tem dia
+  ajustado. Embaixo, a faixa com o rascunho em azul ao lado da outra turma.
+  Remover pede segundo clique.
 - **Uma funcao por `<form>`, e nao um formulario para o posto inteiro.** As
   funcoes sao independentes: corrigir o horario de uma nao deveria reenviar as
   outras. Mesmo raciocinio que separa `atualizarFuncionario()` de
   `definirJornada()`.
-- **Dados e funcoes sao abas**, como em funcionarios e com o mesmo
-  `forceMount`: os dados do posto se mexem uma vez, no cadastro, e as funcoes
-  sao remexidas o tempo todo. Codigo, nome e empresa ficam **fora** das abas —
-  sao a identificacao da tela.
 - **Nada e apagado; posto, funcao e evento sao desativados.** Eles explicam
   escalas de competencias encerradas — apagar deixaria aquelas celulas sem
   significado.
@@ -1090,12 +1133,14 @@ planilha de conferencia, dentro do portal.
 | `preenchimento/previsto.ts`         | vigencias, turmas e derivacao do previsto (modulo puro)                         |
 | `preenchimento/relogio.ts`          | batidas do ponto por turno e o sinal de cada dia (modulo puro)                  |
 | `preenchimento/lote.ts`             | `gravarDiasEmBranco`: lote e preenchimento automatico (`server-only`)           |
-| `preenchimento/queries.ts`          | `obterGrade` (do posto), `listarDisponiveis`, `resumo`                          |
-| `preenchimento/actions.ts`          | `salvarDia`, `limparDia`, `incluir*`, `preencherDias`, `definirPrevistoDaLinha` |
+| `preenchimento/queries.ts`          | `obterGrade` (do posto), `listarDisponiveis`, `progressoDosPostos`              |
+| `preenchimento/actions.ts`          | `salvarDia`, `limparDia`, `incluir*`, `preencherDias`, `definirPessoasDaFuncao` |
 | `src/db/schema/preenchimento.ts`    | `freelancers` + `preenchimento_linhas` + `preenchimento_dias`                   |
 | `src/db/schema/extras.ts`           | onde o dia marcado como **Extra** lanca as horas                                |
-| `src/app/(portal)/preenchimento/**` | a lista de postos e a grade de cada um, em abas                                 |
-| `src/components/ui/dialog.tsx`      | o modal do dia (Radix Dialog, escrito a mao como `sheet.tsx`)                   |
+| `src/app/(portal)/preenchimento/**` | a lista de postos e a grade de cada um, sem abas                                |
+| `components/grade-posto.tsx`        | a grade, a barra (vizinhos, legenda), a faixa "a decidir" e a inclusao          |
+| `components/painel-do-dia.tsx`      | o painel lateral do dia: siglas em botoes, horario, detalhes e Gravar           |
+| `components/painel-da-pessoa.tsx`   | o painel da pessoa: turma, sigla do previsto, observacao e Retirar              |
 
 Regras:
 
@@ -1162,10 +1207,10 @@ Regras:
   inteira. `obterGrade(postoId)` devolve `grupos`, um por funcao.
 - **`obterGrade()` devolve tambem o posto, e a tela nao le `postos` duas vezes.**
   O codigo e o nome saem do mesmo join das funcoes. Nao e microotimizacao: toda
-  gravacao de dia chama `refresh()`, que redesenha a tela inteira — o que se
-  consulta ali se paga uma vez por dia preenchido. Pela mesma razao as listas de
-  pessoas do modal sao as **mesmas** da aba Incluir (uma consulta, um payload), e
-  as quatro leituras que dependem da competencia saem num `Promise.all`.
+  gravacao estrutural chama `refresh()`, que redesenha a tela inteira — o que
+  se consulta ali se paga a cada inclusao, turma ou observacao. As leituras que
+  dependem da competencia saem num `Promise.all`, e a fila "a decidir" recebe a
+  grade ja lida (`planejarPeloEfetivoEPonto({ grade })`), sem le-la de novo.
 - **`null` de `obterGrade()` e "este posto nao existe" (404).** Sem competencia
   aberta ela devolve as faixas das funcoes com `dias: []` e nenhuma linha: a tela
   precisa distinguir "posto inexistente" de "nao ha periodo a desenhar".
@@ -1182,35 +1227,58 @@ Regras:
   dia. `listarDisponiveis()` nao filtra quem ja esta no posto: a mesma pessoa
   pode estar em dois turnos, e a repeticao **dentro da mesma funcao** continua
   barrada pelo indice parcial unico.
-- **As secoes da tela sao abas** (Grade, Incluir, Pessoas), como em funcionarios,
-  com o mesmo par `forceMount` + `data-[state=inactive]:hidden`: sem
-  `forceMount` o Radix desmonta a aba escondida e a grade perde a rolagem
-  horizontal e o dia aberto so por uma olhada em outra; sem a classe, os paineis
-  apareceriam empilhados. Competencia, posto e periodo ficam **fora** das abas —
-  sao a identificacao da tela.
+- **A tela e a grade, sem abas.** Posto e competencia estao na barra (com ‹ ›
+  para o posto vizinho, "Preencher varios dias", "Legenda" num popover e o "⋯"
+  com Abrir o posto e Efetivo e ponto). Incluir e por faixa: o rodape de cada
+  funcao ("+ Incluir pessoa em Portaria", ou "Ninguem em X — incluir pessoa")
+  abre um painel lateral com o formulario so daquela funcao. O que era a aba
+  Pessoas virou o **painel da pessoa**, aberto pelo nome na grade: turma (so
+  quando a funcao tem contraescala), sigla do previsto, observacao do mes,
+  quantos dias ja foram preenchidos e "Retirar do posto…" com confirmacao. Ele
+  grava ao alterar (`definirPessoasDaFuncao`, uma linha por vez) e volta ao
+  gravado se a action recusar.
+- **A faixa "a decidir" e a fila do posto.** Acima da grade, "N dias a decidir ·
+  M conflitos com o relogio" e "Comecar →": entram o dia com sinal ambar do
+  relogio (conflito), o dia em branco com pendencia do preenchimento automatico
+  (o motivo dela, de `planejarPeloEfetivoEPonto()`) e o dia em branco com
+  batida. Ordem por data e, no dia, pela ordem das linhas. O painel do dia mostra
+  "A decidir · i de N", o motivo e "Proximo ›"; preencher o dia o tira da fila no
+  mesmo clique, porque a fila e recalculada com a camada da sessao. Nada disso e
+  gravado.
+- **A lista de postos nao mostra "a decidir".** Contar exigiria a grade e o
+  plano automatico de cada posto, e a lista e lida a toda visita; ela mostra o
+  **mes preenchido** (`progressoDosPostos()`: dias com registro sobre pessoas x
+  dias ate ontem, uma consulta agrupada) e as funcoes com o ciclo. A busca e
+  `?busca=`, recortada em memoria (`normalizarBusca`, em `src/lib/busca.ts`).
 - **A faixa P e somente leitura; so a R se preenche.** Clicar num dia do
-  realizado abre um **modal** (`ModalDoDia`) com tudo o que aquele dia pode
-  dizer: sigla, horario, quem cobriu, para onde a pessoa foi e o bilhete. O
-  previsto nao abre nada — ele muda em Postos de trabalho, e nao celula a
-  celula.
-- **A tabela e memoizada, e a razao e o modal.** Abrir e fechar o dia mexe em
-  estado que so o modal usa, e sem `memo` isso redesenhava as **620** celulas
+  realizado abre o **painel do dia** (`PainelDoDia`, um `Sheet` de 400px a
+  direita) com tudo o que aquele dia pode dizer: relogio, sigla, horario, quem
+  cobriu, para onde a pessoa foi, extra, intrajornada e observacao. O previsto
+  nao abre nada — ele muda em Postos, e nao celula a celula.
+- **O painel nao e modal** (`modal={false}`, e o clique fora nao o fecha): a
+  grade continua visivel e clicavel ao lado, e clicar em outro dia troca o dia
+  aberto. No cabecalho, ‹ › andam um dia na mesma linha.
+- **A sigla e um botao, e nao um `select`.** Um botao por evento, na cor dele;
+  clicar de novo tira a escolha. Fora de um campo de digitacao, a letra no
+  teclado escolhe (codigo exato primeiro, depois o prefixo, com 800ms para
+  juntar duas letras). Os campos que a sigla nao pede (quem cobriu, destino) so
+  aparecem quando ela pede ou quando ja tem valor — continuam no envio, para o
+  campo vazio apagar o que estava la.
+- **A tabela e memoizada, e a razao e o painel.** Abrir e fechar o dia mexe em
+  estado que so o painel usa, e sem `memo` isso redesenhava as **620** celulas
   junto: 87ms de tarefa longa por abertura, contra nenhuma numa grade pequena.
-  Por isso `aoAbrir` vem de um `useCallback` — funcao nova a cada render
-  derrubaria a comparacao rasa e o `memo` nao valeria nada.
-- **A lista de quem cobriu entra depois que o modal aparece**
-  (`useDeferredValue(true, false)`). Sao trezentas e tantas pessoas, e monta-las
-  junto com o modal custava outros 72ms — o clique inteiro travava 159ms. O
-  primeiro render sai sem a lista (so com a pessoa ja escolhida, para o campo
-  nao piscar vazio) e o React monta o resto em segundo plano, interrompivel.
-- **Um modal para a grade toda, e nao um por celula.** Ele vive no nivel de cima
-  e recebe a celula aberta; um por dia seriam centenas de dialogos no DOM, cada
-  um com o proprio `useActionState`. O dia inteiro e o alvo do clique — a celula
-  tem 40px, e mirar um icone dentro dela seria pior que digitar.
-- **A celula muda antes de o servidor responder, e o modal fecha no clique.**
-  A grade desenha o dia com o que o formulario ja diz; recusa desfaz a celula e
-  vira aviso. Sem isso, cada dia preenchido cobrava o roundtrip inteiro de tela
-  parada — e um mes tem centenas deles.
+  Por isso `aoAbrir`, `aoAbrirPessoa` e `aoIncluir` vem de `useCallback` —
+  funcao nova a cada render derrubaria a comparacao rasa e o `memo` nao valeria
+  nada.
+- **Um painel para a grade toda, e nao um por celula.** Ele vive no nivel de
+  cima e recebe a celula aberta; um por dia seriam centenas de dialogos no DOM,
+  cada um com o proprio `useActionState`. O dia inteiro e o alvo do clique — a
+  celula tem 40px, e mirar um icone dentro dela seria pior.
+- **A celula muda antes de o servidor responder.** A grade desenha o dia com o
+  que o formulario ja diz; recusa desfaz a celula e vira aviso. O painel fica
+  aberto no dia gravado, para o "Proximo ›" ou o › seguirem dali. Sem isso, cada
+  dia preenchido cobrava o roundtrip inteiro de tela parada — e um mes tem
+  centenas deles.
 - **Gravar um dia nao chama `refresh()`.** Ele redesenha a rota inteira, e isso
   custava **tres vezes** a propria gravacao (~200ms de render sobre ~60ms de
   action, medidos em dev) para trazer de volta o que a tela ja sabia. Preencher
@@ -1223,32 +1291,32 @@ Regras:
   troca de identidade num `refresh()` de outra action, e essa leitura ja inclui
   os dias gravados aqui; continuar sobrepondo esconderia o que outra pessoa
   mudou no meio tempo.
-- **O `useActionState` mora na grade, e nao no modal.** Quem fecha no clique nao
-  pode ser quem guarda o estado da gravacao: desmontado no meio do envio, o modal
-  levaria junto a resposta. E a camada otimista precisa viver acima da celula que
+- **O `useActionState` mora na grade, e nao no painel.** Quem fecha e troca de
+  dia nao pode ser quem guarda o estado da gravacao: desmontado no meio do
+  envio, o painel levaria junto a resposta. E a camada otimista precisa viver acima da celula que
   ela redesenha.
 - **Um POST por dia (`salvarDia`), e nao um envio da grade inteira.** O
   realizado se preenche quando algo acontece naquele dia; mandar seiscentas
   celulas para corrigir uma so obrigaria a action a adivinhar o que mudou. O
-  modal desenha **todos** os campos, entao campo vazio apaga o que estava la —
+  painel envia **todos** os campos, entao campo vazio apaga o que estava la —
   o que ele nao desenhasse e que nao poderia ser comparado.
 - **Celula sem nenhum campo e apagada, e nao gravada vazia** (`check
 preenchimento_dias_nao_vazia`): ela seria indistinguivel de dia em branco e
   ocuparia uma linha para dizer que nao ha o que dizer. "Apagar este dia" e um
   botao a parte porque e outro gesto — nao e limpar cinco campos um a um.
 - **Sigla que pede detalhe e recusa, e nao pendencia.** `TE` sem dizer quem
-  cobriu nao grava: o modal desenha os dois campos na mesma tela, entao completar
+  cobriu nao grava: o painel desenha os dois campos na mesma tela, entao completar
   o dia nao cobra navegacao nenhuma. Quem barra primeiro e o proprio navegador —
   escolher a sigla marca o campo como `required`, e o dia incompleto para de
   custar um roundtrip para ser recusado. A action confere de novo: ela e um POST
   publico, e `required` nao e validacao.
 - **Varios dias de uma vez, so nos dias em branco** (`preencherDias`, botao
-  "Preencher varios dias" acima da grade). Pessoas, intervalo e o que gravar —
+  "Preencher varios dias" na barra). Pessoas, intervalo e o que gravar —
   "igual ao previsto" ou uma sigla fixa (ferias de um mes inteiro). Dia que ja
   tem registro fica como esta, **sempre**: sobrescrever em lote apagaria sem
   ninguem ver a troca ou a falta lancada com cuidado, e desfazer centenas de
-  celulas nao tem botao. O conflito com quem gravou pelo modal no meio tempo e
-  `on conflict do nothing` — o dia do modal vale mais que o lote.
+  celulas nao tem botao. O conflito com quem gravou pelo painel no meio tempo e
+  `on conflict do nothing` — o dia do painel vale mais que o lote.
 - **O lote tira o previsto de `obterGrade()`, e nao de uma conta refeita na
   action.** Mesmo principio da previa e da gravacao da importacao: duas
   derivacoes divergiriam no primeiro detalhe (a sigla propria da linha, a
@@ -1319,7 +1387,7 @@ preenchimento_dias_nao_vazia`): "nao teve intervalo" e uma coisa a dizer sobre
   seguinte); o relogio sozinho continua so apontando. Cada dia do
   realizado ganha um **ponto** quando a grade e o relogio discordam — azul
   quando houve batida e o dia esta em branco, ambar quando o dia diz trabalho e
-  nao houve batida, ou diz folga/falta/afastamento e houve. O modal mostra as
+  nao houve batida, ou diz folga/falta/afastamento e houve. O painel mostra as
   batidas do dia, as horas trabalhadas e as previstas. Nada disso e gravado: e
   leitura cruzada a cada abertura, como a apuracao.
 - **O sinal compara as batidas com o que a grade diz, e nao com a apuracao do
@@ -1400,13 +1468,14 @@ Regras:
   desmarca.** Sem horario, como o lote. Dia com registro (ou o dia trabalhado de
   uma TE) fica como esta; editar o lancamento, apagar o efetivo ou substituir as
   marcacoes nao tira o dia ja marcado — ele passou a ser da grade, e quem o
-  corrige e o modal.
+  corrige e o painel do dia.
 - **O que pede decisao vira pendencia, e nao palpite**: freelancer (nao bate
   ponto), efetivo com excecao que nao seja "simples" (falta, cobertura e troca
-  pedem quem e para onde, que sao do modal), pessoa fora da grade do posto ou em
+  pedem quem e para onde, que sao do painel do dia), pessoa fora da grade do posto ou em
   duas funcoes dele, dia sem batida, previsto de folga (folga trabalhada ou
   extra?) e sigla inativa. Fora da janela do ponto o dia so "aguarda o ponto".
-- **As pendencias nao sao gravadas.** A tela "Efetivo e ponto" refaz a leitura
+- **As pendencias nao sao gravadas.** A tela "Efetivo e ponto" (no "⋯" da
+  lista e da grade) e a faixa "a decidir" da grade refazem a leitura
   a cada abertura com a mesma `planejarPeloEfetivoEPonto()` da gravacao. O botao
   refaz a gravacao da competencia inteira: e a saida para o cadastro arrumado
   depois (pessoa incluida na grade, vigencia que faltava), que nenhum disparo
@@ -1645,11 +1714,13 @@ exportacao XLS entrega os lancamentos de um periodo para quem monta a escala.
 | `efetivos/rascunho.ts`                            | monta o rascunho "Copiar da mesma equipe (D-2)", sem gravar            |
 | `efetivos/components/copiar-d2.tsx`               | o botao, o rascunho com caixas e a confirmacao                         |
 | `efetivos/conflitos.ts`                           | turno, sobreposicao com virada do dia e conflitos do dia (modulo puro) |
-| `efetivos/components/painel-do-dia.tsx`           | postos sem efetivo, faltas e conflitos da data                         |
+| `efetivos/components/postos-do-dia.tsx`           | a lista dos postos do dia, com filtros em chips e o ponto de estado    |
+| `efetivos/components/dia-do-posto.tsx`            | o posto escolhido: relatorio a confirmar, tabela e "+ Lancar pessoa"   |
+| `efetivos/components/barra-dos-efetivos.tsx`      | o dia na barra (anterior, seguinte, calendario) e o "⋯" com Exportar   |
 | `efetivos/components/aviso-de-conflito.tsx`       | o aviso que pede "Lancar mesmo assim"                                  |
 | `efetivos/exportacao.ts`                          | a planilha dos lancamentos de um periodo (`server-only`)               |
 | `efetivos/validacao.ts`                           | conferencias do lancamento: pessoa, excecao, turnos (`server-only`)    |
-| `efetivos/components/exportar-efetivos.tsx`       | o botao "Exportar XLS": periodo, posto e o download                    |
+| `efetivos/components/exportar-efetivos.tsx`       | o modal "Exportar XLS…": periodo, posto e o download                   |
 | `src/db/schema/efetivos.ts`                       | `locais` + `efetivo_tipos` + `efetivos` (os lancamentos)               |
 | `src/app/(portal)/efetivos/**`                    | lancamento, exportacao (`/exportar`) e cadastros                       |
 
@@ -1671,14 +1742,34 @@ Regras:
 nothing`, para chegarem tambem a producao.
 - **Nada e apagado; local e tipo sao desativados**, pela mesma razao de postos
   e eventos.
+- **Locais e tipos sao uma tela so** (`/efetivos/cadastros`, item "Locais e
+  tipos"): as duas listas lado a lado, sem abas nem cartoes. Clicar no nome o
+  transforma em campo (Enter grava, Esc cancela); a inclusao e uma faixa no pe
+  da lista, e nao painel lateral — um nome so nao pede painel. Desativar e o
+  "⋯" da linha; os inativos ficam atras de "N inativos", com Reativar. No tipo
+  novo, o comportamento vem em quatro opcoes com o que a escolhida faz.
 - **E registro, e nao alimenta nada** (grade, movimentacoes, extras), como as
   movimentacoes.
 - **O lancamento vale por data, e nao por competencia** — como os afastamentos.
   O D-2 do dia 21 cai na competencia anterior, e a semana atravessa a virada;
   nenhuma leitura ou escrita do lancamento passa por `competenciaEmVigor()`.
-- **Data e posto moram na URL** (`?data=&posto=`): sao eles que decidem a lista
-  e a ordem dos locais, que o servidor le. A tela ajusta o estado no render
-  quando a URL muda por fora (menu, voltar).
+- **A tela e o dia: a lista dos postos a esquerda e o posto escolhido a
+  direita.** Data, posto e filtro moram na URL (`?data=&posto=&filtro=`); a
+  data anda pela barra (‹ ›, o rotulo abre o calendario do navegador) e leva
+  posto e filtro junto. Cada posto da lista tem um ponto de estado (falta >
+  conflito > a confirmar > lancado > sem efetivo) e o resumo; os filtros (A
+  confirmar, Sem efetivo, Faltas, Conflitos) sao chips com a contagem, lidos de
+  `listarPostosDoDia()`. O conteudo do posto remonta (`key`) a cada dia e posto.
+- **O que chega pelo WhatsApp vem antes do formulario.** O relatorio a
+  confirmar do posto e do dia aparece numa faixa azul com "Revisar →"; a
+  tabela diz a origem de cada linha ("WhatsApp · 06:51", lida de
+  `relatorio_efetivo_id`, ou "À mão"). O copiado de D-2 nao deixa marca e sai
+  como "À mão". O conflito marca a linha em ambar com o outro turno, e a falta
+  coberta vira nota sob a tabela.
+- **O formulario fica recolhido.** "+ Lancar pessoa" o abre no pe da tabela;
+  clicar numa linha a troca pelo mesmo formulario, ja preenchido (Enter salva,
+  Esc fecha). Posto sem nenhum lancamento mostra o quadro vazio com "Copiar a
+  equipe de Dom 13/12" (D-2) em destaque.
 - **O campo de busca e o proprio `<input>`** (`CaixaDeBusca`), e nao o botao com
   popover de `CampoPessoa`: lanca-se dezenas por dia, e abrir antes de digitar
   seria uma tecla a mais por pessoa. Enter e Tab escolhem o destacado so depois
@@ -1688,9 +1779,7 @@ nothing`, para chegarem tambem a producao.
 - **O horario normaliza no blur lendo o estado, e nao o DOM**: depois de
   adicionar, o foco salta para a pessoa antes de o React redesenhar os campos
   limpos, e o `blur` reescreveria o valor velho.
-- **Excluir: botao sempre `submit`, o primeiro clique cancela o envio.** Trocar
-  o `type` no clique nao serve — o React redesenha antes de o navegador executar
-  o clique, e o primeiro clique ja apagava.
+- **Excluir e o "⋯" da linha, com confirmacao** (`excluirLancamento()`).
 - **Freelancer nasce no campo de pessoa**, com o mesmo criterio de nome
   (`lower(nome)`) da grade e dos extras; desativado nao e reativado em silencio.
 - **Quem lancou e quem editou ficam na linha** (`criado_por`/`atualizado_por`).
@@ -1732,8 +1821,9 @@ nothing` (quem ja foi lancado com a mesma entrada fica como esta) e pulando
 - **O botao do aviso foca quando o envio termina**, e nao com `autoFocus`: o
   aviso nasce dentro da resposta da action, com o envio pendente e o botao
   `disabled`, e botao desabilitado nao recebe foco.
-- **O painel do dia e uma leitura so** (`obterPainelDoDia`): postos ativos sem
-  lancamento, faltas (dos mesmos turnos do conflito) e os conflitos ja gravados.
+- **A lista dos postos e uma leitura so** (`listarPostosDoDia`): lancados,
+  relatorios a confirmar, faltas (dos mesmos turnos do conflito) e conflitos
+  por posto. `obterPainelDoDia` continua servindo o cartao da Inicio.
 - **Nao ha consulta semanal.** A tela `/efetivos/semana` (grade de segunda a
   domingo por posto) foi removida: nao atendia ao uso. O que sai do modulo e a
   planilha dos lancamentos.
@@ -1746,7 +1836,8 @@ nothing` (quem ja foi lancado com a mesma entrada fica como esta) e pulando
   Handler GET (`/efetivos/exportar?de=&ate=&posto=`), `no-store`, como as
   outras exportacoes. Gera `.xlsx`, e nao o `.xls` binario antigo: e o formato
   que o `exceljs` escreve e que qualquer Excel abre.
-- **O periodo da exportacao nasce na data e no posto da tela** e vai ate
+- **O periodo da exportacao nasce na data e no posto da tela** (o modal
+  remonta a cada abertura pelo "⋯") e vai ate
   `MAXIMO_DIAS_DA_EXPORTACAO` (93) dias. O modal confere antes de baixar, para
   ninguem cair numa pagina de erro; quem vale e o `exportacaoEfetivosSchema` da
   rota. Posto torto ou desativado e "todos os postos".
@@ -1773,7 +1864,7 @@ estao em `docs/efetivos/`.
 | `efetivos/coleta/queries.ts`                      | grupos, grupos nao cadastrados, mensagens e a imagem         |
 | `efetivos/coleta/actions.ts`                      | `salvarGrupo`, `definirGrupoOculto`, `baixarImagemDeNovo`    |
 | `src/db/schema/coleta-efetivos.ts`                | `grupos_efetivo` + `grupos_detectados` + `mensagens_efetivo` |
-| `src/app/(portal)/efetivos/grupos/**`             | cadastro dos grupos e as mensagens de cada um                |
+| `src/app/(portal)/efetivos/grupos/**`             | a lista (com a fila dos detectados) e um dia de cada grupo   |
 | `src/app/(portal)/efetivos/mensagens/[id]/imagem` | a imagem, `inline` e `no-store`                              |
 | `docs/efetivos/`                                  | prompt de extracao e casos de teste (fases 2 e 3)            |
 
@@ -1824,6 +1915,22 @@ Regras:
   e das correcoes nascem com o codigo que as usa.
 - **As telas sao da area `efetivos`**: a coleta e a primeira metade do
   lancamento, e nao um modulo a parte — sem area nova.
+- **A lista e a fila dos detectados no topo.** Grupo que mandou mensagem sem
+  estar cadastrado aparece numa faixa azul, com Cadastrar (abre o painel ja com
+  o ID e o nome da Z-API) e Ignorar (`definirGrupoOculto`); "N ignorados" os
+  traz de volta. "Cadastrar pelo ID…" fica no "⋯" da barra. Cada grupo
+  cadastrado diz as mensagens de hoje e a **leitura de hoje** (sem mensagens,
+  aguardando, lendo, erro, lida), tirada do status das mensagens do dia — o
+  mesmo que o job olha —, e nao de coluna. `?situacao=` (Coletando por padrao).
+- **A tela do grupo e um dia, sem abas** (`?dia=`, hoje por padrao, nunca
+  depois de hoje): as mensagens em linha do tempo a esquerda e a extracao do dia
+  a direita, porque a extracao le o dia inteiro e as duas sao o mesmo dia visto
+  de dois lados. Sem filtro de status nem paginacao: um dia de um grupo cabe
+  numa tela. Texto original e payload abrem no "⋯" da mensagem; as leituras
+  substituidas do dia ficam recolhidas embaixo da que vale.
+- **Cadastro e edicao num painel lateral** (`PainelDoGrupo`); o ID da Z-API so
+  se digita no "Cadastrar pelo ID…". Desativar e o "⋯" da tela do grupo, com
+  confirmacao: mensagem que chega com o grupo desativado nao e guardada.
 
 ### Extracao do efetivo com o Claude (fase 2)
 
@@ -1832,18 +1939,18 @@ o que ele entendeu como **relatorios a confirmar**: o posto, a data, quem esteve
 em que local, em que horario e com que excecao. Nada vira lancamento em
 `efetivos` sozinho — quem confirma e a revisao (fase 3).
 
-| Arquivo                                       | Papel                                                             |
-| --------------------------------------------- | ----------------------------------------------------------------- |
-| `efetivos/extracao/prompt.ts`                 | regras (system), catalogo numerado e blocos das mensagens (puro)  |
-| `efetivos/extracao/saida.ts`                  | schema da resposta e traducao numero -> uuid, com alertas (puro)  |
-| `efetivos/extracao/catalogo.ts`               | postos, locais, tipos de excecao e pessoas ativas, numerados      |
-| `efetivos/extracao/claude.ts`                 | a chamada a API do Claude (`server-only`)                         |
-| `efetivos/extracao/extrair.ts`                | o job: dias prontos, reserva, chamada e gravacao                  |
-| `efetivos/extracao/queries.ts`                | as extracoes do grupo para a tela                                 |
-| `efetivos/extracao/actions.ts`                | `extrairAgora`                                                    |
-| `src/db/schema/extracao-efetivos.ts`          | `extracoes_efetivo` + `relatorios_efetivo` + `efetivos_extraidos` |
-| `src/app/api/efetivos/extracao/route.ts`      | o job, chamado por cron com `Authorization: Bearer`               |
-| `src/app/(portal)/efetivos/grupos/[id]` (aba) | as extracoes do grupo e o "Extrair agora"                         |
+| Arquivo                                  | Papel                                                             |
+| ---------------------------------------- | ----------------------------------------------------------------- |
+| `efetivos/extracao/prompt.ts`            | regras (system), catalogo numerado e blocos das mensagens (puro)  |
+| `efetivos/extracao/saida.ts`             | schema da resposta e traducao numero -> uuid, com alertas (puro)  |
+| `efetivos/extracao/catalogo.ts`          | postos, locais, tipos de excecao e pessoas ativas, numerados      |
+| `efetivos/extracao/claude.ts`            | a chamada a API do Claude (`server-only`)                         |
+| `efetivos/extracao/extrair.ts`           | o job: dias prontos, reserva, chamada e gravacao                  |
+| `efetivos/extracao/queries.ts`           | as leituras de um dia do grupo (`listarExtracoesDoDia`)           |
+| `efetivos/extracao/actions.ts`           | `extrairAgora`                                                    |
+| `src/db/schema/extracao-efetivos.ts`     | `extracoes_efetivo` + `relatorios_efetivo` + `efetivos_extraidos` |
+| `src/app/api/efetivos/extracao/route.ts` | o job, chamado por cron com `Authorization: Bearer`               |
+| `src/app/(portal)/efetivos/grupos/[id]`  | a extracao do dia, ao lado das mensagens, e o "Extrair agora"     |
 
 Regras:
 
@@ -1914,7 +2021,7 @@ errou e confirma; so entao as linhas viram lancamentos em `efetivos`.
 | `efetivos/revisao/sugestoes.ts`        | casar por nome pessoa, local, posto e tipo de excecao (puro)     |
 | `efetivos/revisao/queries.ts`          | a fila, a contagem e `obterRelatorioParaRevisar`                 |
 | `efetivos/revisao/actions.ts`          | `confirmarRelatorio`, `descartarRelatorio`, `reabrirRelatorio`   |
-| `efetivos/revisao/components/`         | fila, formulario, painel da mensagem e relatorio ja revisado     |
+| `efetivos/revisao/components/`         | fila, barra (posicao na fila), tabela, mensagem e o ja revisado  |
 | `efetivos/validacao.ts`                | as conferencias que o lancamento, o D-2 e a revisao compartilham |
 | `src/app/(portal)/efetivos/revisao/**` | a fila (`/efetivos/revisao`) e cada relatorio (`/revisao/[id]`)  |
 | `scripts/casos-efetivos.mts`           | `npm run efetivos:casos`: o prompt contra os casos de teste      |
@@ -1936,6 +2043,21 @@ Regras:
   linha errada se arruma ali mesmo, a que nao deve entrar se desmarca, e a
   pessoa que a leitura esqueceu entra por "Adicionar linha". O erro volta por
   linha (pela `chave`), e o resto do formulario fica como estava.
+- **Uma linha de tabela por pessoa**, com a mensagem a esquerda: caixa,
+  Pessoa, Local, Entrada, Saida e Excecao, cada celula um campo de uma linha, e
+  embaixo da pessoa o que a mensagem dizia. Os detalhes da excecao (quem
+  faltou, com quem, de que posto, observacao) e as notas vao numa sublinha.
+  Tres marcas de celula, com legenda: **sugerido pela tela** (borda tracejada
+  azul), **sem correspondencia** (ambar, com "N possiveis" quando o nome casa
+  com mais de um — `candidatosPorNome()`) e **ja lancado** (linha apagada). O
+  quadradinho da excecao sai de `COR_DO_COMPORTAMENTO`, em `efetivos/types.ts`.
+  A marca de "horario corrigido pelo lider" do prototipo ficou de fora: a
+  extracao nao grava a primeira versao do horario.
+- **A barra diz onde se esta na fila** ("1 de 4", com anterior e proximo) e o
+  "⋯" tem Descartar, com confirmacao. O rodape e fixo: quantas marcadas, sem
+  pessoa e ja lancadas, Pular e "Confirmar N lancamentos". Depois de decidir,
+  `router.refresh()` vem logo apos o `push`: o contador do menu mora no layout,
+  que a navegacao nao rele.
 - **O que o Claude nao casou, a tela tenta casar por nome — so com candidato
   unico.** `casarPorNome()` exige duas palavras, a primeira igual e todas
   contidas; dois "Joao Silva" e nenhuma sugestao. A sugestao vem marcada, para
@@ -2237,12 +2359,12 @@ Regras:
 - **Toda rota e toda Server Action de uma area chamam `exigirAcesso(area)`**, do
   mesmo jeito e pelos mesmos motivos que `exigirUsuario()`. O menu esconder o
   link e conveniencia, nao autorizacao.
-- **Uma area nova exige seis passos**: valor no enum `area_portal` (com
-  migration), entrada no catalogo de `areas.ts`, modulo em
-  `navegacao/modulos.ts`, icone em `navegacao/icones.ts`, ajuda em
-  `ajuda/conteudo.ts` e o `exigirAcesso` na rota. Os quatro
-  `Record<AreaPortal, ...>` quebram o typecheck se algum passo do meio faltar;
-  so a rota depende de disciplina.
+- **Uma area nova exige cinco passos**: valor no enum `area_portal` (com
+  migration), entrada no catalogo de `areas.ts`, item em `navegacao/itens.ts`,
+  icone em `navegacao/icones.ts` e o `exigirAcesso` na rota. O
+  `Record<AreaPortal, ...>` de `areas.ts` quebra o typecheck se o catalogo
+  faltar, e o `Record<IdDoItem, ...>` dos icones se o item nao tiver icone; o
+  item em si e a rota dependem de disciplina.
 - **`areas.ts` e um modulo puro** (so `import type` do schema): e importado por
   componentes client e pela DAL, e nenhum dos dois deve arrastar o Drizzle nem
   React para o outro lado. Icone de area, por ser apresentacao, fica na pagina.
@@ -2279,8 +2401,8 @@ Regras:
   mesma consequencia: ela sai de `saida < entrada` e nao entra em `insert`/`update`.
 - **React reseta o formulario depois de toda Server Action**, e num
   `input[type=file]` isso apaga a escolha — nenhum navegador deixa repovoar o
-  campo por valor. A tela de importacao guarda o arquivo num `ref` e o devolve ao
-  campo a cada resposta; sem isso o botao de confirmar envia vazio e a `required`
+  campo por valor. A importacao de marcacoes guarda o arquivo num `ref` e o devolve ao
+  campo a cada resposta (a de funcionarios monta o `FormData` a mao); sem isso o botao de confirmar envia vazio e a `required`
   bloqueia o envio **em silencio**, sem nenhum erro na tela.
 - **O leitor de `.xlsx` e proprio** (`funcionarios/xlsx.ts`) e cobre so o que o
   relatorio usa: ZIP sem ZIP64, `deflate`, primeira aba, sem estilos. Data chega
@@ -2354,15 +2476,6 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   no dia seguinte, fora do periodo apurado, e o dia fica como `turno_em_aberto`
   ate a proxima carga estender a janela. Se a competencia tambem acabar ali, ele
   so fecha na competencia seguinte.
-- **A sugestao de escala precisa de janela, e a competencia recem-aberta nao
-  tem.** Com menos de 6 dias importados a tela nasce vazia e diz por que —
-  nao e defeito. O caminho e importar mais dias ou **consultar a competencia
-  anterior** e aplicar de la: escala e inicio de ciclo sao cadastro, e nao dado
-  datado, entao valem para frente.
-- **A sugestao nao fica gravada em lugar nenhum.** Nao procure percentual de
-  acerto nem "escala sugerida" em `funcionarios`: o que a confirmacao grava e
-  `escala_id` e `inicio_ciclo`, iguais aos digitados a mao. Reabrir a tela
-  recalcula tudo do zero.
 - **A ocorrencia de ponto nao tem id, e a tratativa nao aponta para uma.** A
   chave e `(funcionario, data, tipo)`, porque nao existe tabela de ocorrencias a
   que apontar. Nao procure `ocorrencia_id` em `tratativas_ponto`.
@@ -2386,7 +2499,7 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 `
   invisiveis que nao estavam no modelo.
 - **A grade depende do catalogo de `eventos`.** Depois de `db:migrate` em um
-  banco vazio ele esta vazio, e o modal do dia nao tem sigla nenhuma a oferecer.
+  banco vazio ele esta vazio, e o painel do dia nao tem sigla nenhuma a oferecer.
   O minimo util e um evento de natureza `trabalho` e um de `folga`, ambos
   marcados como `padrao` — sao eles que o **previsto** escreve; sem os dois, a
   faixa P nasce em branco por mais completo que o ciclo esteja.
@@ -2395,18 +2508,18 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   com grade.
 - **O preenchimento automatico nunca desmarca um dia.** Apagar o efetivo,
   mudar o lancamento de posto ou substituir as marcacoes deixa o dia marcado
-  como estava; corrigir e no modal. A tela "Efetivo e ponto" le uma grade por
+  como estava; corrigir e no painel do dia. A tela "Efetivo e ponto" le uma grade por
   posto com efetivo na competencia — e a tela cara do modulo, e por isso nao
   esta na lista de postos.
 - **A grade nao tem campo de digitacao.** A faixa do previsto e texto, e a do
-  realizado e um botao por dia que abre o modal.
+  realizado e um botao por dia que abre o painel do dia.
 - **Funcao sem vigencia nao gera previsto**, e a faixa nasce em branco com "sem
   vigencia definida". Nao e erro: e cadastro faltando. As vigencias se declaram
-  em **Postos de trabalho**, na aba Funcoes.
+  em **Postos**, no painel da funcao.
 - **A rota da grade e `/preenchimento/[postoId]`**, e nao mais por funcao. Ao
   renomear um segmento dinamico, o `next dev` continua servindo 404 pela rota
   antiga ate ser reiniciado — nao e erro do codigo.
-- **Cuidado com `useState(prop)` no modal do dia.** O React reaproveita a
+- **Cuidado com `useState(prop)` no painel do dia.** O React reaproveita a
   instancia e `useState` **nao** se reinicia quando a prop muda: sem cuidado, o
   dia aberto mostraria os campos do anterior. Por isso a `key` do `Conteudo`
   carrega `linha:data` — e por isso so sigla e horario sao controlados (sao os
@@ -2424,7 +2537,7 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   extra?" e lido da existencia da linha em `extras` que aponta para a celula. Um
   booleano aqui poderia discordar do lancamento — mesma familia de
   `virada_turno` e `competencias.referencia`.
-- **A recusa do modal do dia mora no `onSubmit`, e nao dentro da action.** O
+- **A recusa do painel do dia mora no `onSubmit`, e nao dentro da action.** O
   React reseta o formulario depois de **toda** action, inclusive a que devolveu
   sem enviar nada: recusar la dentro limparia o que a pessoa acabou de digitar —
   os campos nao controlados voltam ao inicial e a caixa do extra se desmarca
@@ -2438,10 +2551,10 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   total da linha e do historico do dia, essa decisao precisa ser revista — nao
   basta reduzir consulta. Gravar o extra nao a revisa: ele muda **outra rota**
   (`/extras`), que e relida quando alguem a abre.
-- **O travamento ao abrir o modal era do Firefox.** No Chrome a abertura ja
+- **O travamento ao abrir o dia era do Firefox.** No Chrome a abertura ja
   estava limpa depois do `memo` e da busca assincrona; em desenvolvimento sobra
-  a primeira abertura (~180ms), que e o Turbopack avaliando o modulo do modal e
-  nao aparece em producao. Nao ha o que otimizar no `Dialog` — se o assunto
+  a primeira abertura (~180ms), que e o Turbopack avaliando o modulo do painel e
+  nao aparece em producao. Nao ha o que otimizar no `Sheet` — se o assunto
   voltar, a primeira pergunta e "em que navegador?".
 - **A caixa de intrajornada da grade nao alimenta o apontamento.** Sao tres
   leituras do mesmo assunto, e nenhuma alimenta a outra: a grade **registra**
@@ -2453,7 +2566,7 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   grade e nenhuma ocorrencia no painel, ou o contrario: a grade compara as
   batidas com o realizado, e a apuracao compara com a escala cadastrada. Nao e
   bug — sao duas perguntas. Batida "que nao aparece" num dia costuma estar no
-  dia anterior, reclamada pela virada do turno; o modal marca essas com "(dia
+  dia anterior, reclamada pela virada do turno; o painel marca essas com "(dia
   seguinte)".
 - **Mudar o ciclo de uma funcao reescreve o previsto de todo mundo nela**, em
   todas as competencias abertas pela tela, porque nada daquilo esta gravado.
@@ -2461,13 +2574,14 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   mudanca de cadastro com efeito no mes inteiro.
 - **Previsto `N` sem horario numa grade de `D` nao e bug.** E a linha com sigla
   propria: ela segue o ciclo da vigencia, mas o horario da vigencia e do turno da
-  funcao, e o portal nao inventa o da noite. O "Igual ao previsto" do modal
+  funcao, e o portal nao inventa o da noite. O "Igual ao previsto" do painel
   preenche so a sigla nesses dias. Se o noturno precisa de horario no previsto,
   o caminho hoje e uma funcao Noturno propria, com vigencias proprias — como
   GP01 e GP02 fazem.
 - **A turma da linha so muda o previsto daquela pessoa.** `escala` e o padrao;
-  `contraescala` e a outra metade do posto, com ciclo e vigencias proprios. Quem
-  esta na contraescala aparece marcado na coluna do nome.
+  `contraescala` e a outra metade do posto, com ciclo e vigencias proprios. A
+  coluna do nome nao a marca: a faixa P ja mostra o ciclo, e a turma esta no
+  painel da pessoa.
 - **Vigencia com ciclo e sem ancora quase sempre erra o dia** quando ela e a
   **inicial** (sem data): ai a posicao 1 cai no primeiro dia da competencia, e
   21/08 e uma sexta — um 5x2 folgaria quarta e quinta. Se as folgas "nao
@@ -2549,10 +2663,10 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 - **npm 12 bloqueia install scripts.** `esbuild` e `unrs-resolver` estao
   aprovados em `allowScripts` no `package.json`. Novas dependencias com
   postinstall precisam de `npm install-scripts approve <pkg>`.
-- **O menu lateral depende de JavaScript** (Radix: `Collapsible` nos modulos e
-  `DropdownMenu` no menu do usuario). Sem JS as paginas continuam abrindo por
-  URL e os formularios de competencias e de login continuam enviando por progressive
-  enhancement, mas a navegacao e o logout ficam inacessiveis. Mesma historia dos
+- **O portal assume JavaScript.** Uso interno, so desktop: a busca (Ctrl+K), o
+  menu do usuario (`DropdownMenu`), os encaixes da barra do topo e, conforme as
+  telas sao refeitas, os filtros em chips e os paineis laterais dependem dele.
+  Os itens do menu sao links comuns e o logout continua POST. Mesma historia dos
   checkboxes do shadcn (Radix renderiza um `button` com input espelho escondido),
   que a tela de acessos usa.
 - **`CampoEscala` tambem depende de JavaScript**, e e a unica excecao do portal
@@ -2798,3 +2912,27 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-14 | Grade preenchida pelo efetivo confirmado + batida (supera 09-13)            | um so dos dois nao prova o dia; os dois juntos dispensam o modal no caso comum, e o resto vira pendencia com motivo                              |
 | 2026-12-14 | Disparo nos dois pontos (confirmar efetivo, importar ponto) e um botao      | o que chegar por ultimo completa o dia; o botao cobre o cadastro arrumado depois, que nenhum dos dois veria                                      |
 | 2026-12-14 | Automatico so em dia branco, so a sigla do previsto, nunca desmarca         | o lancado a mao vale mais; excecao, freelancer, folga e duas funcoes pedem decisao humana e viram pendencia                                      |
+| 2026-12-15 | Visual novo: Inter, densidade compacta, destaque azul #2563EB               | referencia do Linear escolhida pelo usuario; so desktop, listas longas; branco sobre o azul passa 4,5:1 (docs/reestruturacao-ui.md)              |
+| 2026-12-15 | Menu em grupos fixos pelo ciclo do mes, com as subtelas como itens          | "Gestao/Operacao" misturava cadastro e rotina, e metade das telas so se alcancava por botao dentro de outra (supera os modulos de 09-03)         |
+| 2026-12-15 | Catalogo de itens do menu, cada um com a area que exige                     | uma area da varios itens em grupos diferentes; a autorizacao continua area a area                                                                |
+| 2026-12-15 | Barra do topo com o caminho e encaixes por portal                           | o titulo grande repetia o caminho em toda tela; a pagina so acrescenta o que so ela sabe                                                         |
+| 2026-12-15 | Busca global (Ctrl+K)                                                       | abrir funcionario, posto ou tela pelo nome sem passar pela lista                                                                                 |
+| 2026-12-15 | Ajuda removida do sistema (supera 10-01)                                    | unico usuario, que conhece as funcionalidades e nao usa o recurso; simplifica a interface                                                        |
+| 2026-12-15 | Escalas sugeridas pelo ponto removidas (supera 09-30)                       | decisao do usuario: nao usa o recurso; a escala se define em lote ou na ficha                                                                    |
+| 2026-12-15 | Consulta de competencia por usuario, ligada por toggle (supera 09-21)       | a pessoa trabalha dias no periodo anterior; perder a consulta a cada login obrigava a religar, e a faixa ambar ja avisa que ela esta ligada      |
+| 2026-12-15 | Escala num formulario so, com o ciclo em quadradinhos (supera 09-04)        | dados e dias em telas separadas obrigavam a salvar duas vezes, e a escala nova nascia sem os dias ajustados; os quadradinhos mostram o padrao    |
+| 2026-12-15 | Listas com busca ao digitar, chips na URL e 50 por pagina                   | o filtro por formulario pedia um clique a cada busca; o estado continua na URL, mas o filtro passa a depender de JavaScript                      |
+| 2026-12-15 | Inicio como painel das filas, igual para todos                              | a home listava areas; o menu ja navega, e o que faltava era ver o que pede resolucao hoje                                                        |
+| 2026-12-15 | Ficha do funcionario sem abas, com jornada e contato salvando ao alterar    | dados da folha e jornada continuam actions separadas; o bloco lateral e o que so o portal preenche, e as abas escondiam o que se confere junto   |
+| 2026-12-15 | Importacao da folha em modal, com a previa em abas                          | e gesto mensal e curto, e nao tela a que se volta; escolher o arquivo ja confere                                                                 |
+| 2026-12-15 | Nomes com iniciais maiusculas so na exibicao (`nomeParaExibir`)             | a folha manda tudo em maiusculas; o banco guarda como veio para a importacao comparar e as exportacoes seguirem a folha                          |
+| 2026-12-15 | Ficha do posto sem abas, funcao em painel lateral (supera 09-07 e 09-10)    | as abas separavam o que se confere junto; o cartao com a faixa responde o contrato sem abrir nada, e o painel junta dados e vigencias            |
+| 2026-12-15 | Situacao do posto fora de `atualizarPosto()`, no "⋯" da barra               | o bloco lateral salva campo a campo; um `ativo` que ele nao desenha chegaria ausente e desativaria o posto                                       |
+| 2026-12-15 | Eventos numa tela so: lista por natureza e painel lateral                   | catalogo de quinze siglas que se mexe pouco; tres telas com cartao e "Voltar" para editar uma cor e o mesmo gesto da lista                       |
+| 2026-12-15 | Locais e tipos lado a lado, editados no proprio nome                        | dois catalogos de um nome so; abas, cartoes e botoes em toda linha pesavam mais que o conteudo                                                   |
+| 2026-12-15 | Grupo de WhatsApp lido por dia: mensagens e extracao lado a lado            | a extracao le o dia inteiro do grupo; abas separavam o que se confere junto, e o filtro de status e a paginacao nao cabem num dia                |
+| 2026-12-15 | Revisao do relatorio em tabela, com a posicao na fila na barra              | um cartao por pessoa virava rolagem longa; as marcas de celula mostram o que a tela sugeriu e o que impede confirmar                             |
+| 2026-12-15 | Efetivos como lista de postos do dia e o posto escolhido, sem painel        | os postos sao a fila do dia; o WhatsApp chega como relatorio a confirmar, e o formulario so abre para o que a mensagem nao trouxe                |
+| 2026-12-15 | Painel lateral do dia, com as siglas em botoes (supera o modal de 09-09)    | a grade fica a vista ao lado e outro dia se abre sem fechar nada; a sigla vira um clique ou uma letra, em vez de abrir uma lista                 |
+| 2026-12-15 | Grade sem abas: incluir por faixa e painel da pessoa (supera 09-07)         | incluir e ajustar quem esta na escala e feito olhando a grade; as abas escondiam justamente o que se confere junto                               |
+| 2026-12-15 | Faixa "a decidir" na grade, e nao na lista de postos                        | a fila sai da grade e do plano automatico do posto; contar para todos os postos a cada visita da lista seria a leitura mais cara do portal       |

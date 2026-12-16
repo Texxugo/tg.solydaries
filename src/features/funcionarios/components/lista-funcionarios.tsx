@@ -1,12 +1,26 @@
 "use client";
 
-import { CalendarOff, SearchX, UsersRound } from "lucide-react";
+import { CalendarClock, LoaderCircle, SearchX, UserRoundPlus, X } from "lucide-react";
 import Link from "next/link";
+import { useActionState, useEffect, useState } from "react";
+import { toast } from "sonner";
 
-import { Badge } from "@/components/ui/badge";
+import { ChipSituacao } from "@/components/chip-situacao";
+import { EstadoVazio } from "@/components/estado-vazio";
+import { CABECALHO_FIXO, ROLAGEM_DA_TABELA } from "@/components/lista/faixa-da-lista";
+import { LinhaClicavel } from "@/components/lista/linha-clicavel";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -15,191 +29,318 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatarData } from "@/features/competencias/periodo";
-import { diaDoCiclo, ehDiaTrabalhado, rotuloDoCiclo } from "@/features/escalas/jornada";
-import { formatarCpf } from "@/features/funcionarios/cpf";
-import { estaTrabalhando, rotuloDaSituacao } from "@/features/funcionarios/situacoes";
-import type { FiltrosDeFuncionarios, FuncionarioResumo } from "@/features/funcionarios/types";
+import { CampoEscala } from "@/features/escalas/components/campo-escala";
+import { ehDiaTrabalhado } from "@/features/escalas/jornada";
+import type { EscalaParaAtribuicao } from "@/features/escalas/types";
+import { atribuirEscala } from "@/features/funcionarios/actions";
+import { seloDoFuncionario } from "@/features/funcionarios/selo";
+import { estaTrabalhando } from "@/features/funcionarios/situacoes";
+import {
+  estadoInicialAtribuirEscala,
+  ROTA_FUNCIONARIOS,
+  type FuncionarioResumo,
+} from "@/features/funcionarios/types";
+import { nomeParaExibir } from "@/lib/nome";
 
 /**
- * A lista de funcionarios, com a selecao que alimenta a atribuicao em lote.
+ * A lista de funcionarios: uma linha por pessoa, e a linha e o clique. As
+ * caixas ficam na linha; marcar alguem faz surgir o rodape da atribuicao em
+ * lote, que e o unico lugar em que ela aparece.
  *
- * Client Component por causa da selecao: os checkboxes sao controlados para que
- * "selecionar todos" e a contagem da barra sejam sempre a mesma verdade. Sem
- * JavaScript a tela continua listando e os links continuam abrindo — o que fica
- * indisponivel e a selecao, como ja acontece nos checkboxes de `acessos`.
- *
- * `hoje` vem do servidor de proposito: calculado aqui, o primeiro render do
- * cliente poderia cair em outro dia que o do servidor e a hidratacao acusaria a
- * diferenca — justamente na virada da meia-noite, quando a resposta importa.
+ * A selecao vale para a pagina que esta na tela: quem a monta remonta a lista
+ * (`key`) quando os filtros ou a pagina mudam, e a selecao recomeca.
  */
 export function ListaFuncionarios({
   funcionarios,
+  escalas,
   hoje,
-  filtros,
-  selecionados,
-  aoAlternar,
+  filtrada,
+  hrefLimpar,
 }: {
-  funcionarios: readonly FuncionarioResumo[];
-  /** `YYYY-MM-DD` no fuso do portal. */
+  funcionarios: FuncionarioResumo[];
+  escalas: readonly EscalaParaAtribuicao[];
+  /** `YYYY-MM-DD`, do servidor: no cliente a virada do dia faria a hidratacao divergir. */
   hoje: string;
-  /** Em vigor, so para o estado vazio saber por que a lista esta vazia. */
-  filtros: FiltrosDeFuncionarios;
-  selecionados: ReadonlySet<string>;
-  aoAlternar: (id: string, marcado: boolean) => void;
+  filtrada: boolean;
+  hrefLimpar: string;
 }) {
+  const [marcados, setMarcados] = useState<ReadonlySet<string>>(new Set());
+  const [atribuindo, setAtribuindo] = useState(false);
+
   if (funcionarios.length === 0) {
-    return <ListaVazia filtros={filtros} />;
+    return filtrada ? (
+      <EstadoVazio
+        icone={SearchX}
+        titulo="Ninguém neste recorte"
+        motivo="Nenhum funcionário atende aos filtros."
+        acao={
+          <Link href={hrefLimpar} className="text-primary hover:underline">
+            Limpar filtros
+          </Link>
+        }
+      />
+    ) : (
+      <EstadoVazio
+        icone={UserRoundPlus}
+        titulo="Nenhum funcionário cadastrado"
+        motivo="A importação do relatório da folha cadastra todo mundo de uma vez (⋯ na barra)."
+        acao={
+          <Link href={`${ROTA_FUNCIONARIOS}/novo`} className="text-primary hover:underline">
+            Novo funcionário
+          </Link>
+        }
+      />
+    );
   }
 
+  const todos = funcionarios.every((funcionario) => marcados.has(funcionario.id));
+  const algum = marcados.size > 0;
+
+  function alternar(id: string, marcar: boolean) {
+    setMarcados((atuais) => {
+      const proximos = new Set(atuais);
+
+      if (marcar) {
+        proximos.add(id);
+      } else {
+        proximos.delete(id);
+      }
+
+      return proximos;
+    });
+  }
+
+  const selecionados = funcionarios.filter((funcionario) => marcados.has(funcionario.id));
+
   return (
-    <div className="overflow-x-auto">
-      <Table>
-        <TableHeader>
+    <>
+      <Table containerClassName={ROLAGEM_DA_TABELA}>
+        <TableHeader className={CABECALHO_FIXO}>
           <TableRow>
-            <TableHead className="w-8">
-              <span className="sr-only">Selecionar</span>
+            <TableHead className="w-9 pr-0 pl-3">
+              <Checkbox
+                checked={todos ? true : algum ? "indeterminate" : false}
+                onCheckedChange={(valor) =>
+                  setMarcados(
+                    valor === true
+                      ? new Set(funcionarios.map((funcionario) => funcionario.id))
+                      : new Set(),
+                  )
+                }
+                aria-label="Marcar todos desta página"
+              />
             </TableHead>
-            <TableHead>Funcionario</TableHead>
+            <TableHead>Nome</TableHead>
+            <TableHead className="w-24">Matrícula</TableHead>
             <TableHead>Empresa</TableHead>
             <TableHead>Cargo</TableHead>
             <TableHead>Escala</TableHead>
-            <TableHead>Hoje</TableHead>
-            <TableHead className="sr-only">Acoes</TableHead>
+            <TableHead className="w-28">Hoje</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {funcionarios.map((funcionario) => (
-            <TableRow
-              key={funcionario.id}
-              data-state={selecionados.has(funcionario.id) ? "selected" : undefined}
-            >
-              <TableCell>
-                <Checkbox
-                  name="funcionarios"
-                  value={funcionario.id}
-                  checked={selecionados.has(funcionario.id)}
-                  onCheckedChange={(marcado) => aoAlternar(funcionario.id, marcado === true)}
-                  aria-label={`Selecionar ${funcionario.nome}`}
-                />
-              </TableCell>
+          {funcionarios.map((funcionario) => {
+            const selo = seloDoFuncionario(funcionario);
 
-              <TableCell className="whitespace-normal">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{funcionario.nome}</span>
-                  {funcionario.ativo ? null : <Badge variant="destructive">Inativo</Badge>}
-                  {/*
-                    So o que foge do normal ganha rotulo: 299 das 314 linhas do
-                    relatorio sao "Trabalhando", e marcar todas elas esconderia
-                    justamente as que pedem atencao.
-                  */}
-                  {estaTrabalhando(funcionario.situacao) ? null : (
-                    <Badge variant="secondary">{rotuloDaSituacao(funcionario.situacao)}</Badge>
+            return (
+              <LinhaClicavel
+                key={funcionario.id}
+                href={`${ROTA_FUNCIONARIOS}/${funcionario.id}`}
+                marcada={marcados.has(funcionario.id)}
+              >
+                <TableCell className="pr-0 pl-3">
+                  <Checkbox
+                    checked={marcados.has(funcionario.id)}
+                    onCheckedChange={(valor) => alternar(funcionario.id, valor === true)}
+                    aria-label={`Marcar ${nomeParaExibir(funcionario.nome)}`}
+                  />
+                </TableCell>
+                <TableCell>
+                  <span className="flex items-center gap-2">
+                    <span className="truncate font-medium">{nomeParaExibir(funcionario.nome)}</span>
+                    {selo ? (
+                      <ChipSituacao tom={funcionario.ativo ? "aviso" : "neutro"}>
+                        {selo}
+                      </ChipSituacao>
+                    ) : null}
+                  </span>
+                </TableCell>
+                <TableCell className="text-muted-foreground tabular-nums">
+                  {funcionario.matricula}
+                </TableCell>
+                <TableCell className="text-muted-foreground max-w-56 truncate">
+                  {nomeParaExibir(funcionario.empresaNome)}
+                </TableCell>
+                <TableCell className="text-muted-foreground max-w-48 truncate">
+                  {funcionario.cargo ? nomeParaExibir(funcionario.cargo) : "—"}
+                </TableCell>
+                <TableCell>
+                  {funcionario.escala ? (
+                    funcionario.escala.escalaNome
+                  ) : (
+                    <span className="text-aviso">Sem escala</span>
                   )}
-                </div>
-                <p className="text-muted-foreground text-sm">
-                  {formatarCpf(funcionario.cpf)}
-                  {funcionario.admissao
-                    ? ` · admitido em ${formatarData(funcionario.admissao)}`
-                    : null}
-                </p>
-              </TableCell>
-
-              <TableCell className="whitespace-normal">
-                <div>{funcionario.empresaNome}</div>
-                <p className="text-muted-foreground text-sm">Matricula {funcionario.matricula}</p>
-              </TableCell>
-
-              <TableCell className="whitespace-normal">{funcionario.cargo ?? "—"}</TableCell>
-
-              <TableCell className="whitespace-normal">
-                {funcionario.escala ? (
-                  <>
-                    <div>{funcionario.escala.escalaNome}</div>
-                    <p className="text-muted-foreground text-sm">
-                      {rotuloDoCiclo(funcionario.escala)} · {funcionario.escala.entrada} as{" "}
-                      {funcionario.escala.saida}
-                    </p>
-                  </>
-                ) : (
-                  <Badge variant="outline">Sem escala</Badge>
-                )}
-              </TableCell>
-
-              <TableCell>
-                <DiaDeHoje funcionario={funcionario} hoje={hoje} />
-              </TableCell>
-
-              <TableCell className="text-right">
-                <Button asChild variant="ghost" size="sm">
-                  <Link href={`/funcionarios/${funcionario.id}`}>
-                    Editar<span className="sr-only"> {funcionario.nome}</span>
-                  </Link>
-                </Button>
-              </TableCell>
-            </TableRow>
-          ))}
+                </TableCell>
+                <TableCell>
+                  <Hoje funcionario={funcionario} hoje={hoje} />
+                </TableCell>
+              </LinhaClicavel>
+            );
+          })}
         </TableBody>
       </Table>
-    </div>
+
+      {algum ? (
+        <div className="bg-muted/60 flex h-11 shrink-0 items-center gap-3 border-t px-3">
+          <span className="font-medium tabular-nums">
+            {marcados.size} {marcados.size === 1 ? "selecionado" : "selecionados"}
+          </span>
+          <Button size="sm" onClick={() => setAtribuindo(true)}>
+            <CalendarClock aria-hidden />
+            Atribuir escala…
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground ml-auto"
+            onClick={() => setMarcados(new Set())}
+          >
+            <X aria-hidden />
+            Limpar seleção
+          </Button>
+        </div>
+      ) : null}
+
+      <AtribuirEscalaEmLote
+        aberta={atribuindo}
+        aoMudar={setAtribuindo}
+        selecionados={selecionados}
+        escalas={escalas}
+        aoConcluir={() => {
+          setAtribuindo(false);
+          setMarcados(new Set());
+        }}
+      />
+    </>
+  );
+}
+
+/** A bolinha de hoje: o que a escala diz deste dia, quando ha o que dizer. */
+function Hoje({ funcionario, hoje }: { funcionario: FuncionarioResumo; hoje: string }) {
+  if (
+    !funcionario.escala ||
+    !funcionario.ativo ||
+    funcionario.afastamentoHoje ||
+    !estaTrabalhando(funcionario.situacao)
+  ) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+
+  return ehDiaTrabalhado(hoje, funcionario.escala.inicioCiclo, funcionario.escala) ? (
+    <ChipSituacao tom="ok">Trabalha</ChipSituacao>
+  ) : (
+    <ChipSituacao tom="neutro">Folga</ChipSituacao>
   );
 }
 
 /**
- * Se hoje e dia de trabalho para esta pessoa — a pergunta que a escala e o
- * inicio de ciclo existem para responder, e a unica forma de conferir a
- * atribuicao sem esperar a folha do mes.
+ * O modal da atribuicao em lote: escala e inicio do ciclo para os marcados.
+ * `atribuirEscala()` ja substitui a escala de quem tinha — o modal diz quantos
+ * sao, antes de confirmar.
  */
-function DiaDeHoje({ funcionario, hoje }: { funcionario: FuncionarioResumo; hoje: string }) {
-  if (!funcionario.escala) {
-    return <span className="text-muted-foreground text-sm">Indefinido</span>;
-  }
-
-  const { inicioCiclo } = funcionario.escala;
-  const trabalha = ehDiaTrabalhado(hoje, inicioCiclo, funcionario.escala);
-  const dia = diaDoCiclo(hoje, inicioCiclo, funcionario.escala);
-
-  return (
-    <div>
-      <Badge variant={trabalha ? "default" : "secondary"}>{trabalha ? "Trabalha" : "Folga"}</Badge>
-      <p className="text-muted-foreground mt-1 text-sm">Dia {dia} do ciclo</p>
-    </div>
+function AtribuirEscalaEmLote({
+  aberta,
+  aoMudar,
+  selecionados,
+  escalas,
+  aoConcluir,
+}: {
+  aberta: boolean;
+  aoMudar: (aberta: boolean) => void;
+  selecionados: FuncionarioResumo[];
+  escalas: readonly EscalaParaAtribuicao[];
+  aoConcluir: () => void;
+}) {
+  const [estado, formAction, pendente] = useActionState(
+    atribuirEscala,
+    estadoInicialAtribuirEscala,
   );
-}
 
-/** Cada filtro tem um vazio proprio: o texto diz o que remover para ver algo. */
-function ListaVazia({ filtros }: { filtros: FiltrosDeFuncionarios }) {
+  // Sucesso fecha o modal e limpa a selecao — estado do pai, entao no efeito,
+  // e nao no render deste.
+  useEffect(() => {
+    if (estado.status === "success") {
+      toast.success(estado.mensagem);
+      aoConcluir();
+    }
+    // `aoConcluir` muda a cada render do pai; o que dispara e a resposta nova.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estado]);
+
+  const comEscala = selecionados.filter((funcionario) => funcionario.escala).length;
+
   return (
-    <Card>
-      <CardContent className="text-muted-foreground flex flex-col items-center gap-2 py-10 text-center text-sm">
-        {filtros.pendentes ? (
-          <>
-            <CalendarOff className="size-6" aria-hidden />
-            <p>Ninguem esta sem escala. Todo funcionario cadastrado ja tem jornada definida.</p>
-          </>
-        ) : filtros.busca ? (
-          <>
-            <SearchX className="size-6" aria-hidden />
-            <p>
-              Nenhum funcionario encontrado para{" "}
-              <span className="font-medium">{filtros.busca}</span>.
+    <Dialog open={aberta} onOpenChange={(proxima) => (pendente ? null : aoMudar(proxima))}>
+      <DialogContent className="sm:max-w-md">
+        <form action={formAction} className="flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle>
+              Atribuir escala a {selecionados.length}{" "}
+              {selecionados.length === 1 ? "pessoa" : "pessoas"}
+            </DialogTitle>
+            {comEscala > 0 ? (
+              <DialogDescription>
+                {comEscala === selecionados.length
+                  ? selecionados.length === 1
+                    ? "Ela já tem escala e passa a seguir esta."
+                    : "Todas já têm escala e passam a seguir esta."
+                  : `${comEscala} já ${comEscala === 1 ? "tem" : "têm"} escala e ${comEscala === 1 ? "passa" : "passam"} a seguir esta.`}
+              </DialogDescription>
+            ) : null}
+          </DialogHeader>
+
+          {selecionados.map((funcionario) => (
+            <input key={funcionario.id} type="hidden" name="funcionarios" value={funcionario.id} />
+          ))}
+
+          <CampoEscala
+            escalas={escalas}
+            id="lote-escala"
+            name="escalaId"
+            rotuloVazio="Selecione a escala"
+          />
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="lote-inicio">Início do ciclo</Label>
+            <Input id="lote-inicio" name="inicioCiclo" type="date" className="w-44" required />
+            <p className="text-muted-foreground text-xs">
+              O primeiro dia trabalhado da turma. Quem faz a outra turma de um 12x36 começa no dia
+              seguinte.
             </p>
-          </>
-        ) : filtros.empresaId ? (
-          <>
-            <UsersRound className="size-6" aria-hidden />
-            <p>Nenhum funcionario nesta empresa.</p>
-          </>
-        ) : (
-          <>
-            <UsersRound className="size-6" aria-hidden />
-            <p>
-              Nenhum funcionario cadastrado ainda. Importe o relatorio da folha ou cadastre o
-              primeiro a mao.
+          </div>
+
+          {estado.status === "error" ? (
+            <p role="alert" className="text-destructive text-sm">
+              {estado.mensagem}
             </p>
-          </>
-        )}
-      </CardContent>
-    </Card>
+          ) : null}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => aoMudar(false)}
+              disabled={pendente}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={pendente}>
+              {pendente ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
+              Atribuir escala
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

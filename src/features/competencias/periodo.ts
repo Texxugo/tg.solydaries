@@ -14,7 +14,7 @@
 const MESES = [
   "Janeiro",
   "Fevereiro",
-  "Marco",
+  "Março",
   "Abril",
   "Maio",
   "Junho",
@@ -45,7 +45,7 @@ export function mesDaCompetencia(dataFim: string) {
   return MESES[Number(partes(dataFim).mes) - 1];
 }
 
-const DIAS_DA_SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"] as const;
+const DIAS_DA_SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"] as const;
 
 /**
  * `Seg`, `Ter` — o dia da semana de uma data de calendario.

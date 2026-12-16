@@ -12,9 +12,9 @@ import { ehDataValida } from "./periodo";
  * `date` no Postgres — a string atravessa sem conversao. O `refine` barra o que
  * a regex deixa passar (2026-02-31).
  */
-const dataSchema = z.string().trim().refine(ehDataValida, "Informe uma data valida");
+const dataSchema = z.string().trim().refine(ehDataValida, "Informe uma data válida");
 
-export const competenciaIdSchema = z.uuid("Competencia invalida");
+export const competenciaIdSchema = z.uuid("Competência inválida");
 
 export const abrirCompetenciaSchema = z
   .object({
@@ -24,7 +24,7 @@ export const abrirCompetenciaSchema = z
   // Datas ISO comparam como texto na mesma ordem em que comparam como data.
   .refine((periodo) => periodo.dataFim > periodo.dataInicio, {
     path: ["dataFim"],
-    error: "A data final precisa ser posterior a inicial",
+    error: "A data final precisa ser posterior à inicial",
   });
 
 export const consultarCompetenciaSchema = z.object({

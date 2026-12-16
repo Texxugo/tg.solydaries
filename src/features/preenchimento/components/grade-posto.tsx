@@ -1,7 +1,26 @@
 "use client";
 
+import { ChevronLeft, ChevronRight, Info, MoreHorizontal, Plus } from "lucide-react";
+import Link from "next/link";
 import { Fragment, memo, useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+
+import { BarraDaPagina } from "@/components/barra-da-pagina";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 
 import { diaDaSemana, formatarData } from "@/features/competencias/periodo";
 import { classesDaCor } from "@/features/eventos/cores";
@@ -13,10 +32,13 @@ import {
   marcarSinalizacao,
   salvarDia,
 } from "@/features/preenchimento/actions";
-import { ModalDoDia } from "@/features/preenchimento/components/modal-do-dia";
+import { ROTULO_DA_PENDENCIA } from "@/features/preenchimento/automatico";
+import { IncluirPessoa } from "@/features/preenchimento/components/incluir-pessoa";
+import { LegendaEventos } from "@/features/preenchimento/components/legenda-eventos";
+import { PainelDaPessoa } from "@/features/preenchimento/components/painel-da-pessoa";
+import { PainelDoDia } from "@/features/preenchimento/components/painel-do-dia";
 import { PreencherVariosDias } from "@/features/preenchimento/components/preencher-varios-dias";
 import { chaveDaCelula, diaDoMes, ehFimDeSemana } from "@/features/preenchimento/grade";
-import { rotuloDaTurma } from "@/features/preenchimento/previsto";
 import {
   celulaParaSinal,
   rotuloDoSinal,
@@ -26,15 +48,27 @@ import {
   type SinalDoRelogio,
 } from "@/features/preenchimento/relogio";
 import {
+  ROTA_EFETIVO_E_PONTO,
+  ROTA_PREENCHIMENTO,
   estadoInicialDia,
   type CelulaDaGrade,
   type DiaState,
+  type FreelancerDisponivel,
   type GradeDoPosto,
   type LinhaDaGrade,
+  type PendenciaDoAutomatico,
+  type PessoaDisponivel,
   type SinalizacaoDaGrade,
   type SinalizacaoState,
 } from "@/features/preenchimento/types";
+import { nomeParaExibir } from "@/lib/nome";
 import { cn } from "@/lib/utils";
+
+/** Um posto vizinho na lista, para o ‹ › da barra. */
+type PostoVizinho = { id: string; codigo: string } | null;
+
+/** Um dia da faixa "a decidir": a linha, a data e o porque. */
+type DiaADecidir = { linha: LinhaDaGrade; data: string; motivo: string; conflito: boolean };
 
 /**
  * A grade do posto: uma coluna por dia da competencia, duas faixas por pessoa,
@@ -70,7 +104,20 @@ export function GradePosto({
   blocos,
   hoje,
   diaInicial,
+  competenciaId,
+  vizinhos,
+  disponiveis,
+  freelancers,
+  pendencias,
 }: {
+  competenciaId: string;
+  /** O posto anterior e o seguinte na lista, para andar de grade em grade. */
+  vizinhos: { anterior: PostoVizinho; seguinte: PostoVizinho };
+  /** Quem pode entrar pelo "+ Incluir pessoa" de cada faixa. */
+  disponiveis: readonly PessoaDisponivel[];
+  freelancers: readonly FreelancerDisponivel[];
+  /** O que o preenchimento automatico deixou de fora neste posto. */
+  pendencias: readonly PendenciaDoAutomatico[];
   grade: GradeDoPosto;
   eventos: readonly EventoDaGrade[];
   blocos: readonly BlocoDaGrade[];
@@ -268,6 +315,47 @@ export function GradePosto({
    */
   const abrir = useCallback((linha: LinhaDaGrade, data: string) => setAberta({ linha, data }), []);
 
+  /** A pessoa aberta pelo nome, e a funcao do "+ Incluir pessoa". */
+  const [pessoaAberta, setPessoaAberta] = useState<string | null>(null);
+  const [incluirEm, setIncluirEm] = useState<string | null>(null);
+  const abrirPessoa = useCallback((linhaId: string) => setPessoaAberta(linhaId), []);
+  const incluir = useCallback((funcaoId: string) => setIncluirEm(funcaoId), []);
+  const grupoDaPessoa = grade.grupos.find((grupo) =>
+    grupo.linhas.some((linha) => linha.id === pessoaAberta),
+  );
+  const linhaDaPessoa = grupoDaPessoa?.linhas.find((linha) => linha.id === pessoaAberta);
+  const grupoDaInclusao = grade.grupos.find((grupo) => grupo.funcaoId === incluirEm) ?? null;
+
+  /*
+    A fila do que pede decisao, recalculada a cada render com a camada da
+    sessao: preencher o dia o tira da fila no mesmo clique. Entram o dia em
+    branco que o preenchimento automatico nao marcou (com o motivo), o dia em
+    branco com batida e o dia que contradiz o relogio. Em ordem de data, e na
+    ordem da grade dentro do dia.
+  */
+  const fila = filaADecidir(grade, celulas, eventos, pendencias);
+  const naFila = aberta
+    ? fila.findIndex((item) => item.linha.id === aberta.linha.id && item.data === aberta.data)
+    : -1;
+  const conflitos = fila.filter((item) => item.conflito).length;
+
+  function abrirDaFila(item: DiaADecidir | undefined) {
+    if (item) {
+      setAberta({ linha: item.linha, data: item.data });
+    }
+  }
+
+  /** O proximo da fila depois do dia aberto, mesmo que ele ja tenha saido dela. */
+  function proximoDaFila() {
+    if (!aberta) {
+      return fila[0];
+    }
+
+    const atual = chaveDeOrdem(grade, aberta.linha.id, aberta.data);
+
+    return fila.find((item) => chaveDeOrdem(grade, item.linha.id, item.data) > atual);
+  }
+
   /** As setas do modal: outro dia da mesma linha, sem fechar e reabrir. */
   const posicao = aberta ? grade.dias.indexOf(aberta.data) : -1;
 
@@ -296,21 +384,90 @@ export function GradePosto({
       }
     : null;
 
+  const proximo = aberta && naFila >= 0 ? proximoDaFila() : undefined;
+
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
-        <PreencherVariosDias
-          postoId={grade.posto.id}
-          grupos={grade.grupos}
-          dias={grade.dias}
-          eventos={eventos}
-          hoje={hoje}
-          jaPreenchido={(linha, data) =>
-            celulaAtual(linha, data, celulas) !== null ||
-            trocaQueTrabalhou(linha, data, grade.dias, celulas) !== null
-          }
-        />
-      </div>
+      <BarraDaPagina
+        trilha={[grade.posto.codigo]}
+        acoes={
+          <div className="flex items-center gap-1">
+            <Vizinho posto={vizinhos.anterior} rotulo="Posto anterior">
+              <ChevronLeft aria-hidden />
+            </Vizinho>
+            <Vizinho posto={vizinhos.seguinte} rotulo="Posto seguinte">
+              <ChevronRight aria-hidden />
+            </Vizinho>
+            <PreencherVariosDias
+              postoId={grade.posto.id}
+              grupos={grade.grupos}
+              dias={grade.dias}
+              eventos={eventos}
+              hoje={hoje}
+              jaPreenchido={(linha, data) =>
+                celulaAtual(linha, data, celulas) !== null ||
+                trocaQueTrabalhou(linha, data, grade.dias, celulas) !== null
+              }
+            />
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="sm">
+                  <Info aria-hidden />
+                  Legenda
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-[420px] space-y-3 p-3">
+                <LegendaEventos eventos={eventos} />
+                <div className="space-y-1 border-t pt-3">
+                  <LegendaDoRelogio janela={grade.janelaDoRelogio} />
+                  <LegendaDaIntrajornada />
+                  <LegendaDaSinalizacao />
+                  <p className="text-muted-foreground text-sm">
+                    <span className="underline decoration-2 underline-offset-2">Sublinhado</span>:
+                    difere do previsto.
+                  </p>
+                </div>
+              </PopoverContent>
+            </Popover>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="Mais ações">
+                  <MoreHorizontal aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem asChild>
+                  <Link href={`/postos/${grade.posto.id}`}>
+                    Abrir o posto (funções e vigências)
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href={ROTA_EFETIVO_E_PONTO}>Efetivo e ponto…</Link>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        }
+      />
+
+      {fila.length > 0 ? (
+        <div className="border-primary/20 bg-primary/5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-4 py-2.5 text-sm">
+          <span className="font-medium">
+            {fila.length - conflitos > 0
+              ? `${fila.length - conflitos} ${fila.length - conflitos === 1 ? "dia" : "dias"} a decidir`
+              : null}
+            {fila.length - conflitos > 0 && conflitos > 0 ? " · " : null}
+            {conflitos > 0 ? (
+              <span className="text-aviso">
+                {conflitos} {conflitos === 1 ? "conflito" : "conflitos"} com o relógio
+              </span>
+            ) : null}
+          </span>
+          <Button size="sm" className="ml-auto" onClick={() => abrirDaFila(fila[0])}>
+            Começar →
+          </Button>
+        </div>
+      ) : null}
 
       <TabelaDaGrade
         grade={grade}
@@ -318,15 +475,69 @@ export function GradePosto({
         sinais={sinais}
         eventos={eventos}
         aoAbrir={abrir}
+        aoAbrirPessoa={abrirPessoa}
+        aoIncluir={incluir}
       />
 
-      <div className="space-y-1">
-        <LegendaDoRelogio janela={grade.janelaDoRelogio} />
-        <LegendaDaIntrajornada />
-        <LegendaDaSinalizacao />
-      </div>
+      <p className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <span>P previsto · R realizado</span>
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="size-1.5 rounded-full bg-sky-500" />
+          batida com o dia em branco
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="size-1.5 rounded-full bg-amber-500" />
+          contradiz o relógio
+        </span>
+        <span>Clique no nome para a turma e a sigla da pessoa.</span>
+      </p>
 
-      <ModalDoDia
+      <PainelDaPessoa
+        aberta={
+          linhaDaPessoa && grupoDaPessoa ? { linha: linhaDaPessoa, grupo: grupoDaPessoa } : null
+        }
+        aoFechar={() => setPessoaAberta(null)}
+        competenciaId={competenciaId}
+        dias={grade.dias}
+        hoje={hoje}
+        eventosDeTrabalho={eventos.filter((evento) => evento.natureza === "trabalho")}
+      />
+
+      <Sheet
+        open={grupoDaInclusao !== null}
+        onOpenChange={(proximo) => (proximo ? null : setIncluirEm(null))}
+      >
+        <SheetContent className="w-[440px] gap-0 sm:max-w-[440px]">
+          <SheetHeader className="border-b">
+            <SheetTitle>Incluir pessoa</SheetTitle>
+            <SheetDescription>
+              {grade.posto.codigo} · {grupoDaInclusao?.funcaoNome}
+            </SheetDescription>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto p-4">
+            {grupoDaInclusao ? (
+              <IncluirPessoa
+                competenciaId={competenciaId}
+                funcoes={[{ id: grupoDaInclusao.funcaoId, nome: grupoDaInclusao.funcaoNome }]}
+                disponiveis={disponiveis}
+                freelancers={freelancers}
+              />
+            ) : null}
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <PainelDoDia
+        fila={
+          naFila >= 0
+            ? {
+                posicao: naFila + 1,
+                total: fila.length,
+                motivo: fila[naFila].motivo,
+                aoProximo: proximo ? () => abrirDaFila(proximo) : null,
+              }
+            : null
+        }
         aoFechar={() => setAberta(null)}
         aoTrocarDeDia={(data) =>
           setAberta((atual) => (atual ? { linha: atual.linha, data } : atual))
@@ -359,12 +570,16 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
   sinais,
   eventos,
   aoAbrir,
+  aoAbrirPessoa,
+  aoIncluir,
 }: {
   grade: GradeDoPosto;
   celulas: CelulasDaSessao;
   sinais: SinaisDaSessao;
   eventos: readonly EventoDaGrade[];
   aoAbrir: (linha: LinhaDaGrade, data: string) => void;
+  aoAbrirPessoa: (linhaId: string) => void;
+  aoIncluir: (funcaoId: string) => void;
 }) {
   return (
     <>
@@ -444,9 +659,13 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
                         esquerda ao rolar ate o dia 20. */}
                     <span className="sticky left-0 flex w-fit items-baseline gap-2 px-2 py-1.5">
                       {grupo.funcaoNome}
-                      <span className="text-muted-foreground font-normal">
-                        {grupo.rotuloDoCiclo ?? "sem vigencia definida"}
-                      </span>
+                      {grupo.rotuloDoCiclo ? (
+                        <span className="text-muted-foreground font-normal">
+                          {grupo.rotuloDoCiclo}
+                        </span>
+                      ) : (
+                        <span className="text-destructive font-normal">sem vigência definida</span>
+                      )}
                     </span>
                   </th>
                 </tr>
@@ -459,7 +678,14 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
                         scope="row"
                         className="bg-card sticky left-0 z-10 w-52 min-w-52 border-r border-b p-2 text-left align-top font-normal"
                       >
-                        <CabecalhoDaPessoa linha={linha} />
+                        <button
+                          type="button"
+                          onClick={() => aoAbrirPessoa(linha.id)}
+                          className="hover:text-primary w-full cursor-pointer text-left outline-none focus-visible:underline"
+                          title="Turma, sigla e observação da pessoa"
+                        >
+                          <CabecalhoDaPessoa linha={linha} />
+                        </button>
                       </th>
                       <td
                         className="bg-card text-muted-foreground sticky left-52 z-10 border-r border-b px-1 text-center"
@@ -515,23 +741,7 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
                         // Com a celula **atual**: o sinal some no mesmo clique
                         // que preenche o dia, sem esperar leitura nova. O dia
                         // trabalhado de uma TE diz trabalho, mesmo sem celula.
-                        const sinal = linha.batidas
-                          ? sinalDoDia({
-                              data,
-                              janela: grade.janelaDoRelogio,
-                              batidas: linha.batidas[data] ?? [],
-                              celula: troca
-                                ? { natureza: "trabalho", temContraparte: false }
-                                : celula
-                                  ? celulaParaSinal(
-                                      eventos.find((evento) => evento.id === celula.eventoId)
-                                        ?.natureza ?? null,
-                                      linha.previsto[data]?.natureza ?? null,
-                                      celula.pessoa !== "",
-                                    )
-                                  : null,
-                            })
-                          : null;
+                        const sinal = sinalDaCelula(linha, data, grade, celula, troca, eventos);
                         const sinalizado =
                           sinalAtual(chaveDaCelula(linha.id, data), grade, sinais)?.estado ===
                           "pendente";
@@ -581,6 +791,25 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
                     </tr>
                   </Fragment>
                 ))}
+
+                <tr>
+                  <td colSpan={grade.dias.length + 2} className="border-b p-0">
+                    <span className="sticky left-0 block w-fit px-1 py-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="text-muted-foreground"
+                        onClick={() => aoIncluir(grupo.funcaoId)}
+                      >
+                        <Plus aria-hidden />
+                        {grupo.linhas.length === 0
+                          ? `Ninguém em ${grupo.funcaoNome} — incluir pessoa`
+                          : `Incluir pessoa em ${grupo.funcaoNome}`}
+                      </Button>
+                    </span>
+                  </td>
+                </tr>
               </Fragment>
             ))}
           </tbody>
@@ -589,6 +818,125 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
     </>
   );
 });
+
+/**
+ * O sinal do relogio de um dia, com a celula atual: o mesmo para a tabela e
+ * para a fila "a decidir".
+ */
+function sinalDaCelula(
+  linha: LinhaDaGrade,
+  data: string,
+  grade: GradeDoPosto,
+  celula: CelulaDaGrade | null,
+  troca: CelulaDaGrade | null,
+  eventos: readonly EventoDaGrade[],
+): SinalDoRelogio | null {
+  if (!linha.batidas) {
+    return null;
+  }
+
+  return sinalDoDia({
+    data,
+    janela: grade.janelaDoRelogio,
+    batidas: linha.batidas[data] ?? [],
+    // O dia trabalhado de uma TE diz trabalho, mesmo sem celula.
+    celula: troca
+      ? { natureza: "trabalho", temContraparte: false }
+      : celula
+        ? celulaParaSinal(
+            eventos.find((evento) => evento.id === celula.eventoId)?.natureza ?? null,
+            linha.previsto[data]?.natureza ?? null,
+            celula.pessoa !== "",
+          )
+        : null,
+  });
+}
+
+/** Ordena a fila: a data primeiro, e dentro dela a ordem das linhas na grade. */
+function chaveDeOrdem(grade: GradeDoPosto, linhaId: string, data: string) {
+  const posicao = grade.grupos
+    .flatMap((grupo) => grupo.linhas)
+    .findIndex((linha) => linha.id === linhaId);
+
+  return `${data}|${String(posicao).padStart(4, "0")}`;
+}
+
+/**
+ * Os dias que pedem decisao: o efetivo confirmado que nao virou dia sozinho
+ * (com o motivo do preenchimento automatico), o dia em branco com batida e o
+ * dia que contradiz o relogio. Dia ja preenchido sai da fila — menos a
+ * contradicao, que e justamente um dia preenchido.
+ */
+function filaADecidir(
+  grade: GradeDoPosto,
+  celulas: CelulasDaSessao,
+  eventos: readonly EventoDaGrade[],
+  pendencias: readonly PendenciaDoAutomatico[],
+): DiaADecidir[] {
+  const itens = new Map<string, DiaADecidir>();
+  const linhas = grade.grupos.flatMap((grupo) => grupo.linhas);
+  const pendenciaPorChave = new Map<string, string>();
+
+  for (const pendencia of pendencias) {
+    for (const linha of linhas) {
+      if (linha.nome === pendencia.pessoa) {
+        pendenciaPorChave.set(
+          chaveDaCelula(linha.id, pendencia.data),
+          ROTULO_DA_PENDENCIA[pendencia.motivo],
+        );
+      }
+    }
+  }
+
+  for (const linha of linhas) {
+    for (const data of grade.dias) {
+      const celula = celulaAtual(linha, data, celulas);
+      const troca = trocaQueTrabalhou(linha, data, grade.dias, celulas);
+      const chave = chaveDaCelula(linha.id, data);
+      const sinal = sinalDaCelula(linha, data, grade, celula, troca, eventos);
+      const emBranco = !celula && !troca;
+
+      if (sinal && sinal !== "batida_sem_registro") {
+        itens.set(chave, { linha, data, motivo: rotuloDoSinal(sinal), conflito: true });
+      } else if (emBranco && pendenciaPorChave.has(chave)) {
+        itens.set(chave, { linha, data, motivo: pendenciaPorChave.get(chave)!, conflito: false });
+      } else if (emBranco && sinal === "batida_sem_registro") {
+        itens.set(chave, { linha, data, motivo: rotuloDoSinal(sinal), conflito: false });
+      }
+    }
+  }
+
+  return [...itens.values()].sort((a, b) =>
+    chaveDeOrdem(grade, a.linha.id, a.data) < chaveDeOrdem(grade, b.linha.id, b.data) ? -1 : 1,
+  );
+}
+
+/** O ‹ › da barra: o posto vizinho, ou o botao apagado nas pontas. */
+function Vizinho({
+  posto,
+  rotulo,
+  children,
+}: {
+  posto: PostoVizinho;
+  rotulo: string;
+  children: React.ReactNode;
+}) {
+  if (!posto) {
+    return (
+      <Button variant="ghost" size="icon-sm" disabled aria-label={rotulo}>
+        {children}
+      </Button>
+    );
+  }
+
+  return (
+    <Button asChild variant="ghost" size="icon-sm" aria-label={`${rotulo}: ${posto.codigo}`}>
+      <Link href={`${ROTA_PREENCHIMENTO}/${posto.id}`} title={posto.codigo}>
+        {children}
+      </Link>
+    </Button>
+  );
+}
 
 /** Abaixo disso por dia a grade rola na horizontal, em vez de espremer a sigla. */
 const LARGURA_MINIMA_DO_DIA = "2.25rem";
@@ -730,7 +1078,7 @@ function MarcaDoRelogio({ sinal }: { sinal: SinalDoRelogio | null }) {
 }
 
 /**
- * O dia com a intrajornada nao usufruida: um triangulo no canto inferior
+ * O dia com a intrajornada não usufruída: um triangulo no canto inferior
  * esquerdo, como o canto de comentario da planilha de origem.
  *
  * Canto, e nao cor nem sublinhado: a cor ja e a do evento, o sublinhado e
@@ -787,7 +1135,7 @@ function LegendaDaIntrajornada() {
         aria-hidden
         className="border-l-foreground/70 inline-block size-0 border-t-[8px] border-l-[8px] border-t-transparent"
       />
-      intrajornada nao usufruida
+      intrajornada não usufruída
     </p>
   );
 }
@@ -797,8 +1145,8 @@ function LegendaDoRelogio({ janela }: { janela: JanelaDoRelogio | null }) {
   if (!janela) {
     return (
       <p className="text-muted-foreground text-sm">
-        Nenhum arquivo de ponto importado nesta competencia: a grade ainda nao cruza os dias com o
-        relogio.
+        Nenhum arquivo de ponto importado nesta competência: a grade ainda não cruza os dias com o
+        relógio.
       </p>
     );
   }
@@ -806,14 +1154,14 @@ function LegendaDoRelogio({ janela }: { janela: JanelaDoRelogio | null }) {
   return (
     <p className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
       <span>
-        Relogio de ponto, de {formatarData(janela.inicio)} a {formatarData(janela.fim)}:
+        Relógio de ponto, de {formatarData(janela.inicio)} a {formatarData(janela.fim)}:
       </span>
       <span className="inline-flex items-center gap-1.5">
         <span aria-hidden className="size-2 rounded-full bg-sky-500" />
-        bateu ponto e o dia esta em branco
+        bateu ponto e o dia está em branco
       </span>
       <span className="inline-flex items-center gap-1.5">
-        <span aria-hidden className="size-2 rounded-full bg-amber-500" />o dia e o relogio se
+        <span aria-hidden className="size-2 rounded-full bg-amber-500" />o dia e o relógio se
         contradizem
       </span>
     </p>
@@ -879,13 +1227,10 @@ function CabecalhoDaPessoa({ linha }: { linha: LinhaDaGrade }) {
      * Nome longo entao quebra em duas linhas, em vez de alargar a coluna.
      */
     <div className="space-y-0.5 break-words">
-      <p className="font-medium">{linha.nome}</p>
+      <p className="font-medium">{nomeParaExibir(linha.nome)}</p>
       <p className="text-muted-foreground flex flex-wrap items-center gap-1">
         {linha.identificacao ? <span className="font-mono">{linha.identificacao}</span> : null}
         {linha.freelancer ? <span>· freelancer</span> : null}
-        {/* So a contraescala aparece: a escala e o caso comum, e marcar os dois
-            encheria a coluna do nome de rotulo que nao distingue nada. */}
-        {linha.turma === "contraescala" ? <span>· {rotuloDaTurma(linha.turma)}</span> : null}
         {/* Mesma logica: so quem escreve outra sigla que nao a da funcao. */}
         {linha.eventoTrabalhoRotulo ? <span>· {linha.eventoTrabalhoRotulo}</span> : null}
       </p>

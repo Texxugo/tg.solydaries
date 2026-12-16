@@ -7,7 +7,6 @@ import { z } from "zod";
 import { db } from "@/db";
 import { competencias, consultasCompetencia } from "@/db/schema";
 import { exigirAcesso, exigirUsuario } from "@/features/auth/queries";
-import { idDaSessaoAtual } from "@/features/auth/session";
 import { levarGradeAdiante } from "@/features/preenchimento/virada";
 import { ehViolacaoDeUnicidade } from "@/lib/postgres";
 
@@ -25,7 +24,7 @@ import { AREA_COMPETENCIAS, type AbrirCompetenciaState, type ConsultaState } fro
  * constantes da feature ficam em `types.ts`.
  */
 
-const FALHA_GENERICA = "Nao foi possivel concluir a operacao. Tente novamente.";
+const FALHA_GENERICA = "Não foi possível concluir a operação. Tente novamente.";
 
 /**
  * Abre a proxima competencia e encerra a anterior na mesma transacao — que
@@ -75,7 +74,7 @@ export async function abrirCompetencia(
         mensagem: "Confira os campos destacados.",
         erros: {
           dataInicio: [
-            `A competencia anterior vai ate ${formatarData(ultima.dataFim)}. Comece depois dessa data.`,
+            `A competência anterior vai até ${formatarData(ultima.dataFim)}. Comece depois dessa data.`,
           ],
         },
         valores,
@@ -106,7 +105,7 @@ export async function abrirCompetencia(
         status: "error",
         mensagem: "Confira os campos destacados.",
         erros: {
-          dataFim: [`Ja existe uma competencia de ${nomeDaCompetencia(dataFim)}.`],
+          dataFim: [`Já existe uma competência de ${nomeDaCompetencia(dataFim)}.`],
         },
         valores,
       };
@@ -121,34 +120,34 @@ export async function abrirCompetencia(
   return {
     status: "success",
     mensagem:
-      `Competencia ${nomeDaCompetencia(dataFim)} aberta.` +
+      `Competência ${nomeDaCompetencia(dataFim)} aberta.` +
       (levadas > 0
-        ? ` ${levadas} ${levadas === 1 ? "pessoa seguiu" : "pessoas seguiram"} na grade dos postos, com os dias em branco.`
+        ? ` ${levadas} ${levadas === 1 ? "pessoa seguiu" : "pessoas seguiram"} na escala dos postos, com os dias em branco.`
         : ""),
   };
 }
 
 /**
- * Passa esta sessao a trabalhar numa competencia encerrada — lendo e gravando
- * nela — ate a consulta ser encerrada ou a sessao acabar. A competencia aberta
- * do portal nao muda: as outras pessoas, e as outras sessoes da mesma pessoa,
- * continuam nela.
+ * Liga o toggle "Em vigor" de uma competencia encerrada: este usuario passa a
+ * trabalhar nela — lendo e gravando — ate desligar. A competencia aberta do
+ * portal nao muda, e as outras pessoas continuam nela.
  */
 export async function consultarCompetencia(
   _estadoAnterior: ConsultaState,
   formData: FormData,
 ): Promise<ConsultaState> {
-  await exigirAcesso(AREA_COMPETENCIAS);
+  const usuario = await exigirAcesso(AREA_COMPETENCIAS);
 
   const resultado = consultarCompetenciaSchema.safeParse({
     competenciaId: formData.get("competenciaId"),
   });
 
   if (!resultado.success) {
-    return { status: "error", mensagem: "Competencia invalida." };
+    return { status: "error", mensagem: "Competência inválida." };
   }
 
   const { competenciaId } = resultado.data;
+  let alvoNome = "";
 
   try {
     const [alvo] = await db
@@ -158,26 +157,22 @@ export async function consultarCompetencia(
       .limit(1);
 
     if (!alvo) {
-      return { status: "error", mensagem: "Competencia nao encontrada." };
+      return { status: "error", mensagem: "Competência não encontrada." };
     }
 
-    // Consultar a competencia aberta seria pedir o que a sessao ja tem.
+    alvoNome = alvo.dataFim;
+
+    // Ligar a aberta e voltar para ela: a tela chama `encerrarConsulta()`.
     if (alvo.status === "aberta") {
-      return { status: "error", mensagem: "Esta competencia ja e a ativa do portal." };
+      return { status: "error", mensagem: "Esta competência já é a aberta do portal." };
     }
 
-    const sessaoId = await idDaSessaoAtual();
-
-    if (!sessaoId) {
-      return { status: "error", mensagem: "Sessao encerrada. Entre de novo no portal." };
-    }
-
-    // Uma consulta por sessao: pedir outra substitui a anterior.
+    // Uma consulta por usuario: ligar outra substitui a anterior.
     await db
       .insert(consultasCompetencia)
-      .values({ sessaoId, competenciaId })
+      .values({ usuarioId: usuario.id, competenciaId })
       .onConflictDoUpdate({
-        target: consultasCompetencia.sessaoId,
+        target: consultasCompetencia.usuarioId,
         set: { competenciaId, iniciadaEm: new Date() },
       });
   } catch (erro) {
@@ -187,11 +182,11 @@ export async function consultarCompetencia(
 
   refresh();
 
-  return { status: "success", mensagem: "Consulta iniciada." };
+  return { status: "success", mensagem: `${nomeDaCompetencia(alvoNome)} em vigor.` };
 }
 
 /**
- * Encerra a consulta desta sessao, que volta a trabalhar na competencia aberta.
+ * Desliga a consulta deste usuario, que volta a trabalhar na competencia aberta.
  *
  * Exige apenas sessao, e nao a area: voltar ao periodo corrente nao e
  * privilegio, e quem perdeu a area no meio da consulta tambem precisa voltar.
@@ -200,32 +195,26 @@ export async function encerrarConsulta(
   _estadoAnterior: ConsultaState,
   formData: FormData,
 ): Promise<ConsultaState> {
-  await exigirUsuario();
+  const usuario = await exigirUsuario();
 
   const resultado = consultarCompetenciaSchema.safeParse({
     competenciaId: formData.get("competenciaId"),
   });
 
   if (!resultado.success) {
-    return { status: "error", mensagem: "Consulta invalida." };
-  }
-
-  const sessaoId = await idDaSessaoAtual();
-
-  if (!sessaoId) {
-    return { status: "error", mensagem: "Sessao encerrada. Entre de novo no portal." };
+    return { status: "error", mensagem: "Consulta inválida." };
   }
 
   try {
     // Encerra a consulta que esta tela estava mostrando, e nao "a consulta da
-    // sessao": se ela tiver sido trocada em outra aba, o delete nao pega nada e
+    // usuario": se ela tiver sido trocada em outra aba, o delete nao pega nada e
     // o `refresh()` mostra a situacao real, em vez de derrubar a consulta que
     // acabou de ser aberta.
     await db
       .delete(consultasCompetencia)
       .where(
         and(
-          eq(consultasCompetencia.sessaoId, sessaoId),
+          eq(consultasCompetencia.usuarioId, usuario.id),
           eq(consultasCompetencia.competenciaId, resultado.data.competenciaId),
         ),
       );
@@ -236,5 +225,5 @@ export async function encerrarConsulta(
 
   refresh();
 
-  return { status: "success", mensagem: "Consulta encerrada." };
+  return { status: "success", mensagem: "De volta à competência aberta." };
 }

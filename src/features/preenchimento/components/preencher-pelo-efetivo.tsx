@@ -33,7 +33,7 @@ export function PreencherPeloEfetivo({
       if (resposta.status === "success") {
         toast.success(resposta.mensagem);
       } else {
-        toast.error(resposta.mensagem ?? "Nao foi possivel marcar os dias.");
+        toast.error(resposta.mensagem ?? "Não foi possível marcar os dias.");
       }
     });
   }
@@ -41,7 +41,7 @@ export function PreencherPeloEfetivo({
   return (
     <form onSubmit={enviar}>
       <input type="hidden" name="competenciaId" value={competenciaId} />
-      <Button type="submit" disabled={enviando || aMarcar === 0}>
+      <Button type="submit" size="sm" disabled={enviando || aMarcar === 0}>
         {enviando ? <LoaderCircle aria-hidden className="animate-spin" /> : <Stamp aria-hidden />}
         {aMarcar > 0
           ? `Marcar ${aMarcar} ${aMarcar === 1 ? "dia" : "dias"} como trabalhado`

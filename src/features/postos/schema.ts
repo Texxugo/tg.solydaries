@@ -24,16 +24,16 @@ const IDS_TURMA = funcaoTurmaEnum.enumValues;
 const codigoSchema = z
   .string()
   .trim()
-  .min(1, "Informe o codigo do posto")
-  .max(20, "O codigo pode ter no maximo 20 caracteres")
-  .regex(/^[0-9A-Za-z-]+$/, "O codigo aceita letras, numeros e hifen")
+  .min(1, "Informe o código do posto")
+  .max(20, "O código pode ter no máximo 20 caracteres")
+  .regex(/^[0-9A-Za-z-]+$/, "O código aceita letras, números e hífen")
   .transform((valor) => valor.toUpperCase());
 
 const nomeSchema = z
   .string()
   .trim()
   .min(3, "O nome precisa de pelo menos 3 caracteres")
-  .max(120, "O nome pode ter no maximo 120 caracteres");
+  .max(120, "O nome pode ter no máximo 120 caracteres");
 
 /**
  * Campo de escolha opcional: o `<select>` vazio chega como "" e vira `null`.
@@ -45,17 +45,17 @@ const idOpcionalSchema = z
   .transform((valor) => valor || null)
   .refine(
     (valor) => valor === null || z.uuid().safeParse(valor).success,
-    "Selecione uma opcao valida",
+    "Selecione uma opção válida",
   );
 
 const observacaoSchema = z
   .string()
   .trim()
-  .max(280, "A observacao pode ter no maximo 280 caracteres")
+  .max(280, "A observação pode ter no máximo 280 caracteres")
   .transform((valor) => valor || null);
 
-export const idPostoSchema = z.uuid("Posto invalido");
-export const idFuncaoSchema = z.uuid("Funcao invalida");
+export const idPostoSchema = z.uuid("Posto inválido");
+export const idFuncaoSchema = z.uuid("Função inválida");
 
 const camposDoPosto = z.object({
   codigo: codigoSchema,
@@ -65,22 +65,31 @@ const camposDoPosto = z.object({
 
 export const criarPostoSchema = camposDoPosto;
 
+/**
+ * So os dados: a situacao saiu daqui e virou `definirAtivoPosto()`, o "⋯" da
+ * barra. O bloco lateral salva a cada alteracao, e um campo `ativo` que ele nao
+ * desenha chegaria ausente — desativando o posto a cada correcao de nome.
+ */
 export const atualizarPostoSchema = camposDoPosto.extend({
   postoId: idPostoSchema,
-  ativo: z.boolean(),
+});
+
+export const definirAtivoPostoSchema = z.object({
+  postoId: idPostoSchema,
+  ativo: z.enum(["true", "false"]).transform((valor) => valor === "true"),
 });
 
 /** `HH:MM` do `input[type=time]`. */
 const horaSchema = z
   .string()
   .trim()
-  .regex(/^\d{2}:\d{2}$/, "Informe o horario");
+  .regex(/^\d{2}:\d{2}$/, "Informe o horário");
 
 /** `YYYY-MM-DD` opcional: vazio e ausencia, e nao erro. */
 const dataOpcionalSchema = z
   .string()
   .trim()
-  .refine((valor) => valor === "" || ehDataValida(valor), "Informe uma data valida")
+  .refine((valor) => valor === "" || ehDataValida(valor), "Informe uma data válida")
   .transform((valor) => valor || null);
 
 /**
@@ -92,8 +101,8 @@ export const camposDaFuncaoSchema = z.object({
   nome: z
     .string()
     .trim()
-    .min(2, "O nome da funcao precisa de pelo menos 2 caracteres")
-    .max(120, "O nome pode ter no maximo 120 caracteres"),
+    .min(2, "O nome da função precisa de pelo menos 2 caracteres")
+    .max(120, "O nome pode ter no máximo 120 caracteres"),
   eventoTrabalhoId: idOpcionalSchema,
   observacao: observacaoSchema,
 });
@@ -114,7 +123,7 @@ export const camposDaFuncaoSchema = z.object({
  */
 export const camposDaVigenciaSchema = z
   .object({
-    turma: z.enum(IDS_TURMA, { error: "Turma invalida" }),
+    turma: z.enum(IDS_TURMA, { error: "Turma inválida" }),
     vigenciaInicio: dataOpcionalSchema,
     diasCiclo: z
       .string()
@@ -135,7 +144,7 @@ export const camposDaVigenciaSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["entrada"],
-        message: "Entrada e saida iguais: seriam 24h ou nenhuma",
+        message: "Entrada e saída iguais: seriam 24h ou nenhuma",
       });
     }
 
@@ -143,7 +152,7 @@ export const camposDaVigenciaSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["folgas"],
-        message: `Use as posicoes do ciclo, de 1 a ${dados.diasCiclo}, e deixe ao menos um dia de trabalho`,
+        message: `Use as posições do ciclo, de 1 a ${dados.diasCiclo}, e deixe ao menos um dia de trabalho`,
       });
     }
   });
@@ -151,11 +160,11 @@ export const camposDaVigenciaSchema = z
 /** O dono da vigencia. `vigenciaId` vazio significa "e uma nova". */
 export const donoDaVigenciaSchema = z.object({
   funcaoId: idFuncaoSchema,
-  vigenciaId: z.union([z.uuid("Vigencia invalida"), z.literal("")]).transform((v) => v || null),
+  vigenciaId: z.union([z.uuid("Vigência inválida"), z.literal("")]).transform((v) => v || null),
 });
 
 export const removerVigenciaSchema = z.object({
-  vigenciaId: z.uuid("Vigencia invalida"),
+  vigenciaId: z.uuid("Vigência inválida"),
 });
 
 /**
@@ -176,6 +185,11 @@ export const atualizarFuncaoSchema = z.object({
 /** Mesma razao de `buscaEscalasSchema`: busca torta nao merece tela de erro. */
 export const buscaPostosSchema = z.string().trim().max(80).catch("");
 
+export const SITUACOES_DOS_POSTOS = ["ativos", "inativos", "todos"] as const;
+
+/** `?situacao=`: "ativos" e o padrao, e por isso nao vai na URL. */
+export const situacaoPostosSchema = z.enum(SITUACOES_DOS_POSTOS).catch("ativos");
+
 /**
  * A pessoa escolhida no campo de busca: `f:<uuid>`, que e o que `CampoPessoa`
  * posta. So funcionario — freelancer nao tem cadastro de folha a que a
@@ -188,7 +202,7 @@ const funcionarioEscolhidoSchema = z
   .refine(
     (valor) =>
       valor === null || (valor.startsWith("f:") && z.uuid().safeParse(valor.slice(2)).success),
-    "Escolha um funcionario da lista",
+    "Escolha um funcionário da lista",
   )
   .transform((valor) => (valor === null ? null : valor.slice(2)));
 
@@ -200,12 +214,12 @@ export const definirResponsavelSchema = z.object({
 
 export const incluirNoGrupoSchema = z.object({
   postoId: idPostoSchema,
-  pessoa: funcionarioEscolhidoSchema.pipe(z.string("Escolha um funcionario")),
+  pessoa: funcionarioEscolhidoSchema.pipe(z.string("Escolha um funcionário")),
 });
 
 export const retirarDoGrupoSchema = z.object({
   postoId: idPostoSchema,
-  funcionarioId: z.uuid("Funcionario invalido"),
+  funcionarioId: z.uuid("Funcionário inválido"),
 });
 
 export type CriarPostoInput = z.infer<typeof criarPostoSchema>;

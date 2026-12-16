@@ -18,7 +18,7 @@ import {
   relatoriosEfetivo,
   usuarios,
 } from "@/db/schema";
-import { formatarData } from "@/features/competencias/periodo";
+import { dataNoPortal, formatarData } from "@/features/competencias/periodo";
 import { EXCECOES_EXTRAIDAS } from "@/features/efetivos/extracao/types";
 import {
   listarLocaisDoPosto,
@@ -28,7 +28,7 @@ import {
 import { valorDoFreelancer, valorDoFuncionario } from "@/features/extras/colaborador";
 
 import { formatarInstante, formatarInstanteCurto } from "@/features/efetivos/coleta/instantes";
-import { casarLocal, casarPorNome, casarPosto, sugerirTipo } from "./sugestoes";
+import { candidatosPorNome, casarLocal, casarPorNome, casarPosto, sugerirTipo } from "./sugestoes";
 import {
   RELATORIOS_POR_PAGINA,
   type LancamentoDoRelatorio,
@@ -177,6 +177,33 @@ export async function proximoDaFila(id: string) {
   return proximo?.id ?? null;
 }
 
+/**
+ * Onde o relatorio esta na fila dos a confirmar: a posicao, o total e os
+ * vizinhos, para o "1 de 4 ‹ ›" da barra. A fila e curta (o que chegou e nao
+ * foi revisado), entao le os ids todos em vez de contar com janela.
+ */
+async function posicaoNaFila(id: string) {
+  const fila = await db
+    .select({ id: relatoriosEfetivo.id })
+    .from(relatoriosEfetivo)
+    .leftJoin(mensagensEfetivo, eq(mensagensEfetivo.id, relatoriosEfetivo.mensagemId))
+    .where(eq(relatoriosEfetivo.status, "a_confirmar"))
+    .orderBy(...ordemDaFila);
+
+  const indice = fila.findIndex((item) => item.id === id);
+
+  if (indice < 0) {
+    return null;
+  }
+
+  return {
+    posicao: indice + 1,
+    total: fila.length,
+    anteriorId: fila[indice - 1]?.id ?? null,
+    proximoId: fila[indice + 1]?.id ?? null,
+  };
+}
+
 /** O que a confirmacao gravou, com o lancamento como esta hoje (pode ter sido corrigido). */
 async function lancamentosDoRelatorio(id: string): Promise<LancamentoDoRelatorio[]> {
   const linhas = await db
@@ -284,7 +311,7 @@ export async function obterRelatorioParaRevisar(
     }
   }
 
-  const [locais, tipos, lancadosNoDia, jaConfirmado, lancados, proximoId] = await Promise.all([
+  const [locais, tipos, lancadosNoDia, jaConfirmado, lancados, fila] = await Promise.all([
     listarLocaisDoPosto(postoId || null),
     listarTiposDoLancamento([]),
     postoId
@@ -308,7 +335,7 @@ export async function obterRelatorioParaRevisar(
           .limit(1)
       : Promise.resolve([]),
     relatorio.status === "confirmado" ? lancamentosDoRelatorio(id) : Promise.resolve([]),
-    relatorio.status === "a_confirmar" ? proximoDaFila(id) : Promise.resolve(null),
+    relatorio.status === "a_confirmar" ? posicaoNaFila(id) : Promise.resolve(null),
   ]);
 
   // Os nomes do cadastro so sao lidos se algo precisar ser casado por nome:
@@ -369,9 +396,17 @@ export async function obterRelatorioParaRevisar(
         : null;
     let pessoaSugerida = false;
 
+    let possiveis = 0;
+
     if (!pessoa) {
-      pessoa = casarPorNome(extraido.funcionarioTexto, pessoasAtivas);
-      pessoaSugerida = Boolean(pessoa);
+      const candidatos = candidatosPorNome(extraido.funcionarioTexto, pessoasAtivas);
+
+      if (candidatos.length === 1) {
+        pessoa = candidatos[0];
+        pessoaSugerida = true;
+      } else {
+        possiveis = candidatos.length;
+      }
     }
 
     let localId = locais.some((local) => local.id === extraido.localId)
@@ -406,7 +441,7 @@ export async function obterRelatorioParaRevisar(
     const saida = hora(extraido.horaSaida);
 
     if (!entrada || !saida) {
-      notas.push("A mensagem nao trouxe o horario completo.");
+      notas.push("A mensagem não trouxe o horário completo.");
     }
 
     const semPessoa = !pessoa;
@@ -415,20 +450,17 @@ export async function obterRelatorioParaRevisar(
     if (vagaSemEfetivo) {
       notas.push(
         semPessoa
-          ? "Vaga sem efetivo: para lancar a falta, escolha quem faltou."
+          ? "Vaga sem efetivo: para lançar a falta, escolha quem faltou."
           : "Falta sem cobertura.",
       );
     }
 
     if (!pessoa && extraido.possivelFreelancer) {
-      notas.push("Nome fora do cadastro: possivel freelancer.");
+      notas.push("Nome fora do cadastro: possível freelancer.");
     }
 
+    // Ja lancada vira etiqueta na linha, e nao nota.
     const jaLancada = pessoa ? jaNoDia.has(pessoa.valor) : false;
-
-    if (jaLancada) {
-      notas.push("Ja lancada neste posto e data.");
-    }
 
     return {
       chave: extraido.id,
@@ -437,6 +469,7 @@ export async function obterRelatorioParaRevisar(
       incluir: !jaLancada && !(vagaSemEfetivo && semPessoa),
       pessoa,
       pessoaTexto: extraido.funcionarioTexto,
+      possiveis,
       possivelFreelancer: extraido.possivelFreelancer,
       localId,
       localTexto: extraido.localTexto,
@@ -493,7 +526,7 @@ export async function obterRelatorioParaRevisar(
           : casarPorNome(lider.nome, pessoasAtivas);
 
         return {
-          papel: lider.papel === "lider" ? "Lider" : "Supervisor",
+          papel: lider.papel === "lider" ? "Líder" : "Supervisor",
           nome: lider.nome,
           pessoa,
         };
@@ -506,6 +539,7 @@ export async function obterRelatorioParaRevisar(
               texto: linha.texto,
               remetente: linha.remetenteNome ?? linha.remetenteTelefone,
               recebida: formatarInstante(linha.enviadaEm),
+              dia: dataNoPortal(linha.enviadaEm),
               editada: Boolean(linha.editadaEm),
               imagem: linha.imagemStatus === "baixada",
             }
@@ -518,7 +552,7 @@ export async function obterRelatorioParaRevisar(
         : null,
       linhas,
       lancados,
-      proximoId,
+      fila,
     },
   };
 }

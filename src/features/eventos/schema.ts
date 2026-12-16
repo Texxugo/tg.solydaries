@@ -16,24 +16,24 @@ const codigoSchema = z
   .string()
   .trim()
   .min(1, "Informe a sigla do evento")
-  .max(6, "A sigla pode ter no maximo 6 caracteres")
-  .regex(/^[A-Za-z0-9?/-]+$/, "A sigla aceita letras, numeros e os sinais ? / -")
+  .max(6, "A sigla pode ter no máximo 6 caracteres")
+  .regex(/^[A-Za-z0-9?/-]+$/, "A sigla aceita letras, números e os sinais ? / -")
   .transform(normalizarCodigo);
 
 const rotuloSchema = z
   .string()
   .trim()
   .min(3, "O nome precisa de pelo menos 3 caracteres")
-  .max(60, "O nome pode ter no maximo 60 caracteres");
+  .max(60, "O nome pode ter no máximo 60 caracteres");
 
 /** Campo opcional: o `textarea` vazio chega como "" e vira `null` na coluna. */
 const descricaoSchema = z
   .string()
   .trim()
-  .max(280, "A descricao pode ter no maximo 280 caracteres")
+  .max(280, "A descrição pode ter no máximo 280 caracteres")
   .transform((valor) => valor || null);
 
-export const idEventoSchema = z.uuid("Evento invalido");
+export const idEventoSchema = z.uuid("Evento inválido");
 
 /**
  * Os campos que descrevem o evento. Extraidos para que criar e atualizar
@@ -45,7 +45,7 @@ const camposDoEvento = z.object({
   rotulo: rotuloSchema,
   descricao: descricaoSchema,
   natureza: z.enum(IDS_NATUREZAS, { error: "Escolha a natureza do evento" }),
-  cor: z.enum(IDS_CORES, { error: "Escolha a cor da celula" }),
+  cor: z.enum(IDS_CORES, { error: "Escolha a cor da célula" }),
   exigeHorario: z.boolean(),
   exigePessoa: z.boolean(),
   exigeDestino: z.boolean(),
@@ -61,10 +61,12 @@ export const atualizarEventoSchema = camposDoEvento.extend({
 });
 
 /**
- * O termo de `?busca=`, pelas mesmas razoes de `buscaEscalasSchema`: e entrada
- * do usuario, e busca torta nao merece tela de erro.
+ * O `?situacao=` da lista. "ativos" e o padrao e nao vai na URL; valor torto
+ * cai nele, como os filtros das outras listas.
  */
-export const buscaEventosSchema = z.string().trim().max(60).catch("");
+export const SITUACOES_DOS_EVENTOS = ["ativos", "inativos", "todos"] as const;
+
+export const situacaoEventosSchema = z.enum(SITUACOES_DOS_EVENTOS).catch("ativos");
 
 export type CriarEventoInput = z.infer<typeof criarEventoSchema>;
 export type AtualizarEventoInput = z.infer<typeof atualizarEventoSchema>;

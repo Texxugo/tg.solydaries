@@ -6,13 +6,16 @@ import { connection } from "next/server";
 import { db } from "@/db";
 import { gruposDetectados, gruposEfetivo, mensagensEfetivo, postos } from "@/db/schema";
 
-import { enviadaNoDia, formatarInstante } from "./instantes";
-import {
-  MENSAGENS_POR_PAGINA,
-  type FiltrosDeMensagens,
-  type GrupoMonitorado,
-  type GrupoNaoCadastrado,
-  type PaginaDeMensagens,
+import { hojeNoPortal } from "@/features/competencias/periodo";
+import { env } from "@/lib/env";
+
+import { enviadaNoDia, formatarHoraDoInstante, formatarInstante } from "./instantes";
+import type {
+  DiaDoGrupo,
+  EstadoDaLeitura,
+  GrupoMonitorado,
+  GrupoNaoCadastrado,
+  MensagemColetada,
 } from "./types";
 
 /**
@@ -22,9 +25,66 @@ import {
  * leitura daqui passa pela competencia, como o lancamento de efetivo.
  */
 
-/** Os grupos cadastrados, ativos primeiro, com quantas mensagens cada um mandou. */
+type LeituraDoDia = { total: number; leitura: EstadoDaLeitura; ultima: Date | null };
+
+const contarStatus = (status: string) =>
+  sql<number>`count(*) filter (where ${mensagensEfetivo.status} = ${status})`.mapWith(Number);
+
+/**
+ * A leitura das mensagens de um dia, por grupo. Sai do status das mensagens, o
+ * mesmo que o job olha: alguma em extracao e "lendo"; alguma pendente,
+ * "aguardando" (o dia volta para a fila a cada mensagem nova); alguma com erro
+ * permanente, "erro"; o resto foi lido (extraida ou ignorada).
+ */
+async function leiturasDoDia(dia: string, grupoEfetivoId?: string) {
+  const linhas = await db
+    .select({
+      grupoEfetivoId: mensagensEfetivo.grupoEfetivoId,
+      total: count(),
+      lendo: contarStatus("em_extracao"),
+      pendentes: contarStatus("pendente"),
+      erros: contarStatus("erro"),
+      ultima: max(mensagensEfetivo.enviadaEm),
+    })
+    .from(mensagensEfetivo)
+    .where(
+      and(
+        enviadaNoDia(dia),
+        grupoEfetivoId ? eq(mensagensEfetivo.grupoEfetivoId, grupoEfetivoId) : undefined,
+      ),
+    )
+    .groupBy(mensagensEfetivo.grupoEfetivoId);
+
+  const leituras = new Map<string, LeituraDoDia>();
+
+  for (const linha of linhas) {
+    const leitura: EstadoDaLeitura =
+      linha.lendo > 0
+        ? "lendo"
+        : linha.pendentes > 0
+          ? "aguardando"
+          : linha.erros > 0
+            ? "erro"
+            : "lida";
+
+    leituras.set(linha.grupoEfetivoId, {
+      total: linha.total,
+      leitura,
+      ultima: linha.ultima ? new Date(linha.ultima) : null,
+    });
+  }
+
+  return leituras;
+}
+
+/**
+ * Os grupos cadastrados, ativos primeiro, com quantas mensagens cada um mandou
+ * e como esta a leitura das de hoje.
+ */
 export async function listarGruposMonitorados(): Promise<GrupoMonitorado[]> {
   await connection();
+
+  const leiturasDeHoje = leiturasDoDia(hojeNoPortal());
 
   const contagem = db
     .select({
@@ -54,6 +114,8 @@ export async function listarGruposMonitorados(): Promise<GrupoMonitorado[]> {
     .leftJoin(contagem, eq(contagem.grupoEfetivoId, gruposEfetivo.id))
     .orderBy(desc(gruposEfetivo.ativo), asc(sql`lower(${gruposEfetivo.nome})`));
 
+  const hoje = await leiturasDeHoje;
+
   return linhas.map((linha) => ({
     id: linha.id,
     grupoId: linha.grupoId,
@@ -68,6 +130,8 @@ export async function listarGruposMonitorados(): Promise<GrupoMonitorado[]> {
     // O `max()` do subselect pode voltar como texto: o Drizzle so converte o
     // que reconhece como coluna `timestamp`. `new Date()` le os dois.
     ultimaMensagem: linha.ultima ? formatarInstante(new Date(linha.ultima)) : null,
+    hoje: hoje.get(linha.id)?.total ?? 0,
+    leituraDeHoje: hoje.get(linha.id)?.leitura ?? "sem_mensagens",
   }));
 }
 
@@ -123,76 +187,69 @@ export async function obterGrupoMonitorado(id: string): Promise<GrupoMonitorado 
   return grupos.find((grupo) => grupo.id === id) ?? null;
 }
 
-/** As mensagens de um grupo, mais recentes primeiro, com os filtros da URL. */
-export async function listarMensagensDoGrupo(
-  grupoEfetivoId: string,
-  filtros: FiltrosDeMensagens,
-): Promise<PaginaDeMensagens> {
+/**
+ * Um dia do grupo: todas as mensagens, na ordem em que chegaram, e a leitura
+ * delas. Sem paginacao nem filtro de status: um dia de um grupo cabe numa tela,
+ * e e o dia inteiro que a extracao le.
+ */
+export async function obterDiaDoGrupo(grupoEfetivoId: string, dia: string): Promise<DiaDoGrupo> {
   await connection();
 
-  const condicoes = [
-    eq(mensagensEfetivo.grupoEfetivoId, grupoEfetivoId),
-    filtros.data ? enviadaNoDia(filtros.data) : undefined,
-    filtros.status ? eq(mensagensEfetivo.status, filtros.status) : undefined,
-  ];
-  const onde = and(...condicoes);
-
-  const [{ total } = { total: 0 }] = await db
-    .select({ total: count() })
-    .from(mensagensEfetivo)
-    .where(onde);
-
-  const paginas = Math.max(1, Math.ceil(total / MENSAGENS_POR_PAGINA));
-  // Pagina alem do fim cai na ultima, como nas outras listas: link velho nao
-  // vira tela vazia.
-  const pagina = Math.min(filtros.pagina, paginas);
-
   // Tudo menos a imagem: os bytes so saem pela rota da imagem.
-  const linhas = await db
-    .select({
-      id: mensagensEfetivo.id,
-      messageId: mensagensEfetivo.messageId,
-      remetenteNome: mensagensEfetivo.remetenteNome,
-      remetenteTelefone: mensagensEfetivo.remetenteTelefone,
-      tipo: mensagensEfetivo.tipo,
-      texto: mensagensEfetivo.texto,
-      textoOriginal: mensagensEfetivo.textoOriginal,
-      editadaEm: mensagensEfetivo.editadaEm,
-      imagemStatus: mensagensEfetivo.imagemStatus,
-      imagemErro: mensagensEfetivo.imagemErro,
-      imagemTamanho: mensagensEfetivo.imagemTamanho,
-      enviadaEm: mensagensEfetivo.enviadaEm,
-      recebidoEm: mensagensEfetivo.recebidoEm,
-      status: mensagensEfetivo.status,
-      payload: mensagensEfetivo.payload,
-    })
-    .from(mensagensEfetivo)
-    .where(onde)
-    .orderBy(desc(mensagensEfetivo.enviadaEm), desc(mensagensEfetivo.recebidoEm))
-    .limit(MENSAGENS_POR_PAGINA)
-    .offset((pagina - 1) * MENSAGENS_POR_PAGINA);
+  const [linhas, leituras] = await Promise.all([
+    db
+      .select({
+        id: mensagensEfetivo.id,
+        messageId: mensagensEfetivo.messageId,
+        remetenteNome: mensagensEfetivo.remetenteNome,
+        remetenteTelefone: mensagensEfetivo.remetenteTelefone,
+        tipo: mensagensEfetivo.tipo,
+        texto: mensagensEfetivo.texto,
+        textoOriginal: mensagensEfetivo.textoOriginal,
+        editadaEm: mensagensEfetivo.editadaEm,
+        imagemStatus: mensagensEfetivo.imagemStatus,
+        imagemErro: mensagensEfetivo.imagemErro,
+        imagemTamanho: mensagensEfetivo.imagemTamanho,
+        enviadaEm: mensagensEfetivo.enviadaEm,
+        recebidoEm: mensagensEfetivo.recebidoEm,
+        status: mensagensEfetivo.status,
+        payload: mensagensEfetivo.payload,
+      })
+      .from(mensagensEfetivo)
+      .where(and(eq(mensagensEfetivo.grupoEfetivoId, grupoEfetivoId), enviadaNoDia(dia)))
+      .orderBy(asc(mensagensEfetivo.enviadaEm), asc(mensagensEfetivo.recebidoEm)),
+    leiturasDoDia(dia, grupoEfetivoId),
+  ]);
+
+  const leitura = leituras.get(grupoEfetivoId);
+  const mensagens: MensagemColetada[] = linhas.map((linha) => ({
+    id: linha.id,
+    messageId: linha.messageId,
+    remetenteNome: linha.remetenteNome,
+    remetenteTelefone: linha.remetenteTelefone,
+    tipo: linha.tipo,
+    texto: linha.texto,
+    textoOriginal: linha.textoOriginal,
+    editada: linha.editadaEm ? formatarHoraDoInstante(linha.editadaEm) : null,
+    imagemStatus: linha.imagemStatus,
+    imagemErro: linha.imagemErro,
+    imagemTamanho: linha.imagemTamanho,
+    enviada: formatarInstante(linha.enviadaEm),
+    hora: formatarHoraDoInstante(linha.enviadaEm),
+    recebida: formatarInstante(linha.recebidoEm),
+    status: linha.status,
+    payload: JSON.stringify(linha.payload, null, 2),
+  }));
 
   return {
-    total,
-    pagina,
-    paginas,
-    mensagens: linhas.map((linha) => ({
-      id: linha.id,
-      messageId: linha.messageId,
-      remetenteNome: linha.remetenteNome,
-      remetenteTelefone: linha.remetenteTelefone,
-      tipo: linha.tipo,
-      texto: linha.texto,
-      textoOriginal: linha.textoOriginal,
-      editada: linha.editadaEm ? formatarInstante(linha.editadaEm) : null,
-      imagemStatus: linha.imagemStatus,
-      imagemErro: linha.imagemErro,
-      imagemTamanho: linha.imagemTamanho,
-      enviada: formatarInstante(linha.enviadaEm),
-      recebida: formatarInstante(linha.recebidoEm),
-      status: linha.status,
-      payload: JSON.stringify(linha.payload, null, 2),
-    })),
+    mensagens,
+    leitura: leitura?.leitura ?? "sem_mensagens",
+    prontoAs:
+      leitura?.leitura === "aguardando" && leitura.ultima
+        ? formatarHoraDoInstante(
+            new Date(leitura.ultima.getTime() + env.EFETIVOS_EXTRACAO_ESPERA_MINUTOS * 60_000),
+          )
+        : null,
   };
 }
 

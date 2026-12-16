@@ -16,16 +16,16 @@ import type { AfastamentoTipo } from "@/db/schema";
 
 const CATALOGO: Record<AfastamentoTipo, { rotulo: string; descricao: string }> = {
   ferias: {
-    rotulo: "Ferias",
-    descricao: "Periodo de ferias concedido. Programado, entao costuma ser lancado antes.",
+    rotulo: "Férias",
+    descricao: "Período de férias concedido. Programado, então costuma ser lançado antes.",
   },
   atestado: {
     rotulo: "Atestado",
-    descricao: "Atestado medico de ate 15 dias, pago pela empresa.",
+    descricao: "Atestado médico de até 15 dias, pago pela empresa.",
   },
   inss: {
     rotulo: "INSS",
-    descricao: "Afastamento previdenciario, a partir do 16o dia. Costuma atravessar competencias.",
+    descricao: "Afastamento previdenciário, a partir do 16º dia. Costuma atravessar competências.",
   },
 };
 

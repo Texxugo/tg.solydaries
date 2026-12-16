@@ -39,7 +39,7 @@ export async function extrairAgora(
   }
 
   if (!extracaoLigada()) {
-    return { status: "error", mensagem: "Extracao desligada: falta a chave da API do Claude." };
+    return { status: "error", mensagem: "Extração desligada: falta a chave da API do Claude." };
   }
 
   const [grupo] = await db
@@ -48,7 +48,7 @@ export async function extrairAgora(
     .where(eq(gruposEfetivo.id, entrada.data.grupoId));
 
   if (!grupo) {
-    return { status: "error", mensagem: "Grupo nao encontrado." };
+    return { status: "error", mensagem: "Grupo não encontrado." };
   }
 
   const resultado = await extrairLote(
@@ -64,7 +64,7 @@ export async function extrairAgora(
     case "concluida":
       return {
         status: "success",
-        mensagem: `${dia}: ${resultado.relatorios} relatorio(s), ${resultado.registros} registro(s) a confirmar.`,
+        mensagem: `${dia}: ${resultado.relatorios} relatório(s), ${resultado.registros} registro(s) a confirmar.`,
       };
     case "vazio":
       return {
@@ -72,7 +72,7 @@ export async function extrairAgora(
         mensagem: `${dia}: nenhuma mensagem com texto ou imagem para ler.`,
       };
     case "ocupado":
-      return { status: "error", mensagem: `${dia} ja esta sendo lido. Aguarde e recarregue.` };
+      return { status: "error", mensagem: `${dia} já está sendo lido. Aguarde e recarregue.` };
     case "erro":
       return { status: "error", mensagem: `${dia}: ${resultado.erro}` };
   }

@@ -5,15 +5,14 @@ import { cn } from "@/lib/utils";
 /**
  * A legenda das siglas aceitas na grade.
  *
- * Server Component: e so exibicao, e a lista sai do mesmo `listarEventosAtivos()`
- * que alimenta o `<datalist>` das celulas — uma leitura por requisicao para as
- * duas coisas, porque a query e memoizada.
+ * So exibicao, dentro do popover "Legenda" da barra da grade. A lista e a mesma
+ * de `listarEventosAtivos()` que da as siglas do painel do dia.
  */
 export function LegendaEventos({ eventos }: { eventos: readonly EventoDaGrade[] }) {
   if (eventos.length === 0) {
     return (
       <p className="text-muted-foreground text-sm">
-        Nenhum evento cadastrado: a grade nao vai reconhecer sigla nenhuma ate que exista ao menos
+        Nenhum evento cadastrado: a grade não vai reconhecer sigla nenhuma até que exista ao menos
         um em Eventos.
       </p>
     );

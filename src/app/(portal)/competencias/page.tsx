@@ -1,16 +1,15 @@
 import type { Metadata } from "next";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
+import { BarraDaPagina } from "@/components/barra-da-pagina";
 import { exigirAcesso } from "@/features/auth/queries";
+import { AbrirCompetencia } from "@/features/competencias/components/abrir-competencia";
 import { ListaCompetencias } from "@/features/competencias/components/lista-competencias";
-import { NovaCompetenciaForm } from "@/features/competencias/components/nova-competencia-form";
-import { diaSeguinte, formatarPeriodo, nomeDaCompetencia } from "@/features/competencias/periodo";
+import { diaSeguinte, nomeDaCompetencia } from "@/features/competencias/periodo";
 import { competenciaEmVigor, listarCompetencias } from "@/features/competencias/queries";
 
 export const metadata: Metadata = {
-  title: "Competencias",
-  description: "Periodos do portal: a competencia ativa e a consulta as anteriores.",
+  title: "Competências",
+  description: "Períodos do portal: a competência aberta e as anteriores.",
 };
 
 export default async function CompetenciasPage() {
@@ -27,58 +26,22 @@ export default async function CompetenciasPage() {
   const ultima = competencias[0] ?? null;
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-8 px-6 py-10">
-      <header className="max-w-2xl space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Competencias</h1>
-      </header>
+    <div className="flex flex-col">
+      <BarraDaPagina
+        contagem={competencias.length || undefined}
+        acoes={
+          <AbrirCompetencia
+            sugestaoInicio={ultima ? diaSeguinte(ultima.dataFim) : undefined}
+            aberta={aberta ? nomeDaCompetencia(aberta.dataFim) : null}
+          />
+        }
+      />
 
-      <Card>
-        <CardHeader>
-          <CardDescription>Competencia ativa</CardDescription>
-          <CardTitle className="text-xl">
-            {aberta ? nomeDaCompetencia(aberta.dataFim) : "Nenhuma"}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="text-muted-foreground text-sm">
-          {!aberta
-            ? "Sem competencia aberta o portal nao grava dados."
-            : vigor?.temporaria
-              ? `Periodo de ${formatarPeriodo(aberta.dataInicio, aberta.dataFim)}. Voce esta consultando ${nomeDaCompetencia(vigor.competencia.dataFim)}: seus lancamentos vao para ela.`
-              : `Periodo de ${formatarPeriodo(aberta.dataInicio, aberta.dataFim)}.`}
-        </CardContent>
-      </Card>
-
-      <Separator />
-
-      <section aria-labelledby="nova-competencia" className="space-y-4">
-        <div className="space-y-1">
-          <h2 id="nova-competencia" className="text-lg font-medium">
-            Abrir nova competencia
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            {aberta
-              ? `Abrir a proxima encerra ${nomeDaCompetencia(aberta.dataFim)}.`
-              : "Nenhuma competencia aberta ainda."}
-          </p>
-        </div>
-
-        <NovaCompetenciaForm sugestaoInicio={ultima ? diaSeguinte(ultima.dataFim) : undefined} />
-      </section>
-
-      <Separator />
-
-      <section aria-labelledby="historico" className="space-y-4">
-        <div className="space-y-1">
-          <h2 id="historico" className="text-lg font-medium">
-            Historico
-          </h2>
-        </div>
-
-        <ListaCompetencias
-          competencias={competencias}
-          idEmConsulta={vigor?.temporaria ? vigor.competencia.id : null}
-        />
-      </section>
+      <ListaCompetencias
+        competencias={competencias}
+        idEmVigor={vigor?.competencia.id ?? null}
+        idEmConsulta={vigor?.temporaria ? vigor.competencia.id : null}
+      />
     </div>
   );
 }

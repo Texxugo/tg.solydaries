@@ -21,7 +21,7 @@ export type CompetenciaResumo = {
 /**
  * A competencia que vale para a requisicao atual — a base temporal de toda
  * leitura e de toda escrita. `temporaria` marca a consulta a uma competencia
- * encerrada: nesta sessao os dados sao lidos e gravados em outro periodo, e a
+ * encerrada: para este usuario os dados sao lidos e gravados em outro periodo, e a
  * competencia aberta do portal continua a mesma para todos os demais.
  */
 export type CompetenciaEmVigor = {
@@ -56,7 +56,7 @@ export const AREA_COMPETENCIAS = "competencias" as const;
 
 /** Motivos de recusa de escrita, compartilhados por toda action com dado datado. */
 export const SEM_COMPETENCIA_ABERTA =
-  "Nenhuma competencia aberta. Abra uma competencia antes de registrar dados.";
+  "Nenhuma competência aberta. Abra uma competência antes de registrar dados.";
 
 export const COMPETENCIA_MUDOU =
-  "A competencia em vigor mudou desde que esta tela foi aberta. Recarregue a pagina antes de gravar.";
+  "A competência em vigor mudou desde que esta tela foi aberta. Recarregue a página antes de gravar.";

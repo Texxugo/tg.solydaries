@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { lerHoras } from "@/lib/horas";
+
 import {
   duracaoEmMinutos,
   ehHoraValida,
@@ -17,13 +19,13 @@ const nomeSchema = z
   .string()
   .trim()
   .min(3, "O nome precisa de pelo menos 3 caracteres")
-  .max(80, "O nome pode ter no maximo 80 caracteres");
+  .max(80, "O nome pode ter no máximo 80 caracteres");
 
 /** Campo opcional: o `textarea` vazio chega como "" e vira `null` na coluna. */
 const descricaoSchema = z
   .string()
   .trim()
-  .max(280, "A descricao pode ter no maximo 280 caracteres")
+  .max(280, "A descrição pode ter no máximo 280 caracteres")
   .transform((valor) => valor || null);
 
 /**
@@ -34,27 +36,38 @@ const descricaoSchema = z
 const horaSchema = z
   .string()
   .trim()
-  .refine(ehHoraValida, "Informe um horario valido")
+  .refine(ehHoraValida, "Informe um horário válido")
   .transform(formatarHora);
 
-/** Campo numerico de formulario chega como string — inclusive vazia. */
-function minutosSchema(maximo: number, rotulo: string) {
-  return z.coerce
-    .number({ error: `Informe ${rotulo} em minutos` })
-    .int(`Informe ${rotulo} em minutos inteiros`)
-    .min(0, "O valor nao pode ser negativo")
-    .max(maximo, `O valor nao pode passar de ${formatarDuracao(maximo)}`);
+/**
+ * Duracao digitada em `H:MM` (vazio e zero), gravada em minutos. Mesma leitura
+ * das horas do apontamento: sem decimal, que "1,30" seria ambiguo.
+ */
+function minutosSchema(maximo: number) {
+  return z
+    .string()
+    .transform((texto, ctx) => {
+      const minutos = lerHoras(texto);
+
+      if (minutos === null) {
+        ctx.addIssue({ code: "custom", message: "Use H:MM, como 1:00" });
+        return z.NEVER;
+      }
+
+      return minutos;
+    })
+    .refine((minutos) => minutos <= maximo, `Não pode passar de ${formatarDuracao(maximo)}`);
 }
 
 /** Par, porque cada entrada tem a saida correspondente. */
 const marcacoesSchema = z.coerce
-  .number({ error: "Informe a quantidade de marcacoes" })
-  .int("Informe um numero inteiro de marcacoes")
-  .min(2, "Sao no minimo 2 marcacoes por dia")
-  .max(8, "Sao no maximo 8 marcacoes por dia")
-  .refine((valor) => valor % 2 === 0, "A quantidade precisa ser par: toda entrada tem uma saida");
+  .number({ error: "Informe a quantidade de marcações" })
+  .int("Informe um número inteiro de marcações")
+  .min(2, "São no mínimo 2 marcações por dia")
+  .max(8, "São no máximo 8 marcações por dia")
+  .refine((valor) => valor % 2 === 0, "A quantidade precisa ser par: toda entrada tem uma saída");
 
-export const idEscalaSchema = z.uuid("Escala invalida");
+export const idEscalaSchema = z.uuid("Escala inválida");
 
 /**
  * O termo da busca, vindo de `?busca=` — entrada do usuario como qualquer
@@ -74,6 +87,13 @@ export const buscaEscalasSchema = z.string().trim().max(80).catch("");
 export const paginaEscalasSchema = z.coerce.number().int().min(1).catch(1);
 
 /**
+ * `?situacao=`: a lista nasce so com as ativas (o chip ligado por padrao);
+ * tirar o chip e `todas`. Valor torto e o padrao, como na busca.
+ */
+export const SITUACOES_DA_LISTA = ["ativas", "inativas", "todas"] as const;
+export const situacaoEscalasSchema = z.enum(SITUACOES_DA_LISTA).catch("ativas");
+
+/**
  * Os campos que descrevem a jornada. Extraidos para que criar e atualizar
  * validem exatamente a mesma coisa: a edicao acrescenta id e situacao, nunca
  * uma regra diferente.
@@ -86,9 +106,9 @@ const camposDaEscala = z.object({
   /** De quantos em quantos dias o padrao se repete. */
   diasCiclo: z.coerce
     .number({ error: "Informe o tamanho do ciclo" })
-    .int("Informe um numero inteiro de dias")
+    .int("Informe um número inteiro de dias")
     .min(1, "O ciclo precisa de pelo menos 1 dia")
-    .max(60, "O ciclo pode ter no maximo 60 dias"),
+    .max(60, "O ciclo pode ter no máximo 60 dias"),
   /**
    * As posicoes de folga dentro do ciclo. Lista vazia e valida (escala sem
    * folga no ciclo); o que nao pode e folga em todo dia — nem a posicao cair
@@ -98,9 +118,9 @@ const camposDaEscala = z.object({
   folgas: z
     .array(z.coerce.number().int().min(1).max(60), { error: "Marque as folgas do ciclo" })
     .transform((dias) => [...new Set(dias)].sort((a, b) => a - b)),
-  intrajornadaMinutos: minutosSchema(720, "a intrajornada"),
+  intrajornadaMinutos: minutosSchema(720),
   marcacoesEsperadas: marcacoesSchema,
-  horasExtrasMinutos: minutosSchema(720, "as horas extras"),
+  horasExtrasMinutos: minutosSchema(720),
 });
 
 /** O que uma jornada precisa ter para ser conferida — a escala e o dia de excecao. */
@@ -116,7 +136,7 @@ function conferirJornada(dados: JornadaConferivel, ctx: z.RefinementCtx) {
     ctx.addIssue({
       code: "custom",
       path: ["saida"],
-      message: "A saida precisa ser diferente da entrada",
+      message: "A saída precisa ser diferente da entrada",
     });
 
     return;
@@ -128,7 +148,7 @@ function conferirJornada(dados: JornadaConferivel, ctx: z.RefinementCtx) {
     ctx.addIssue({
       code: "custom",
       path: ["intrajornadaMinutos"],
-      message: `A jornada dura ${formatarDuracao(duracao)}: a intrajornada precisa ser menor.`,
+      message: `A jornada dura ${formatarDuracao(duracao)}: o intervalo precisa ser menor.`,
     });
   }
 }
@@ -144,7 +164,7 @@ function conferirCiclo(dados: { diasCiclo: number; folgas: number[] }, ctx: z.Re
     ctx.addIssue({
       code: "custom",
       path: ["folgas"],
-      message: `O ciclo tem ${dados.diasCiclo} dias: ${listarDias(forade)} nao existe nele.`,
+      message: `O ciclo tem ${dados.diasCiclo} dias: ${listarDias(forade)} não existe nele.`,
     });
 
     return;
@@ -154,25 +174,26 @@ function conferirCiclo(dados: { diasCiclo: number; folgas: number[] }, ctx: z.Re
     ctx.addIssue({
       code: "custom",
       path: ["folgas"],
-      message: "O ciclo precisa de pelo menos um dia trabalhado.",
+      message: "O ciclo precisa de pelo menos um dia de trabalho.",
     });
   }
 }
 
-export const criarEscalaSchema = camposDaEscala.superRefine((dados, ctx) => {
-  conferirJornada(dados, ctx);
-  conferirCiclo(dados, ctx);
-});
-
-export const atualizarEscalaSchema = camposDaEscala
-  .extend({
-    escalaId: idEscalaSchema,
-    ativa: z.boolean(),
-  })
+/**
+ * Cadastro e edicao num formulario so: dados, jornada padrao e ciclo. A
+ * situacao (ativa) nao vem daqui — desativar e outro gesto, no "⋯".
+ */
+export const salvarEscalaSchema = camposDaEscala
+  .extend({ escalaId: idEscalaSchema.optional() })
   .superRefine((dados, ctx) => {
     conferirJornada(dados, ctx);
     conferirCiclo(dados, ctx);
   });
+
+export const situacaoDaEscalaSchema = z.object({
+  escalaId: idEscalaSchema,
+  ativa: z.enum(["true", "false"]).transform((valor) => valor === "true"),
+});
 
 /**
  * Um dia do ciclo, como o formulario de dias o envia. Mesma forma da escala
@@ -185,16 +206,11 @@ export const jornadaDoDiaSchema = z
   .object({
     entrada: horaSchema,
     saida: horaSchema,
-    intrajornadaMinutos: minutosSchema(720, "a intrajornada"),
+    intrajornadaMinutos: minutosSchema(720),
     marcacoesEsperadas: marcacoesSchema,
-    horasExtrasMinutos: minutosSchema(720, "as horas extras"),
+    horasExtrasMinutos: minutosSchema(720),
   })
   .superRefine(conferirJornada);
 
-export const definirDiasDoCicloSchema = z.object({
-  escalaId: idEscalaSchema,
-});
-
-export type CriarEscalaInput = z.infer<typeof criarEscalaSchema>;
-export type AtualizarEscalaInput = z.infer<typeof atualizarEscalaSchema>;
+export type SalvarEscalaInput = z.infer<typeof salvarEscalaSchema>;
 export type JornadaDoDiaInput = z.infer<typeof jornadaDoDiaSchema>;

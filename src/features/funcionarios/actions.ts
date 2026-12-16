@@ -2,6 +2,7 @@
 
 import { eq, inArray } from "drizzle-orm";
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { db } from "@/db";
@@ -18,19 +19,24 @@ import {
   atribuirEscalaSchema,
   atualizarFuncionarioSchema,
   criarFuncionarioSchema,
+  definirAtivoSchema,
   definirJornadaSchema,
+  definirTelefoneSchema,
   registrarAfastamentoSchema,
   removerAfastamentoSchema,
 } from "./schema";
 import {
   AREA_FUNCIONARIOS,
   ITENS_NA_PREVIA,
+  ROTA_FUNCIONARIOS,
   RECUSAS_NA_PREVIA,
   TAMANHO_MAXIMO_ARQUIVO,
   type AtribuirEscalaState,
   type AtualizarFuncionarioState,
   type CriarFuncionarioState,
+  type DefinirAtivoState,
   type DefinirJornadaState,
+  type DefinirTelefoneState,
   type ImportacaoState,
   type ItemDaPrevia,
   type RegistrarAfastamentoState,
@@ -49,9 +55,9 @@ import { lerPlanilha, PlanilhaInvalidaError } from "./xlsx";
  * constantes da feature ficam em `types.ts`.
  */
 
-const FALHA_GENERICA = "Nao foi possivel concluir a operacao. Tente novamente.";
-const CPF_EM_USO = "Ja existe um funcionario com este CPF";
-const MATRICULA_EM_USO = "Ja existe alguem com esta matricula nesta empresa";
+const FALHA_GENERICA = "Não foi possível concluir a operação. Tente novamente.";
+const CPF_EM_USO = "Já existe um funcionário com este CPF";
+const MATRICULA_EM_USO = "Já existe alguém com esta matrícula nesta empresa";
 
 /**
  * Traduz a recusa do banco para o campo certo do formulario. A tabela tem dois
@@ -112,9 +118,14 @@ export async function criarFuncionario(
   }
 
   const funcionario = resultado.data;
+  let id: string;
 
   try {
-    await db.insert(funcionarios).values(funcionario);
+    const [criado] = await db
+      .insert(funcionarios)
+      .values(funcionario)
+      .returning({ id: funcionarios.id });
+    id = criado.id;
   } catch (erro) {
     // Unicidade por indice, e nao por consulta previa: duas requisicoes
     // simultaneas passariam pelo "ja existe?" as duas vezes.
@@ -130,9 +141,9 @@ export async function criarFuncionario(
     return { status: "error", mensagem: FALHA_GENERICA, valores };
   }
 
-  refresh();
-
-  return { status: "success", mensagem: `${funcionario.nome} cadastrado.` };
+  // A ficha e a tela seguinte: e nela que se registra afastamento, e o
+  // `redirect` fora do `try` porque ele funciona lancando.
+  redirect(`${ROTA_FUNCIONARIOS}/${id}`);
 }
 
 export async function atualizarFuncionario(
@@ -144,8 +155,6 @@ export async function atualizarFuncionario(
   const resultado = atualizarFuncionarioSchema.safeParse({
     ...lerValores(formData),
     funcionarioId: formData.get("funcionarioId"),
-    // Checkbox nao marcado nao vai no FormData: a presenca do campo e o valor.
-    ativo: formData.has("ativo"),
   });
 
   if (!resultado.success) {
@@ -166,7 +175,7 @@ export async function atualizarFuncionario(
       .returning({ id: funcionarios.id });
 
     if (atualizados.length === 0) {
-      return { status: "error", mensagem: "Funcionario nao encontrado." };
+      return { status: "error", mensagem: "Funcionário não encontrado." };
     }
   } catch (erro) {
     if (ehViolacaoDeUnicidade(erro)) {
@@ -183,7 +192,7 @@ export async function atualizarFuncionario(
 
   refresh();
 
-  return { status: "success", mensagem: "Funcionario atualizado." };
+  return { status: "success", mensagem: "Dados salvos." };
 }
 
 /**
@@ -230,11 +239,11 @@ export async function definirJornada(
         .limit(1);
 
       if (!escala) {
-        return { status: "error", mensagem: "Escala nao encontrada." };
+        return { status: "error", mensagem: "Escala não encontrada." };
       }
 
       if (!escala.ativa) {
-        return { status: "error", mensagem: `A escala ${escala.nome} esta inativa.` };
+        return { status: "error", mensagem: `A escala ${escala.nome} está inativa.` };
       }
     }
 
@@ -245,7 +254,7 @@ export async function definirJornada(
       .returning({ id: funcionarios.id });
 
     if (atualizados.length === 0) {
-      return { status: "error", mensagem: "Funcionario nao encontrado." };
+      return { status: "error", mensagem: "Funcionário não encontrado." };
     }
   } catch (erro) {
     console.error("Falha ao definir a jornada", erro);
@@ -256,7 +265,98 @@ export async function definirJornada(
 
   return {
     status: "success",
-    mensagem: escalaId ? "Jornada definida." : "Jornada removida.",
+    mensagem: escalaId ? "Jornada salva." : "Jornada removida.",
+  };
+}
+
+/**
+ * Grava o WhatsApp de uma pessoa. Action propria, e nao parte dos dados da
+ * folha: e o unico campo que a importacao nao toca, e na ficha ele mora no
+ * bloco que salva ao alterar, ao lado da jornada. Vazio apaga o numero.
+ */
+export async function definirTelefone(
+  _estadoAnterior: DefinirTelefoneState,
+  formData: FormData,
+): Promise<DefinirTelefoneState> {
+  await exigirAcesso(AREA_FUNCIONARIOS);
+
+  const resultado = definirTelefoneSchema.safeParse({
+    funcionarioId: formData.get("funcionarioId"),
+    telefone: formData.get("telefone") ?? "",
+  });
+
+  if (!resultado.success) {
+    return {
+      status: "error",
+      mensagem: "Confira o telefone.",
+      erros: z.flattenError(resultado.error).fieldErrors,
+    };
+  }
+
+  const { funcionarioId, telefone } = resultado.data;
+
+  try {
+    const atualizados = await db
+      .update(funcionarios)
+      .set({ telefone })
+      .where(eq(funcionarios.id, funcionarioId))
+      .returning({ id: funcionarios.id });
+
+    if (atualizados.length === 0) {
+      return { status: "error", mensagem: "Funcionário não encontrado." };
+    }
+  } catch (erro) {
+    console.error("Falha ao gravar o telefone", erro);
+    return { status: "error", mensagem: FALHA_GENERICA };
+  }
+
+  refresh();
+
+  return { status: "success", mensagem: telefone ? "WhatsApp salvo." : "WhatsApp removido." };
+}
+
+/**
+ * Desativa ou reativa uma pessoa. Funcionario nao e apagado — ele explica
+ * apuracoes e apontamentos de competencias passadas —, e quem saiu deixa de
+ * aparecer na lista padrao e nas buscas de quem cobre um dia.
+ */
+export async function definirAtivo(
+  _estadoAnterior: DefinirAtivoState,
+  formData: FormData,
+): Promise<DefinirAtivoState> {
+  await exigirAcesso(AREA_FUNCIONARIOS);
+
+  const resultado = definirAtivoSchema.safeParse({
+    funcionarioId: formData.get("funcionarioId"),
+    ativo: formData.get("ativo"),
+  });
+
+  if (!resultado.success) {
+    return { status: "error", mensagem: "Pedido inválido." };
+  }
+
+  const { funcionarioId, ativo } = resultado.data;
+
+  try {
+    const atualizados = await db
+      .update(funcionarios)
+      .set({ ativo })
+      .where(eq(funcionarios.id, funcionarioId))
+      .returning({ id: funcionarios.id });
+
+    if (atualizados.length === 0) {
+      return { status: "error", mensagem: "Funcionário não encontrado." };
+    }
+  } catch (erro) {
+    console.error("Falha ao mudar a situacao do funcionario", erro);
+    return { status: "error", mensagem: FALHA_GENERICA };
+  }
+
+  refresh();
+
+  return {
+    status: "success",
+    mensagem: ativo ? "Funcionário reativado." : "Funcionário desativado.",
   };
 }
 
@@ -295,7 +395,7 @@ export async function atribuirEscala(
         erros.funcionarios?.[0] ??
         erros.escalaId?.[0] ??
         erros.inicioCiclo?.[0] ??
-        "Confira a escala e a data.",
+        "Confira a escala e o início do ciclo.",
     };
   }
 
@@ -309,11 +409,11 @@ export async function atribuirEscala(
       .limit(1);
 
     if (!escala) {
-      return { status: "error", mensagem: "Escala nao encontrada." };
+      return { status: "error", mensagem: "Escala não encontrada." };
     }
 
     if (!escala.ativa) {
-      return { status: "error", mensagem: `A escala ${escala.nome} esta inativa.` };
+      return { status: "error", mensagem: `A escala ${escala.nome} está inativa.` };
     }
 
     const atribuidos = await db
@@ -328,8 +428,8 @@ export async function atribuirEscala(
       status: "success",
       mensagem:
         atribuidos.length === 1
-          ? `1 funcionario passou a seguir a escala ${escala.nome}.`
-          : `${atribuidos.length} funcionarios passaram a seguir a escala ${escala.nome}.`,
+          ? `1 funcionário passou a seguir a escala ${escala.nome}.`
+          : `${atribuidos.length} funcionários passaram a seguir a escala ${escala.nome}.`,
     };
   } catch (erro) {
     console.error("Falha ao atribuir escala", erro);
@@ -374,13 +474,13 @@ async function planejarArquivo(arquivo: File): Promise<Planejamento> {
     return {
       ok: false,
       mensagem:
-        "Nao encontramos as colunas Codigo, Nome e CPF no arquivo. " +
-        "Confira se e o relatorio Relacao de Empregados.",
+        "Não encontramos as colunas Código, Nome e CPF no arquivo. " +
+        "Confira se é o relatório Relação de Empregados.",
     };
   }
 
   if (leitura.funcionarios.length === 0 && leitura.recusadas.length === 0) {
-    return { ok: false, mensagem: "O arquivo nao tem nenhuma linha de funcionario." };
+    return { ok: false, mensagem: "O arquivo não tem nenhuma linha de funcionário." };
   }
 
   const [empresasCadastradas, existentes] = await Promise.all([
@@ -545,11 +645,11 @@ export async function importarFuncionarios(
   const arquivo = formData.get("arquivo");
 
   if (!(arquivo instanceof File) || arquivo.size === 0) {
-    return recusa("Escolha o arquivo .xlsx do relatorio da folha.");
+    return recusa("Escolha o arquivo .xlsx do relatório da folha.");
   }
 
   if (arquivo.size > TAMANHO_MAXIMO_ARQUIVO) {
-    return recusa("O arquivo passa de 5 MB. Confira se e o relatorio certo.");
+    return recusa("O arquivo passa de 5 MB. Confira se é o relatório certo.");
   }
 
   let planejamento: Planejamento;
@@ -585,7 +685,7 @@ export async function importarFuncionarios(
 
     return {
       status: "success",
-      mensagem: `Importacao concluida: ${criados} cadastrados e ${atualizados} atualizados.`,
+      mensagem: `${criados} cadastrados e ${atualizados} atualizados.`,
       resultado: {
         criados,
         atualizados,
@@ -659,7 +759,7 @@ export async function registrarAfastamento(
         mensagem: "Confira os campos destacados.",
         erros: {
           dataInicio: [
-            `Ja ha um afastamento de ${formatarData(conflito.dataInicio)} a ${formatarData(
+            `Já há um afastamento de ${formatarData(conflito.dataInicio)} a ${formatarData(
               conflito.dataFim,
             )}`,
           ],
@@ -697,7 +797,7 @@ export async function removerAfastamento(
   });
 
   if (!resultado.success) {
-    return { status: "error", mensagem: "Afastamento invalido." };
+    return { status: "error", mensagem: "Afastamento inválido." };
   }
 
   try {
@@ -707,7 +807,7 @@ export async function removerAfastamento(
       .returning({ id: afastamentos.id });
 
     if (removidos.length === 0) {
-      return { status: "error", mensagem: "Afastamento nao encontrado." };
+      return { status: "error", mensagem: "Afastamento não encontrado." };
     }
   } catch (erro) {
     console.error("Falha ao remover afastamento", erro);

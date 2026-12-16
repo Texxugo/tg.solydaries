@@ -28,7 +28,7 @@ const idOpcional = z
   .string()
   .trim()
   .transform((valor) => valor || undefined)
-  .pipe(z.uuid("Cadastro invalido").optional());
+  .pipe(z.uuid("Cadastro inválido").optional());
 
 export const salvarLocalSchema = z.object({
   id: idOpcional,
@@ -54,7 +54,7 @@ export const salvarTipoSchema = z
   });
 
 export const situacaoSchema = z.object({
-  id: z.uuid("Cadastro invalido"),
+  id: z.uuid("Cadastro inválido"),
   ativo: z.enum(["true", "false"]).transform((valor) => valor === "true"),
 });
 
@@ -65,7 +65,7 @@ export const horaSchema = z.string().transform((texto, contexto) => {
   if (!hora) {
     contexto.addIssue({
       code: "custom",
-      message: texto.trim() ? "Horario invalido" : "Informe o horario",
+      message: texto.trim() ? "Horário inválido" : "Informe o horário",
     });
     return z.NEVER;
   }
@@ -81,7 +81,7 @@ export const horaSchema = z.string().transform((texto, contexto) => {
 export const salvarLancamentoSchema = z
   .object({
     id: idOpcional,
-    data: z.string().refine(ehDataValida, "Data invalida"),
+    data: z.string().refine(ehDataValida, "Data inválida"),
     postoId: z.uuid("Escolha o posto"),
     pessoa: z.string().transform((valor, contexto) => {
       const pessoa = lerColaborador(valor);
@@ -101,12 +101,12 @@ export const salvarLancamentoSchema = z
     tipoId: z
       .string()
       .transform((valor) => valor || null)
-      .pipe(z.uuid("Escolha o tipo de excecao").nullable()),
+      .pipe(z.uuid("Escolha o tipo de exceção").nullable()),
     contraparte: z.string().transform((valor) => (valor ? lerColaborador(valor) : null)),
     postoOrigemId: z
       .string()
       .transform((valor) => valor || null)
-      .pipe(z.uuid("Posto invalido").nullable()),
+      .pipe(z.uuid("Posto inválido").nullable()),
     observacao: z
       .string()
       .trim()
@@ -115,10 +115,10 @@ export const salvarLancamentoSchema = z
   })
   .refine((lancamento) => lancamento.entrada !== lancamento.saida, {
     path: ["saida"],
-    message: "A saida nao pode ser igual a entrada",
+    message: "A saída não pode ser igual à entrada",
   });
 
-export const idLancamentoSchema = z.uuid("Lancamento invalido");
+export const idLancamentoSchema = z.uuid("Lançamento inválido");
 
 export const nomeFreelancerSchema = z
   .string()
@@ -131,7 +131,7 @@ export const pessoaSchema = z.string().transform((valor, contexto) => {
   const pessoa = lerColaborador(valor);
 
   if (!pessoa) {
-    contexto.addIssue({ code: "custom", message: "Pessoa invalida" });
+    contexto.addIssue({ code: "custom", message: "Pessoa inválida" });
     return z.NEVER;
   }
 
@@ -144,8 +144,8 @@ export const pessoaSchema = z.string().transform((valor, contexto) => {
  * lancamento um a um — o rascunho veio do servidor, mas o POST e publico.
  */
 export const confirmarRascunhoSchema = z.object({
-  data: z.string().refine(ehDataValida, "Data invalida"),
-  postoId: z.uuid("Posto invalido"),
+  data: z.string().refine(ehDataValida, "Data inválida"),
+  postoId: z.uuid("Posto inválido"),
   itens: z
     .array(
       z
@@ -156,7 +156,7 @@ export const confirmarRascunhoSchema = z.object({
     .max(MAXIMO_DO_RASCUNHO, `No maximo ${MAXIMO_DO_RASCUNHO} pessoas por vez`),
 });
 
-const dataDaExportacao = z.string().trim().refine(ehDataValida, "Data invalida");
+const dataDaExportacao = z.string().trim().refine(ehDataValida, "Data inválida");
 
 /**
  * O recorte da planilha dos lancamentos (`?de=&ate=&posto=`). Datas sao

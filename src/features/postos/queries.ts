@@ -19,15 +19,18 @@ import { competenciaEmVigor } from "@/features/competencias/queries";
 import { formatarHora } from "@/features/escalas/jornada";
 import { rotuloDasVigencias, type VigenciaDoCiclo } from "@/features/preenchimento/previsto";
 
-import { idPostoSchema } from "./schema";
+import { idPostoSchema, type SITUACOES_DOS_POSTOS } from "./schema";
 import type {
   BlocoDaGrade,
   ContatoDoFuncionario,
   GrupoDeContato,
   PostoDaGrade,
+  PostoDaLista,
   PostoParaEscolha,
   PostoResumo,
 } from "./types";
+
+type SituacaoDosPostos = (typeof SITUACOES_DOS_POSTOS)[number];
 
 /**
  * Leituras do cadastro de postos: chamadas por Server Components, nunca pelo
@@ -128,21 +131,32 @@ function rotuloDaEscala(vigencias: VigenciaDoCiclo[] | undefined) {
   return rotuloDasVigencias((vigencias ?? []).filter((vigencia) => vigencia.turma === "escala"));
 }
 
+/** O funcionario do responsavel, com nome proprio na consulta: `funcionarios` aparece duas vezes. */
+const responsavel = alias(funcionarios, "responsavel");
+
 /**
- * Os postos com as funcoes de cada um, ativos primeiro.
+ * Os postos da lista, com o que cada linha mostra.
  *
  * Sem paginacao de proposito, ao contrario de escalas e funcionarios: a lista e
- * a operacao inteira desenhada de uma vez, e quem monta a escala precisa
- * enxergar todos os blocos para saber o que ainda nao tem gente.
+ * a operacao inteira, e quem monta a escala precisa enxergar todos os postos
+ * para saber o que ainda falta. As funcoes, o grupo e as funcoes sem escala
+ * saem em subconsultas da propria linha — um `join` multiplicaria o posto por
+ * funcao e por pessoa do grupo.
  */
-export async function listarPostos(busca?: string): Promise<PostoResumo[]> {
+export async function listarPostos({
+  busca,
+  situacao,
+}: {
+  busca?: string;
+  situacao: SituacaoDosPostos;
+}): Promise<{ postos: PostoDaLista[]; foraPelaSituacao: number }> {
   await connection();
 
   const padrao = padraoDeBusca(busca);
 
   // O filtro alcanca o nome da funcao porque e por ela que se procura um posto
   // ("portaria"), e nao pelo codigo que so quem opera decorou.
-  const filtro = padrao
+  const filtroDaBusca = padrao
     ? or(
         ilike(postos.codigo, padrao),
         ilike(postos.nome, padrao),
@@ -152,43 +166,68 @@ export async function listarPostos(busca?: string): Promise<PostoResumo[]> {
         )`,
       )
     : undefined;
+  const filtroDaSituacao =
+    situacao === "todos" ? undefined : eq(postos.ativo, situacao === "ativos");
 
-  const linhas = await db
-    .select({
-      id: postos.id,
-      codigo: postos.codigo,
-      nome: postos.nome,
-      empresaId: postos.empresaId,
-      empresaNome: empresas.nome,
-      ativo: postos.ativo,
-    })
-    .from(postos)
-    .leftJoin(empresas, eq(empresas.id, postos.empresaId))
-    .where(filtro)
-    .orderBy(desc(postos.ativo), asc(postos.codigo));
+  const [linhas, [{ fora }]] = await Promise.all([
+    db
+      .select({
+        id: postos.id,
+        codigo: postos.codigo,
+        nome: postos.nome,
+        empresaNome: empresas.nome,
+        ativo: postos.ativo,
+        funcoes: sql<string[]>`array(
+          select funcao.nome from ${funcoesPosto} funcao
+          where funcao.posto_id = ${postos.id} and funcao.ativa
+          order by funcao.ordem, funcao.nome
+        )`,
+        semEscala: sql<number>`cast((
+          select count(*) from ${funcoesPosto} funcao
+          where funcao.posto_id = ${postos.id} and funcao.ativa
+            and not exists (
+              select 1 from ${funcaoCiclos} ciclo
+              where ciclo.funcao_id = funcao.id and ciclo.turma = 'escala'
+            )
+        ) as int)`,
+        grupo: sql<number>`cast((
+          select count(*) from ${postoContatos} contato where contato.posto_id = ${postos.id}
+        ) as int)`,
+        responsavelNome: responsavel.nome,
+        responsavelTelefone: responsavel.telefone,
+        responsavelAtivo: responsavel.ativo,
+      })
+      .from(postos)
+      .leftJoin(empresas, eq(empresas.id, postos.empresaId))
+      .leftJoin(responsavel, eq(responsavel.id, postos.responsavelId))
+      .where(and(filtroDaBusca, filtroDaSituacao))
+      .orderBy(desc(postos.ativo), asc(postos.codigo)),
+    // Quantos a situacao deixou de fora, com a mesma busca: e o canto da faixa.
+    db
+      .select({ fora: sql<number>`cast(count(*) as int)` })
+      .from(postos)
+      .where(
+        and(
+          filtroDaBusca,
+          situacao === "todos" ? sql`false` : eq(postos.ativo, situacao !== "ativos"),
+        ),
+      ),
+  ]);
 
-  if (linhas.length === 0) {
-    return [];
-  }
-
-  // Uma consulta para as funcoes de todos os postos, e nao uma por posto: o
-  // agrupamento aconteceria aqui de qualquer forma.
-  const funcoes = await db
-    .select(colunasDaFuncao)
-    .from(funcoesPosto)
-    .leftJoin(eventos, eq(eventos.id, funcoesPosto.eventoTrabalhoId))
-    .orderBy(desc(funcoesPosto.ativa), asc(funcoesPosto.ordem), asc(funcoesPosto.nome));
-
-  const vigencias = await vigenciasDasFuncoes(funcoes.map((funcao) => funcao.id));
-  const porPosto = Map.groupBy(funcoes, (funcao) => funcao.postoId);
-
-  return linhas.map((posto) => ({
-    ...posto,
-    funcoes: (porPosto.get(posto.id) ?? []).map((funcao) => ({
-      ...funcao,
-      vigencias: vigencias.get(funcao.id) ?? [],
+  return {
+    postos: linhas.map(({ responsavelNome, responsavelTelefone, responsavelAtivo, ...posto }) => ({
+      ...posto,
+      responsavel:
+        responsavelNome === null
+          ? null
+          : {
+              nome: responsavelNome,
+              telefone: responsavelTelefone,
+              ativo: responsavelAtivo ?? false,
+            },
     })),
-  }));
+    foraPelaSituacao: fora,
+  };
 }
 
 /** `null` para id inexistente — e tambem para id que nem uuid e. */
@@ -373,9 +412,6 @@ export async function obterGrupoDeContato(postoId: string): Promise<GrupoDeConta
 
   return { responsavel: linha ?? null, membros };
 }
-
-/** O funcionario do responsavel, com nome proprio na consulta: `funcionarios` aparece duas vezes. */
-const responsavel = alias(funcionarios, "responsavel");
 
 /**
  * Para quem vai a mensagem de correcao de ponto de cada pessoa — em lote, para

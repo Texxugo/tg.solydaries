@@ -10,3 +10,11 @@ export type UsuarioDoMenu = {
   login: string;
   perfil: PerfilUsuario;
 };
+
+/** Uma linha do resultado do Ctrl+K que veio do banco. */
+export type ResultadoDaBusca = {
+  tipo: "funcionario" | "posto";
+  rotulo: string;
+  detalhe: string;
+  href: string;
+};

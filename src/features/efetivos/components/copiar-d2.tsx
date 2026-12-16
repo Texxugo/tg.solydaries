@@ -15,7 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { diaDaSemana, formatarData } from "@/features/competencias/periodo";
+import { diaAnterior, diaDaSemana, formatarData } from "@/features/competencias/periodo";
 import { confirmarRascunho } from "@/features/efetivos/actions";
 import { AvisoDeConflito } from "@/features/efetivos/components/aviso-de-conflito";
 import { montarRascunhoDaEquipe } from "@/features/efetivos/rascunho";
@@ -25,12 +25,14 @@ import {
   type LancamentoState,
   type RascunhoDaEquipe,
 } from "@/features/efetivos/types";
+import { nomeParaExibir } from "@/lib/nome";
 import { cn } from "@/lib/utils";
 
 type Rascunho = Extract<RascunhoDaEquipe, { ok: true }>;
 
 /**
- * O botao "Copiar da mesma equipe (D-2)" e o rascunho que ele abre.
+ * O botao "Copiar a equipe de <D-2>" do posto sem efetivo, e o rascunho que
+ * ele abre ali mesmo.
  *
  * Nada e gravado ao copiar: o rascunho aparece aqui, com uma caixa por pessoa,
  * e so "Confirmar" lanca. Quem ja esta lancado hoje vem desmarcado, e quem foi
@@ -147,13 +149,13 @@ export function CopiarD2({
   }
 
   if (!rascunho) {
+    const origem = diaAnterior(diaAnterior(data));
+
     return (
-      <div className="flex justify-end">
-        <Button type="button" variant="outline" onClick={copiar} disabled={montando}>
-          {montando ? <LoaderCircle className="animate-spin" /> : <CopyPlus aria-hidden />}
-          Copiar da mesma equipe (D-2)
-        </Button>
-      </div>
+      <Button type="button" onClick={copiar} disabled={montando}>
+        {montando ? <LoaderCircle className="animate-spin" /> : <CopyPlus aria-hidden />}
+        Copiar a equipe de {diaDaSemana(origem)} {formatarData(origem).slice(0, 5)}
+      </Button>
     );
   }
 
@@ -163,7 +165,7 @@ export function CopiarD2({
   return (
     <section
       aria-labelledby="rascunho-d2"
-      className="w-0 min-w-full space-y-3 rounded-xl border border-dashed p-4"
+      className="w-full space-y-3 rounded-md border p-4 text-left"
       onKeyDown={(evento) => {
         if (evento.key === "Escape") {
           descartar();
@@ -171,22 +173,22 @@ export function CopiarD2({
       }}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="rascunho-d2" className="font-medium">
+        <h2 id="rascunho-d2" className="text-sm font-medium">
           Rascunho: equipe de {origem}
         </h2>
-        <p className="text-muted-foreground text-sm">Nada e gravado sem confirmar.</p>
+        <p className="text-muted-foreground text-sm">Nada é gravado sem confirmar.</p>
       </div>
 
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead className="w-8">
-              <span className="sr-only">Lancar</span>
+              <span className="sr-only">Lançar</span>
             </TableHead>
-            <TableHead>Funcionario</TableHead>
+            <TableHead>Pessoa</TableHead>
             <TableHead>Local</TableHead>
-            <TableHead>Horario</TableHead>
-            <TableHead>Observacao</TableHead>
+            <TableHead>Horário</TableHead>
+            <TableHead>Observação</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -206,24 +208,19 @@ export function CopiarD2({
                 </TableCell>
                 <TableCell>
                   <label htmlFor={id} className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-medium">{item.nome}</span>
-                    {item.freelancer ? <Badge variant="secondary">freelancer</Badge> : null}
+                    <span className="font-medium">{nomeParaExibir(item.nome)}</span>
+                    {item.freelancer ? <Badge variant="secondary">Freelancer</Badge> : null}
                   </label>
                 </TableCell>
                 <TableCell>{item.local}</TableCell>
                 <TableCell className="whitespace-nowrap tabular-nums">
                   {item.entrada} – {item.saida}
-                  {item.viraODia ? (
-                    <span className="ml-2 text-xs text-amber-700 dark:text-amber-400">
-                      vira o dia
-                    </span>
-                  ) : null}
                 </TableCell>
                 <TableCell className="text-xs">
                   {item.bloqueio ? (
                     <span className="text-destructive">{item.bloqueio}</span>
                   ) : item.jaLancada ? (
-                    "Ja lancado hoje neste posto"
+                    "Já lançado hoje neste posto"
                   ) : (
                     (item.nota ?? null)
                   )}
@@ -236,7 +233,7 @@ export function CopiarD2({
 
       {rascunho.ignorados.length > 0 ? (
         <p className="text-muted-foreground text-sm">
-          Nao copiados (estavam por excecao):{" "}
+          Não copiados (estavam por exceção):{" "}
           {rascunho.ignorados.map((item) => `${item.nome} (${item.tipo})`).join(", ")}.
         </p>
       ) : null}
@@ -267,7 +264,7 @@ export function CopiarD2({
           {confirmando ? <LoaderCircle className="animate-spin" /> : <CopyPlus aria-hidden />}
           {quantos === 0
             ? "Nenhuma pessoa marcada"
-            : `Confirmar ${quantos} ${quantos === 1 ? "lancamento" : "lancamentos"}`}
+            : `Confirmar ${quantos} ${quantos === 1 ? "lançamento" : "lançamentos"}`}
         </Button>
       </div>
     </section>

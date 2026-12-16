@@ -1,6 +1,6 @@
 import "server-only";
 
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { connection } from "next/server";
 
 import { db } from "@/db";
@@ -16,19 +16,19 @@ import {
 } from "@/db/schema";
 import { formatarData } from "@/features/competencias/periodo";
 
-import { formatarHoraDoInstante, formatarInstante } from "@/features/efetivos/coleta/instantes";
+import { formatarHoraDoInstante } from "@/features/efetivos/coleta/instantes";
 
 import {
   EXCECOES_EXTRAIDAS,
-  EXTRACOES_NA_TELA,
   type ExtracaoNaTela,
   type RegistroExtraidoNaTela,
   type RelatorioExtraidoNaTela,
 } from "./types";
 
 /**
- * As extracoes de um grupo, para a tela do grupo: o que o job leu, quando, com
- * que resultado, e os relatorios a confirmar de cada leitura.
+ * As leituras de um dia do grupo, a mais recente primeiro: o que o job leu,
+ * quando, com que resultado, e os relatorios de cada leitura. A primeira e a
+ * que vale; as outras foram substituidas por mensagens que chegaram depois.
  *
  * Extracao e mensagem valem pela data, como o lancamento de efetivo: nenhuma
  * leitura daqui passa pela competencia.
@@ -41,15 +41,17 @@ function hora(valor: string | null) {
   return valor ? valor.slice(0, 5) : null;
 }
 
-export async function listarExtracoesDoGrupo(grupoId: string): Promise<ExtracaoNaTela[]> {
+export async function listarExtracoesDoDia(
+  grupoId: string,
+  dia: string,
+): Promise<ExtracaoNaTela[]> {
   await connection();
 
   const extracoes = await db
     .select()
     .from(extracoesEfetivo)
-    .where(eq(extracoesEfetivo.grupoEfetivoId, grupoId))
-    .orderBy(desc(extracoesEfetivo.iniciadaEm))
-    .limit(EXTRACOES_NA_TELA);
+    .where(and(eq(extracoesEfetivo.grupoEfetivoId, grupoId), eq(extracoesEfetivo.dia, dia)))
+    .orderBy(desc(extracoesEfetivo.iniciadaEm));
 
   if (extracoes.length === 0) {
     return [];
@@ -158,7 +160,7 @@ export async function listarExtracoesDoGrupo(grupoId: string): Promise<ExtracaoN
       status: relatorio.status,
       posto: relatorio.postoCodigo
         ? `${relatorio.postoCodigo} · ${relatorio.postoNome}`
-        : (relatorio.postoTexto ?? "Posto nao citado"),
+        : (relatorio.postoTexto ?? "Posto não citado"),
       postoCasado: relatorio.postoCodigo !== null,
       data: formatarData(relatorio.data),
       dataInferida: relatorio.dataInferida,
@@ -166,7 +168,7 @@ export async function listarExtracoesDoGrupo(grupoId: string): Promise<ExtracaoN
       cidade: relatorio.cidade,
       horaDaMensagem: relatorio.enviadaEm ? formatarHoraDoInstante(relatorio.enviadaEm) : null,
       lideranca: relatorio.lideranca.map(
-        (lider) => `${lider.papel === "lider" ? "Lider" : "Supervisor"}: ${lider.nome}`,
+        (lider) => `${lider.papel === "lider" ? "Líder" : "Supervisor"}: ${lider.nome}`,
       ),
       alertas: relatorio.alertas,
       registros: registrosPorRelatorio.get(relatorio.id) ?? [],
@@ -179,7 +181,7 @@ export async function listarExtracoesDoGrupo(grupoId: string): Promise<ExtracaoN
     dia: formatarData(extracao.dia),
     diaIso: extracao.dia,
     status: extracao.status,
-    iniciadaEm: formatarInstante(extracao.iniciadaEm),
+    iniciadaEm: formatarHoraDoInstante(extracao.iniciadaEm),
     mensagens: extracao.mensagens,
     modelo: extracao.modeloResposta ?? extracao.modelo,
     erro: extracao.erro,
@@ -190,7 +192,7 @@ export async function listarExtracoesDoGrupo(grupoId: string): Promise<ExtracaoN
             extracao.tokensEntrada +
               (extracao.tokensCacheLeitura ?? 0) +
               (extracao.tokensCacheEscrita ?? 0),
-          )} entrada (${formatoDeNumero.format(extracao.tokensCacheLeitura ?? 0)} do cache) · ${formatoDeNumero.format(extracao.tokensSaida ?? 0)} saida`,
+          )} entrada (${formatoDeNumero.format(extracao.tokensCacheLeitura ?? 0)} do cache) · ${formatoDeNumero.format(extracao.tokensSaida ?? 0)} saída`,
     relatorios: relatoriosPorExtracao.get(extracao.id) ?? [],
   }));
 }

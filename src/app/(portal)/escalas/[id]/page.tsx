@@ -1,25 +1,13 @@
 import type { Metadata } from "next";
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { exigirAcesso } from "@/features/auth/queries";
-import { DiasDoCicloForm } from "@/features/escalas/components/dias-do-ciclo-form";
-import { EditarEscalaForm } from "@/features/escalas/components/editar-escala-form";
-import {
-  descricaoDoCiclo,
-  formatarDuracao,
-  jornadaLiquidaEmMinutos,
-  rotuloDoCiclo,
-} from "@/features/escalas/jornada";
+import { FormularioEscala } from "@/features/escalas/components/formulario-escala";
 import { obterEscala } from "@/features/escalas/queries";
 
 export const metadata: Metadata = {
-  title: "Editar escala",
-  description: "Horarios, ciclo de trabalho, intervalo, extras previstas e marcacoes esperadas.",
+  title: "Escala",
+  description: "Horários, ciclo de trabalho, intervalo, extras previstas e marcações esperadas.",
 };
 
 export default async function EditarEscalaPage({ params }: PageProps<"/escalas/[id]">) {
@@ -32,45 +20,7 @@ export default async function EditarEscalaPage({ params }: PageProps<"/escalas/[
     notFound();
   }
 
-  const liquida = jornadaLiquidaEmMinutos(escala.entrada, escala.saida, escala.intrajornadaMinutos);
-
-  return (
-    <div className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
-      <div>
-        <Button asChild variant="ghost" size="sm" className="-ml-2">
-          <Link href="/escalas">
-            <ArrowLeft aria-hidden />
-            Voltar para escalas
-          </Link>
-        </Button>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex flex-wrap items-center gap-2">
-            {escala.nome}
-            <Badge variant="secondary">Ciclo {rotuloDoCiclo(escala)}</Badge>
-            {escala.viradaTurno ? <Badge variant="outline">Vira o turno</Badge> : null}
-            {escala.ativa ? null : <Badge variant="destructive">Inativa</Badge>}
-          </CardTitle>
-          <CardDescription>
-            {escala.entrada} as {escala.saida}, {descricaoDoCiclo(escala)} —{" "}
-            {formatarDuracao(liquida)} de jornada e {escala.marcacoesEsperadas} marcacoes por dia.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <EditarEscalaForm escala={escala} />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Dias do ciclo</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DiasDoCicloForm escala={escala} />
-        </CardContent>
-      </Card>
-    </div>
-  );
+  // A `key` remonta o formulario quando a escala gravada muda (depois de
+  // salvar ou reativar): campos controlados nao releem a prop sozinhos.
+  return <FormularioEscala key={JSON.stringify(escala)} escala={escala} />;
 }

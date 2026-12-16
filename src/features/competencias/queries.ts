@@ -8,7 +8,6 @@ import { db } from "@/db";
 import { competencias, consultasCompetencia } from "@/db/schema";
 import { podeAcessar } from "@/features/acessos/areas";
 import { obterUsuarioAtual } from "@/features/auth/queries";
-import { idDaSessaoAtual } from "@/features/auth/session";
 
 import {
   AREA_COMPETENCIAS,
@@ -52,10 +51,10 @@ export const competenciaAberta = cache(async (): Promise<CompetenciaResumo | nul
 });
 
 /**
- * Consulta em andamento nesta sessao de login, se houver. Termina quando alguem
- * a encerra, quando a sessao acaba (logout, expiracao, troca de senha — a linha
- * vai junto por `cascade`) e tambem quando o usuario perde a area de
- * competencias, para que uma concessao revogada nao continue valendo.
+ * Consulta ligada por este usuario, se houver. Fica ate ele desligar o toggle
+ * "Em vigor" — sair e entrar de novo nao a desfaz — e deixa de valer quando o
+ * usuario perde a area de competencias, para que uma concessao revogada nao
+ * continue valendo.
  */
 const consultaEmAndamento = cache(async (): Promise<CompetenciaEmVigor | null> => {
   await connection();
@@ -66,25 +65,19 @@ const consultaEmAndamento = cache(async (): Promise<CompetenciaEmVigor | null> =
     return null;
   }
 
-  const sessaoId = await idDaSessaoAtual();
-
-  if (!sessaoId) {
-    return null;
-  }
-
   const [competencia] = await db
     .select(colunas)
     .from(consultasCompetencia)
     .innerJoin(competencias, eq(competencias.id, consultasCompetencia.competenciaId))
-    .where(eq(consultasCompetencia.sessaoId, sessaoId))
+    .where(eq(consultasCompetencia.usuarioId, usuario.id))
     .limit(1);
 
   return competencia ? { competencia, temporaria: true } : null;
 });
 
 /**
- * A competencia em que esta sessao trabalha: a consultada, se houver consulta
- * em andamento, senao a competencia aberta do portal. `null` significa que
+ * A competencia em que este usuario trabalha: a consultada, se houver consulta
+ * ligada, senao a competencia aberta do portal. `null` significa que
  * nao ha o que mostrar — e nao "mostre tudo".
  */
 export const competenciaEmVigor = cache(async (): Promise<CompetenciaEmVigor | null> => {
@@ -109,9 +102,9 @@ export type ResultadoEscrita =
  * Devolve resultado em vez de lancar porque quem chama e uma Server Action de
  * formulario: a recusa vira mensagem na tela, nao stack trace.
  *
- * Grava na competencia em vigor **desta sessao** — a consultada, durante uma
+ * Grava na competencia em vigor **deste usuario** — a consultada, durante uma
  * consulta. `esperada` e o id da competencia em que a tela foi desenhada:
- * sem ele, um formulario aberto antes de encerrar a consulta (em outra aba, por
+ * sem ele, um formulario aberto antes de desligar a consulta (em outra aba, por
  * exemplo) gravaria na competencia aberta dados digitados olhando a anterior.
  * As actions cuja entrada tem data ja se protegem pelo periodo; as que nao tem
  * (apontamento, inclusao na grade) mandam `esperada`.

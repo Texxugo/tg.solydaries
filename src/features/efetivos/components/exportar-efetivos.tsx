@@ -11,7 +11,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,13 +24,13 @@ import {
 } from "@/features/efetivos/types";
 
 /**
- * O botao "Exportar XLS" do lancamento: escolhe o periodo e o posto e baixa a
+ * O modal "Exportar XLS…" do "⋯" da barra: escolhe o periodo e o posto e baixa a
  * planilha dos lancamentos.
  *
  * O periodo nasce na data da tela e o posto no posto da tela — quem esta
  * lancando o dia 10 no GP01 e clica em exportar quer, antes de tudo, o dia 10
- * do GP01. A pagina remonta o componente (`key`) quando a data ou o posto
- * mudam, e e isso que traz os padroes novos.
+ * do GP01. A barra remonta o componente (`key`) a cada abertura, e e isso que
+ * traz os padroes da tela de agora.
  *
  * O download e um `<a href download>` para o Route Handler, como nas outras
  * exportacoes; o periodo so e conferido aqui para nao mandar ninguem a uma
@@ -41,12 +40,15 @@ export function ExportarEfetivos({
   data,
   postoId,
   postos,
+  aberto,
+  aoMudar,
 }: {
   data: string;
   postoId: string | null;
   postos: PostoDoLancamento[];
+  aberto: boolean;
+  aoMudar: (aberto: boolean) => void;
 }) {
-  const [aberto, setAberto] = useState(false);
   const [de, setDe] = useState(data);
   const [ate, setAte] = useState(data);
   const [posto, setPosto] = useState(postoId ?? "");
@@ -57,24 +59,17 @@ export function ExportarEfetivos({
   const problema = !datasValidas
     ? "Informe as duas datas."
     : dias > MAXIMO_DIAS_DA_EXPORTACAO
-      ? `O periodo pode ter no maximo ${MAXIMO_DIAS_DA_EXPORTACAO} dias (escolhidos: ${dias}).`
+      ? `O período pode ter no máximo ${MAXIMO_DIAS_DA_EXPORTACAO} dias (escolhidos: ${dias}).`
       : null;
 
   return (
-    <Dialog open={aberto} onOpenChange={setAberto}>
-      <DialogTrigger asChild>
-        <Button variant="outline">
-          <FileSpreadsheet aria-hidden />
-          Exportar XLS
-        </Button>
-      </DialogTrigger>
-
+    <Dialog open={aberto} onOpenChange={aoMudar}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Exportar lancamentos</DialogTitle>
+          <DialogTitle>Exportar lançamentos</DialogTitle>
           <DialogDescription>
-            Uma linha por lancamento: data, posto, nome, local, entrada, saida e as observacoes da
-            excecao.
+            Uma linha por lançamento: data, posto, nome, local, entrada, saída e as observações da
+            exceção.
           </DialogDescription>
         </DialogHeader>
 
@@ -89,7 +84,7 @@ export function ExportarEfetivos({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="exportar-ate">Ate</Label>
+            <Label htmlFor="exportar-ate">Até</Label>
             <Input
               id="exportar-ate"
               type="date"
@@ -133,7 +128,7 @@ export function ExportarEfetivos({
               <a
                 href={hrefDaExportacaoDeEfetivos({ de: inicio, ate: fim, postoId: posto || null })}
                 download
-                onClick={() => setAberto(false)}
+                onClick={() => aoMudar(false)}
               >
                 <FileSpreadsheet aria-hidden />
                 Baixar planilha

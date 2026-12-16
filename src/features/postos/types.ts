@@ -61,6 +61,26 @@ export type PostoResumo = {
 };
 
 /**
+ * O posto como a lista o mostra: uma linha por posto, com o que se confere de
+ * relance — que funcoes ele tem, quem responde pelo grupo e quantas funcoes
+ * fariam a grade nascer em branco.
+ */
+export type PostoDaLista = {
+  id: string;
+  codigo: string;
+  nome: string;
+  empresaNome: string | null;
+  ativo: boolean;
+  /** Os nomes das funcoes ativas, na ordem da grade. */
+  funcoes: string[];
+  /** Funcoes ativas sem vigencia na turma `escala`: a faixa nasce em branco. */
+  semEscala: number;
+  responsavel: { nome: string; telefone: string | null; ativo: boolean } | null;
+  /** Quantas pessoas estao no grupo de contato. */
+  grupo: number;
+};
+
+/**
  * Uma funcao dentro da grade de um posto — a faixa que separa os turnos dentro
  * da mesma tabela.
  */
@@ -122,6 +142,13 @@ export type AtualizarPostoState = {
 
 export const estadoInicialAtualizarPosto: AtualizarPostoState = { status: "idle" };
 
+export type DefinirAtivoPostoState = {
+  status: "idle" | "success" | "error";
+  mensagem?: string;
+};
+
+export const estadoInicialDefinirAtivoPosto: DefinirAtivoPostoState = { status: "idle" };
+
 export type ValoresDaFuncao = {
   nome: string;
   eventoTrabalhoId: string;
@@ -176,6 +203,8 @@ export type FuncaoState = {
   valores?: ValoresDaFuncao;
   /** Muda a cada cadastro concluido, para remontar o formulario limpo. */
   chave?: string;
+  /** A funcao gravada — no cadastro, e o que deixa o painel seguir nela. */
+  funcaoId?: string;
 };
 
 export const estadoInicialFuncao: FuncaoState = { status: "idle" };
