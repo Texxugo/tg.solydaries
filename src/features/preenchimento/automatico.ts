@@ -1,6 +1,7 @@
 import type { EfetivoComportamento } from "@/db/schema";
 
 import { diasTrabalhadosPorTroca } from "./grade";
+import { dentroDoPeriodo } from "./previsto";
 import type { JanelaDoRelogio } from "./relogio";
 import type { LinhaDaGrade } from "./types";
 
@@ -70,7 +71,7 @@ export type DecisaoDoDia =
  */
 export function decidirDia({
   efetivo,
-  linhas,
+  linhas: todas,
   janela,
   idPorCodigo,
 }: {
@@ -80,6 +81,9 @@ export function decidirDia({
   idPorCodigo: ReadonlyMap<string, string>;
 }): DecisaoDoDia {
   const { data } = efetivo;
+  // So a linha que vale no dia: quem entrou no posto no dia 5 nao tem o dia 3
+  // nesta linha, e a linha encerrada nao responde pelos dias seguintes.
+  const linhas = todas.filter((linha) => dentroDoPeriodo(data, linha.periodo));
 
   if (!efetivo.funcionarioId) {
     return { tipo: "pendencia", motivo: "freelancer" };

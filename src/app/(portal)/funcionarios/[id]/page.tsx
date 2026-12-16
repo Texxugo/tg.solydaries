@@ -46,6 +46,10 @@ export default async function FuncionarioPage({ params }: PageProps<"/funcionari
             saida: atual.saida,
             diasCiclo: atual.diasCiclo,
             folgas: atual.folgas,
+            intrajornadaMinutos: 0,
+            marcacoesEsperadas: 2,
+            horasExtrasMinutos: 0,
+            excecoes: [],
           },
         ]
       : escalasAtivas;

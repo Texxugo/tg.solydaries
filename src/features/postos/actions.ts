@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { db } from "@/db";
 import {
+  escalas,
   funcaoCiclos,
   funcionarios,
   funcoesPosto,
@@ -17,8 +18,6 @@ import {
 import { exigirAcesso } from "@/features/auth/queries";
 import { competenciaEmVigor } from "@/features/competencias/queries";
 import { ehViolacaoDeUnicidade, restricaoViolada } from "@/lib/postgres";
-
-import { lerFolgas } from "@/features/preenchimento/previsto";
 
 import {
   atualizarFuncaoSchema,
@@ -324,10 +323,7 @@ function lerValoresDaVigencia(formData: FormData): ValoresDaVigencia {
   return {
     turma: String(formData.get("turma") ?? "escala") as ValoresDaVigencia["turma"],
     vigenciaInicio: String(formData.get("vigenciaInicio") ?? ""),
-    diasCiclo: String(formData.get("diasCiclo") ?? ""),
-    folgas: String(formData.get("folgas") ?? ""),
-    entrada: String(formData.get("entrada") ?? ""),
-    saida: String(formData.get("saida") ?? ""),
+    escalaId: String(formData.get("escalaId") ?? ""),
     inicioCiclo: String(formData.get("inicioCiclo") ?? ""),
   };
 }
@@ -365,10 +361,41 @@ export async function salvarVigencia(
     };
   }
 
-  const { folgas, ...resto } = campos.data;
-  // `lerFolgas()` e a mesma funcao que o schema usou para recusar — aqui ela ja
-  // nao pode falhar, e o `?? []` existe so para o tipo.
-  const vigencia = { ...resto, folgas: lerFolgas(folgas, campos.data.diasCiclo) ?? [] };
+  // Escolher a escala aposenta o ciclo proprio de antes das escalas
+  // cadastradas: ele so ficava como referencia ("Antes: ..."), e duas versoes do
+  // contrato na mesma linha seriam duas respostas para o mesmo dia.
+  const escala = await db
+    .select({ id: escalas.id, ativa: escalas.ativa })
+    .from(escalas)
+    .where(eq(escalas.id, campos.data.escalaId))
+    .then((linhas) => linhas[0]);
+
+  const atual = dono.data.vigenciaId
+    ? await db
+        .select({ escalaId: funcaoCiclos.escalaId })
+        .from(funcaoCiclos)
+        .where(eq(funcaoCiclos.id, dono.data.vigenciaId))
+        .then((linhas) => linhas[0])
+    : undefined;
+
+  // Escala desativada so vale se ja era a da vigencia: corrigir a data de uma
+  // vigencia antiga nao pode esbarrar num cadastro que nao tem a ver com isso.
+  if (!escala || (!escala.ativa && atual?.escalaId !== escala.id)) {
+    return {
+      status: "error",
+      mensagem: "Confira os campos destacados.",
+      erros: { escalaId: ["Escolha uma escala ativa"] },
+      valores,
+    };
+  }
+
+  const vigencia = {
+    ...campos.data,
+    diasCiclo: null,
+    folgas: [],
+    entrada: null,
+    saida: null,
+  };
 
   try {
     if (dono.data.vigenciaId) {

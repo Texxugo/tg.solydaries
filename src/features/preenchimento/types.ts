@@ -1,7 +1,7 @@
 import type { EventoCor, EventoNatureza, FuncaoTurma } from "@/db/schema";
 
 import type { MotivoDaPendencia } from "./automatico";
-import type { SiglasDoPrevisto, VigenciaDoCiclo } from "./previsto";
+import type { PeriodoDaLinha, SiglasDoPrevisto, VigenciaDoCiclo } from "./previsto";
 import type { BatidaDoTurno, JanelaDoRelogio } from "./relogio";
 
 /**
@@ -31,6 +31,13 @@ export type PrevistoDoDia = {
    */
   entrada: string | null;
   saida: string | null;
+  /**
+   * As horas que o contrato exige no dia, ja sem o intervalo — a sexta de 8h
+   * num 5x2 de 9h. `null` na folga e quando a linha nao tem horario.
+   */
+  minutos: number | null;
+  /** Quantas batidas o dia deve ter (0 na folga): e o que pinta o relogio do painel. */
+  marcacoes: number;
 };
 
 /** Um dia do realizado, como esta gravado. */
@@ -82,6 +89,14 @@ export type LinhaDaGrade = {
   /** Matricula do funcionario ou codigo do freelancer. `null` quando nao ha. */
   identificacao: string | null;
   freelancer: boolean;
+  /**
+   * A vaga sem efetivo: o lugar da escala que ninguem cobre. E a linha sem
+   * dono (`funcionario_id` e `freelancer_id` nulos) — previsto e realizado
+   * como os de qualquer linha, sem relogio nem apontamento.
+   */
+  semEfetivo: boolean;
+  /** De quando ate quando a linha vale. Fora dele o dia nao tem previsto nem se preenche. */
+  periodo: PeriodoDaLinha;
   funcionarioId: string | null;
   freelancerId: string | null;
   /** Qual das duas escalas da funcao esta pessoa segue. */
@@ -208,7 +223,16 @@ export type PessoaDisponivel = {
  * mesmas funcoes ativas, ja carregadas — e a grade e a aba de inclusao nunca
  * podem discordar sobre quais existem.
  */
-export type FuncaoParaInclusao = { id: string; nome: string };
+export type FuncaoParaInclusao = {
+  id: string;
+  nome: string;
+  /**
+   * As vagas sem efetivo ainda abertas na funcao (sem fim), que quem entra pode
+   * ocupar. A primeira e a escolha padrao: e o caso comum de alguem chegar
+   * para cobrir o lugar descoberto.
+   */
+  vagas: readonly { id: string; descricao: string }[];
+};
 
 /**
  * Uma pessoa que a busca do modal encontrou — funcionario ou freelancer, na
@@ -255,7 +279,9 @@ export type FreelancerDisponivel = {
 export type IncluirPessoaState = {
   status: "idle" | "success" | "error";
   mensagem?: string;
-  erros?: Partial<Record<"funcionarioId" | "nome" | "codigo", string[]>>;
+  erros?: Partial<
+    Record<"funcaoId" | "funcionarioId" | "nome" | "codigo" | "inicio" | "vagaId", string[]>
+  >;
   /** Muda a cada inclusao concluida, para remontar o formulario limpo. */
   chave?: string;
 };
@@ -313,6 +339,9 @@ export type PreencherDiasState = {
 };
 
 export const estadoInicialPreencherDias: PreencherDiasState = { status: "idle" };
+
+/** Como a vaga sem efetivo aparece onde as outras linhas mostram o nome. */
+export const NOME_DA_VAGA = "Sem efetivo";
 
 /** Rota da area de preenchimento. */
 export const ROTA_PREENCHIMENTO = "/preenchimento";

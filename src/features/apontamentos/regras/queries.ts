@@ -8,7 +8,6 @@ import { db } from "@/db";
 import {
   empresas,
   eventos,
-  funcaoCiclos,
   funcionarios,
   funcoesPosto,
   postos,
@@ -18,15 +17,16 @@ import {
   regrasApontamento,
 } from "@/db/schema";
 import { competenciaEmVigor } from "@/features/competencias/queries";
-import { duracaoEmMinutos, formatarHora } from "@/features/escalas/jornada";
+import { duracaoEmMinutos } from "@/features/escalas/jornada";
 import {
   diasDoPeriodo,
   diasTrabalhadosPorTroca,
   naturezaContadaDoDia,
 } from "@/features/preenchimento/grade";
+import { vigenciasDasFuncoes } from "@/features/postos/vigencias";
 import {
-  ancoraDaVigencia,
-  preveTrabalho,
+  dentroDoPeriodo,
+  jornadaDoContrato,
   vigenciaDoDia,
   type VigenciaDoCiclo,
 } from "@/features/preenchimento/previsto";
@@ -380,6 +380,8 @@ async function pessoasDaGrade(
         postoId: funcoesPosto.postoId,
         empresaId: funcionarios.empresaId,
         cargo: funcionarios.cargo,
+        inicio: preenchimentoLinhas.inicio,
+        fim: preenchimentoLinhas.fim,
       })
       .from(preenchimentoLinhas)
       .innerJoin(funcoesPosto, eq(funcoesPosto.id, preenchimentoLinhas.funcaoId))
@@ -404,19 +406,13 @@ async function pessoasDaGrade(
       .innerJoin(preenchimentoLinhas, eq(preenchimentoLinhas.id, preenchimentoDias.linhaId))
       .leftJoin(eventos, eq(eventos.id, preenchimentoDias.eventoId))
       .where(and(eq(preenchimentoLinhas.competenciaId, competenciaId), daPessoa)),
+    // So as funcoes de quem esta na grade: o contrato, com a escala de cada
+    // vigencia, e lido pela mesma funcao da grade.
     db
-      .select({
-        id: funcaoCiclos.id,
-        funcaoId: funcaoCiclos.funcaoId,
-        turma: funcaoCiclos.turma,
-        vigenciaInicio: funcaoCiclos.vigenciaInicio,
-        diasCiclo: funcaoCiclos.diasCiclo,
-        folgas: funcaoCiclos.folgas,
-        entrada: funcaoCiclos.entrada,
-        saida: funcaoCiclos.saida,
-        inicioCiclo: funcaoCiclos.inicioCiclo,
-      })
-      .from(funcaoCiclos),
+      .selectDistinct({ funcaoId: preenchimentoLinhas.funcaoId })
+      .from(preenchimentoLinhas)
+      .where(and(eq(preenchimentoLinhas.competenciaId, competenciaId), daPessoa))
+      .then((funcoes) => vigenciasDasFuncoes(funcoes.map((funcao) => funcao.funcaoId))),
   ]);
 
   const celulasPorLinha = new Map<string, Map<string, (typeof celulas)[number]>>();
@@ -434,22 +430,10 @@ async function pessoasDaGrade(
    */
   const vigenciasPorTurma = new Map<string, VigenciaDoCiclo[]>();
 
-  for (const ciclo of ciclos) {
-    const chave = `${ciclo.funcaoId}|${ciclo.turma}`;
+  for (const vigencia of [...ciclos.values()].flat()) {
+    const chave = `${vigencia.funcaoId}|${vigencia.turma}`;
 
-    vigenciasPorTurma.set(chave, [
-      ...(vigenciasPorTurma.get(chave) ?? []),
-      {
-        id: ciclo.id,
-        turma: ciclo.turma,
-        vigenciaInicio: ciclo.vigenciaInicio,
-        diasCiclo: ciclo.diasCiclo,
-        folgas: ciclo.folgas ?? [],
-        entrada: formatarHora(ciclo.entrada),
-        saida: formatarHora(ciclo.saida),
-        inicioCiclo: ciclo.inicioCiclo,
-      },
-    ]);
+    vigenciasPorTurma.set(chave, [...(vigenciasPorTurma.get(chave) ?? []), vigencia]);
   }
 
   const dias = diasDoPeriodo(inicio, fim);
@@ -466,30 +450,38 @@ async function pessoasDaGrade(
     // o T da grade conta.
     const trabalhados = diasTrabalhadosPorTroca(celulasDaLinha?.values() ?? []);
 
-    const diasDaLinha: DiaParaRegras[] = dias.map((data) => {
-      const vigencia = vigenciaDoDia(data, vigencias);
-      const celula = celulasDaLinha?.get(data);
-      // A troca interna so sabe se foi trabalho ou folga olhando o que o dia
-      // previa — a mesma leitura da grade, para o VT contar o que o T conta.
-      const prevista = vigencia
-        ? preveTrabalho(data, ancoraDaVigencia(vigencia, inicio), vigencia)
-          ? "trabalho"
-          : "folga"
-        : null;
+    // Fora do periodo da linha (antes de a pessoa entrar, depois de sair) o dia
+    // nao e dela: nao dispara gatilho nem conta para a regra fixa.
+    const periodo = { inicio: linha.inicio, fim: linha.fim };
+    const diasDaLinha: DiaParaRegras[] = dias
+      .filter((data) => dentroDoPeriodo(data, periodo))
+      .map((data) => {
+        const vigencia = vigenciaDoDia(data, vigencias);
+        const jornada = jornadaDoContrato(data, vigencias, inicio);
+        const celula = celulasDaLinha?.get(data);
+        // A troca interna so sabe se foi trabalho ou folga olhando o que o dia
+        // previa — a mesma leitura da grade, para o VT contar o que o T conta.
+        const prevista = vigencia?.escala ? (jornada ? "trabalho" : "folga") : null;
 
-      return {
-        data,
-        natureza: naturezaContadaDoDia(celula?.natureza ?? null, prevista, trabalhados.has(data)),
-        eventoId: celula?.eventoId ?? null,
-        intrajornada: celula?.intrajornada ?? false,
-        postoId: linha.postoId,
-        funcaoId: linha.funcaoId,
-        turma: linha.turma,
-        cicloDias: vigencia?.diasCiclo ?? null,
-        cicloFolgas: vigencia ? vigencia.folgas.length : null,
-        jornadaMinutos: vigencia ? duracaoEmMinutos(vigencia.entrada, vigencia.saida) : null,
-      };
-    });
+        return {
+          data,
+          natureza: naturezaContadaDoDia(celula?.natureza ?? null, prevista, trabalhados.has(data)),
+          eventoId: celula?.eventoId ?? null,
+          intrajornada: celula?.intrajornada ?? false,
+          postoId: linha.postoId,
+          funcaoId: linha.funcaoId,
+          turma: linha.turma,
+          cicloDias: vigencia?.escala?.diasCiclo ?? null,
+          cicloFolgas: vigencia?.escala ? vigencia.escala.folgas.length : null,
+          // A jornada do proprio dia (a sexta mais curta); na folga, a do padrao.
+          jornadaMinutos: vigencia?.escala
+            ? duracaoEmMinutos(
+                (jornada ?? vigencia.escala).entrada,
+                (jornada ?? vigencia.escala).saida,
+              )
+            : null,
+        };
+      });
 
     const pessoa = pessoas.get(linha.funcionarioId);
 

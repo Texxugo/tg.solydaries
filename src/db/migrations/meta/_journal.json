@@ -330,6 +330,13 @@
       "when": 1797294944693,
       "tag": "0046_consulta_por_usuario",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797424357876,
+      "tag": "0047_vigencia_escala_periodo_sem_efetivo",
+      "breakpoints": true
     }
   ]
 }

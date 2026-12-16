@@ -160,12 +160,8 @@ export type ValoresDaVigencia = {
   turma: FuncaoTurma;
   /** `YYYY-MM-DD`; vazio e "desde sempre". */
   vigenciaInicio: string;
-  /** "2", "7", "14". */
-  diasCiclo: string;
-  /** "2", "6 7", "7 13". */
-  folgas: string;
-  entrada: string;
-  saida: string;
+  /** O id da escala cadastrada que a turma segue. */
+  escalaId: string;
   /** `YYYY-MM-DD`; vazio ancora no inicio da vigencia. */
   inicioCiclo: string;
 };

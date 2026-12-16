@@ -18,7 +18,6 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { diaDaSemana, formatarData } from "@/features/competencias/periodo";
-import { duracaoEmMinutos } from "@/features/escalas/jornada";
 import { classesDaCor } from "@/features/eventos/cores";
 import { nomeParaExibir } from "@/lib/nome";
 import { cn } from "@/lib/utils";
@@ -904,8 +903,13 @@ function Relogio({
   aoSinalizar: (sinalizado: boolean) => void;
   aoAnotar: (observacao: string) => void;
 }) {
+  const tom = tomDoRelogio(relogio, previsto);
+
   return (
-    <section aria-labelledby="dia-relogio" className="bg-muted/40 space-y-1 rounded-md px-3 py-2">
+    <section
+      aria-labelledby="dia-relogio"
+      className={cn("space-y-1 rounded-md px-3 py-2", CLASSE_DO_TOM[tom])}
+    >
       <div className="flex items-center justify-between gap-2">
         <h3 id="dia-relogio" className="text-muted-foreground text-xs font-medium">
           Relógio de ponto
@@ -929,6 +933,48 @@ function Relogio({
     </section>
   );
 }
+
+/**
+ * Como as marcacoes do dia se comparam com as que o previsto espera:
+ *
+ * - `ok`: tantas batidas quantas a escala pede (4 com intervalo, 2 sem);
+ * - `ausente`: dia de trabalho e nenhuma batida;
+ * - `inconsistente`: batidas, mas em numero diferente do esperado (2 de 4) —
+ *   ou batidas num dia de folga;
+ * - `neutro`: nada a comparar (sem carga, fora da janela, freelancer, dia sem
+ *   previsto, folga sem batida).
+ *
+ * Conta so a quantidade, como a apuracao do ponto faz antes de somar horas: e o
+ * numero de marcacoes que denuncia a batida faltando.
+ */
+type TomDoRelogio = "ok" | "ausente" | "inconsistente" | "neutro";
+
+function tomDoRelogio(relogio: RelogioDoDia, previsto: PrevistoDoDia | null): TomDoRelogio {
+  if (relogio.situacao !== "apurado" || !previsto) {
+    return "neutro";
+  }
+
+  const batidas = relogio.batidas.length;
+  const esperadas = previsto.natureza === "trabalho" ? previsto.marcacoes : 0;
+
+  if (esperadas === 0) {
+    return batidas === 0 ? "neutro" : "inconsistente";
+  }
+
+  if (batidas === 0) {
+    return "ausente";
+  }
+
+  return batidas === esperadas ? "ok" : "inconsistente";
+}
+
+/** O fundo de cada tom: os tokens de situacao, bem claros, com o texto ao lado. */
+const CLASSE_DO_TOM: Record<TomDoRelogio, string> = {
+  ok: "bg-ok/10",
+  ausente: "bg-destructive/10",
+  inconsistente: "bg-aviso/15",
+  neutro: "bg-muted/40",
+};
 
 /**
  * O "!" do dia: sinaliza para a tela "Dias sinalizados", ao lado das
@@ -1060,14 +1106,27 @@ function ConteudoDoRelogio({
     case "apurado": {
       const { batidas } = relogio;
 
+      const esperadas = previsto?.natureza === "trabalho" ? previsto.marcacoes : 0;
+
       if (batidas.length === 0) {
-        return <p className="text-sm">Nenhuma batida neste dia.</p>;
+        return (
+          <p className={cn("text-sm", esperadas > 0 && "text-destructive")}>
+            {esperadas > 0
+              ? `Nenhuma batida neste dia — eram esperadas ${esperadas}.`
+              : "Nenhuma batida neste dia."}
+          </p>
+        );
       }
 
       const trabalhado = minutosTrabalhados(batidas);
-      const previstoMinutos =
-        previsto?.entrada && previsto.saida
-          ? duracaoEmMinutos(previsto.entrada, previsto.saida)
+      // A jornada liquida da escala (o intervalo ja descontado, a sexta de 8h
+      // como 8h), e nao a distancia entre entrada e saida.
+      const previstoMinutos = previsto?.minutos ?? null;
+      const foraDoEsperado =
+        previsto !== null && batidas.length !== esperadas
+          ? esperadas > 0
+            ? `${batidas.length} de ${esperadas} marcações esperadas.`
+            : "Batidas num dia de folga."
           : null;
 
       return (
@@ -1084,6 +1143,9 @@ function ConteudoDoRelogio({
               </Fragment>
             ))}
           </p>
+          {foraDoEsperado ? (
+            <p className="text-aviso text-sm font-medium">{foraDoEsperado}</p>
+          ) : null}
           <p className="text-muted-foreground text-sm">
             {trabalhado === null
               ? "Marcação ímpar: as batidas não fecham pares, e as horas não se somam."

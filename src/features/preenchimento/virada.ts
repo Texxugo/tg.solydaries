@@ -27,7 +27,12 @@ type Transacao = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * branco.
  *
  * Fica para tras quem nao tem mais onde estar: funcionario ou freelancer
- * desativado, funcao desativada, posto desativado. A competencia encerrada
+ * desativado, funcao desativada, posto desativado — e a linha **encerrada**
+ * (com `fim`): a vaga que alguem assumiu, a pessoa que saiu do posto. O fim e
+ * sempre dentro da competencia que se encerra, entao a linha nao tem dia nenhum
+ * na seguinte. A vaga **aberta** segue, como qualquer linha: o posto continua
+ * descoberto ate alguem entrar. O `inicio` nao segue — na competencia nova a
+ * linha vale desde o primeiro dia. A competencia encerrada
  * continua com essas linhas — so a nova nao as recebe.
  *
  * Roda dentro da transacao de `abrirCompetencia()`: virada sem a grade, ou
@@ -52,6 +57,7 @@ export async function levarGradeAdiante(
     where l.competencia_id = ${anterior.id}
       and (l.funcionario_id is null or fu.ativo)
       and (l.freelancer_id is null or fr.ativo)
+      and l.fim is null
   `);
 
   // A ordem da escala segue sem pular. A vigencia "desde sempre" sem ancora

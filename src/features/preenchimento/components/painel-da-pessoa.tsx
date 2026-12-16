@@ -21,7 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { FuncaoTurma } from "@/db/schema";
 import type { EventoDaGrade } from "@/features/eventos/types";
 import { definirPessoasDaFuncao, removerLinha } from "@/features/preenchimento/actions";
-import { TURMAS, vigenciaDoDia } from "@/features/preenchimento/previsto";
+import { dentroDoPeriodo, TURMAS, vigenciaDoDia } from "@/features/preenchimento/previsto";
 import {
   estadoInicialLinha,
   type GrupoDaGrade,
@@ -39,6 +39,10 @@ type Escolha = {
   horaEntrada: string;
   horaSaida: string;
   observacao: string;
+  /** `YYYY-MM-DD`; vazio = desde o primeiro dia da competencia. */
+  inicio: string;
+  /** `YYYY-MM-DD`; vazio = ate o ultimo dia. */
+  fim: string;
 };
 
 function escolhaGravada(linha: LinhaDaGrade): Escolha {
@@ -48,6 +52,8 @@ function escolhaGravada(linha: LinhaDaGrade): Escolha {
     horaEntrada: linha.horario?.entrada ?? "",
     horaSaida: linha.horario?.saida ?? "",
     observacao: linha.observacao ?? "",
+    inicio: linha.periodo.inicio ?? "",
+    fim: linha.periodo.fim ?? "",
   };
 }
 
@@ -59,6 +65,8 @@ function assinatura(escolha: Escolha) {
     escolha.eventoTrabalhoId ? escolha.horaEntrada : "",
     escolha.eventoTrabalhoId ? escolha.horaSaida : "",
     escolha.observacao.trim(),
+    escolha.inicio,
+    escolha.fim,
   ]);
 }
 
@@ -167,6 +175,11 @@ function Conteudo({
       return;
     }
 
+    // O fim antes do inicio seria recusado; espera a outra ponta ser corrigida.
+    if (proxima.inicio && proxima.fim && proxima.inicio > proxima.fim) {
+      return;
+    }
+
     if (assinatura(proxima) === assinatura(gravada.current)) {
       return;
     }
@@ -179,6 +192,8 @@ function Conteudo({
     dados.set("horaEntrada", horario.entrada);
     dados.set("horaSaida", horario.saida);
     dados.set("observacao", proxima.observacao.trim());
+    dados.set("inicio", proxima.inicio);
+    dados.set("fim", proxima.fim);
     startTransition(() => gravar(dados));
   }
 
@@ -197,7 +212,7 @@ function Conteudo({
   );
 
   // O resumo do mes ate hoje: o previsto de trabalho e o que o realizado ja diz.
-  const ateHoje = dias.filter((data) => data <= hoje);
+  const ateHoje = dias.filter((data) => data <= hoje && dentroDoPeriodo(data, linha.periodo));
   const previstosDeTrabalho = ateHoje.filter(
     (data) => linha.previsto[data]?.natureza === "trabalho",
   ).length;
@@ -215,7 +230,12 @@ function Conteudo({
       <SheetHeader className="border-b">
         <SheetTitle>{nomeParaExibir(linha.nome)}</SheetTitle>
         <SheetDescription>
-          {[linha.identificacao, linha.freelancer ? "Freelancer" : null, grupo.funcaoNome]
+          {[
+            linha.identificacao,
+            linha.freelancer ? "Freelancer" : null,
+            linha.semEfetivo ? "Vaga sem efetivo" : null,
+            grupo.funcaoNome,
+          ]
             .filter(Boolean)
             .join(" · ")}
         </SheetDescription>
@@ -263,8 +283,8 @@ function Conteudo({
               // Sigla propria sem horario ainda: sugere o turno do outro lado do
               // relogio (o 18:00-06:00 de uma portaria 06:00-18:00).
               const sugestao =
-                eventoTrabalhoId && !escolha.horaEntrada && !escolha.horaSaida && vigente
-                  ? { horaEntrada: vigente.saida, horaSaida: vigente.entrada }
+                eventoTrabalhoId && !escolha.horaEntrada && !escolha.horaSaida && vigente?.escala
+                  ? { horaEntrada: vigente.escala.saida, horaSaida: vigente.escala.entrada }
                   : {};
               mudar({ eventoTrabalhoId, ...sugestao });
             }}
@@ -314,9 +334,10 @@ function Conteudo({
                 />
               </div>
             </div>
-          ) : vigente ? (
+          ) : vigente?.escala ? (
             <p className="text-muted-foreground text-xs">
-              {vigente.entrada}–{vigente.saida}, o horário da função.
+              {vigente.escala.entrada}–{vigente.escala.saida}, o horário da escala{" "}
+              {vigente.escala.nome}.
             </p>
           ) : null}
         </div>
@@ -332,6 +353,48 @@ function Conteudo({
             onBlur={() => mudar({})}
             placeholder="Férias de 01/10 a 30/10..."
           />
+        </div>
+
+        {/* O periodo da linha: quem chegou no meio do mes, a vaga que alguem
+            assumiu. Fora dele os dias ficam hachurados na grade, sem previsto e
+            sem clique. */}
+        <div className="space-y-1.5">
+          <span className="text-sm font-medium">Período na escala</span>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="pessoa-inicio" className="text-muted-foreground text-xs">
+                Desde
+              </Label>
+              <Input
+                id="pessoa-inicio"
+                type="date"
+                min={dias[0]}
+                max={escolha.fim || dias[dias.length - 1]}
+                value={escolha.inicio}
+                disabled={gravando}
+                onChange={(evento) => mudar({ inicio: evento.target.value })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pessoa-fim" className="text-muted-foreground text-xs">
+                Até
+              </Label>
+              <Input
+                id="pessoa-fim"
+                type="date"
+                min={escolha.inicio || dias[0]}
+                max={dias[dias.length - 1]}
+                value={escolha.fim}
+                disabled={gravando}
+                onChange={(evento) => mudar({ fim: evento.target.value })}
+              />
+            </div>
+          </div>
+          <p className="text-muted-foreground text-xs">
+            {escolha.inicio || escolha.fim
+              ? "Fora do período os dias ficam hachurados, sem previsto."
+              : "Em branco: a competência inteira. Preencha o “Até” para encerrar."}
+          </p>
         </div>
 
         <dl className="bg-muted/40 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-md px-3 py-2 text-sm">
@@ -357,7 +420,7 @@ function Conteudo({
           onClick={() => setConfirmando(true)}
         >
           <Trash2 aria-hidden />
-          Retirar do posto…
+          {linha.semEfetivo ? "Retirar a vaga…" : "Retirar do posto…"}
         </Button>
       </SheetFooter>
 

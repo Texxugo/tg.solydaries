@@ -24,7 +24,7 @@ import { competenciaEmVigor } from "@/features/competencias/queries";
 import type { CompetenciaResumo } from "@/features/competencias/types";
 import { OCORRENCIAS_POR_CONSOLIDADO } from "@/features/ponto/contato";
 import { obterGrade } from "@/features/preenchimento/queries";
-import type { GradeDoPosto, LinhaDaGrade } from "@/features/preenchimento/types";
+import { NOME_DA_VAGA, type GradeDoPosto, type LinhaDaGrade } from "@/features/preenchimento/types";
 
 import { modeloDosDiasSinalizados, type ItemDoEnvio } from "./mensagem";
 import type {
@@ -40,7 +40,8 @@ const quemResolveu = alias(usuarios, "quem_resolveu");
 const responsavelDoPosto = alias(funcionarios, "responsavel_do_posto");
 const responsavelDoEnvio = alias(funcionarios, "responsavel_do_envio");
 
-const nomeDaPessoa = sql<string>`coalesce(${funcionarios.nome}, ${freelancers.nome})`;
+// A vaga sem efetivo nao tem pessoa: o dia sinalizado e do posto descoberto.
+const nomeDaPessoa = sql<string>`coalesce(${funcionarios.nome}, ${freelancers.nome}, ${NOME_DA_VAGA})`;
 const codigoDaPessoa = sql<
   string | null
 >`coalesce(${funcionarios.matricula}, ${freelancers.codigo})`;

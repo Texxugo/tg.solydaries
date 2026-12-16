@@ -1261,7 +1261,11 @@ confirmarRelatorio()  salvarLancamento()  confirmarRascunho()     importarMarcac
 **Nao ha POST que grave previsto.** Ele sai de duas coisas, ambas cadastro:
 
 - a **vigencia** de `funcao_ciclos` que vale naquele dia, na turma que a linha
-  segue — `vigenciaDoDia()` escolhe a ultima que ja tinha comecado. Dia anterior
+  segue — `vigenciaDoDia()` escolhe a ultima que ja tinha comecado —, e a
+  **escala** para a qual ela aponta: ciclo, folgas e a jornada do dia
+  (`jornadaDoContrato()`, com o dia ajustado da escala). O previsto do dia leva
+  a jornada liquida (`minutos`, sem a intrajornada) e as marcacoes esperadas,
+  que o painel do dia usa para colorir o relogio. Dia anterior
   a primeira vigencia fica **sem** previsto, e nao herda a seguinte: uma escala
   que passa a valer em 28/08 nao diz nada sobre o dia 21;
 - a **ancora**, resolvida por `ancoraDaVigencia()` em tres passos: o
@@ -2109,17 +2113,28 @@ o historico das mensagens ja enviadas guarda o proprio destino.
 
 ### `funcao_ciclos`
 
-| Coluna            | Tipo           | Notas                                           |
-| ----------------- | -------------- | ----------------------------------------------- |
-| `id`              | `uuid`         | PK, `gen_random_uuid()`                         |
-| `funcao_id`       | `uuid`         | FK -> `funcoes_posto.id`, `on delete cascade`   |
-| `turma`           | `funcao_turma` | `escala` \| `contraescala`; default `escala`    |
-| `vigencia_inicio` | `date`         | anulavel: `null` = desde sempre                 |
-| `dias_ciclo`      | `smallint`     | tamanho do ciclo em dias                        |
-| `folgas`          | `smallint[]`   | posicoes de folga dentro do ciclo, default `{}` |
-| `entrada`         | `time`         | sem fuso                                        |
-| `saida`           | `time`         |                                                 |
-| `inicio_ciclo`    | `date`         | a ancora: onde cai a posicao 1; anulavel        |
+| Coluna            | Tipo           | Notas                                         |
+| ----------------- | -------------- | --------------------------------------------- |
+| `id`              | `uuid`         | PK, `gen_random_uuid()`                       |
+| `funcao_id`       | `uuid`         | FK -> `funcoes_posto.id`, `on delete cascade` |
+| `turma`           | `funcao_turma` | `escala` \| `contraescala`; default `escala`  |
+| `vigencia_inicio` | `date`         | anulavel: `null` = desde sempre               |
+| `escala_id`       | `uuid`         | FK -> `escalas.id`, `restrict`; anulavel      |
+| `dias_ciclo`      | `smallint`     | legado, so leitura; anulavel                  |
+| `folgas`          | `smallint[]`   | legado, so leitura, default `{}`              |
+| `entrada`         | `time`         | legado, so leitura; anulavel                  |
+| `saida`           | `time`         | legado, so leitura; anulavel                  |
+| `inicio_ciclo`    | `date`         | a ancora: onde cai a posicao 1; anulavel      |
+
+**A vigencia aponta para uma escala cadastrada** (`escala_id`, migration 0047).
+Ciclo, folgas, horario, intrajornada, marcacoes esperadas e os dias ajustados
+saem de `escalas`, `escala_folgas` e `escala_excecoes` — `vigenciasDasFuncoes()`
+(em `postos/vigencias.ts`) le as vigencias com a escala inteira de uma vez. O
+ciclo proprio da funcao nao tinha onde dizer o dia mais curto (a sexta de 8h da
+zeladoria), e o previsto acusava horas a menos toda semana. `escala_id` nulo e a
+vigencia que existia antes da 0047: ela **nao gera previsto**, e as colunas
+antigas ficam so para a tela mostrar "Antes: 12×36 · 06:00–18:00" enquanto
+alguem escolhe a escala. Salvar a vigencia grava a escala e zera as antigas.
 
 **A vigencia e aberta**: cada linha vale ate a proxima da mesma turma comecar.
 Guardar tambem a data final criaria duas datas a manter em dia a cada troca, e
@@ -2128,8 +2143,8 @@ a proxima comecar em 28/08, e nao informacao. `funcao_ciclos_vigencia_unica`
 impede duas vigencias da mesma turma no mesmo dia; `funcao_ciclos_inicial_unica`
 (parcial, `where vigencia_inicio is null`) impede duas "desde sempre".
 
-**Escala e contraescala sao duas escalas completas**, e nao a mesma com a ancora
-deslocada: cada uma tem ciclo, folgas, horario e vigencias proprios. Sao duas e
+**Escala e contraescala sao duas turmas completas**, e nao a mesma com a ancora
+deslocada: cada uma tem vigencias proprias, cada vigencia com a sua escala. Sao duas e
 nao N porque e assim que a operacao fala, e porque um posto com tres padroes
 simultaneos seria outra funcao.
 
@@ -2137,13 +2152,7 @@ simultaneos seria outra funcao.
 inicio da vigencia. Vale a pena dize-la quando a troca acontece no meio da
 semana — um 5x2 que passa a valer numa quarta continua ancorando na segunda.
 
-`funcao_ciclos_folgas_no_ciclo` garante que sobre ao menos um dia de trabalho:
-um ciclo so de folgas geraria um mes inteiro de folga.
-
-As folgas sao **posicoes** do ciclo, e nao dias da semana, pelo mesmo motivo de
-`escala_folgas`: ha escala em que a folga anda (o 6x1 alternado e um ciclo de 14
-com folga no 7 e no 13). Sao um `smallint[]` em vez de tabela filha porque nunca
-sao lidas nem escritas sem a vigencia, que ja e um `<form>` so.
+`funcao_ciclos_folgas_no_ciclo` continua valendo para as colunas antigas.
 
 `cascade` no `funcao_id` (e nao `restrict` como as outras FKs do modulo) porque
 a vigencia nao explica nada sem a funcao: seria o contrato de um turno que nao
@@ -2213,10 +2222,24 @@ freelancer seja reencontravel no mes seguinte: como texto, "Joao" de agosto e
 | `evento_trabalho_id` | `uuid`         | FK -> `eventos.id`, `restrict`; anulavel = herda a sigla da funcao |
 | `observacao`         | `text`         | "Troca de escala", "Ferias de 01/09 a 30/09"                       |
 | `ordem`              | `smallint`     | posicao dentro do bloco                                            |
+| `inicio`             | `date`         | anulavel: `null` = desde o primeiro dia da competencia             |
+| `fim`                | `date`         | anulavel: `null` = ate o fim da competencia                        |
 
-`check preenchimento_linhas_uma_pessoa`: `(funcionario_id is null) <> (freelancer_id is null)`.
-Um dono, e um so — linha sem ninguem nao e escala de pessoa nenhuma; com os dois
-nao responde de quem e o dia. Sao duas colunas em vez de uma coluna polimorfica
+`check preenchimento_linhas_uma_pessoa`: `funcionario_id is null or freelancer_id is null`.
+No maximo um dono — com os dois nao responde de quem e o dia. **Nenhum dono e a
+vaga sem efetivo** (migration 0047): a linha da funcao que ninguem cobre, com
+turma, sigla e previsto como qualquer outra, e o realizado editavel. Ela
+substitui o funcionario fantasma chamado "Sem efetivo"; a 0047 converteu em vaga
+as linhas desses cadastros (nome casando `^\s*sem[\s_-]*efetivo`) e os
+desativou.
+
+`check preenchimento_linhas_periodo_valido`: `inicio <= fim` quando os dois
+existem. O **periodo** diz quando a linha esta na escala: fora dele nao ha
+previsto, realizado, batida nem contagem (`dentroDoPeriodo()`, em
+`previsto.ts`), e a action recusa dia gravado fora dele. Quem entra ocupando uma
+vaga (`entrarNaFuncao()`) encerra a vaga na vespera e ganha linha nova a partir
+da data — ou, entrando no inicio da vaga, assume a propria linha, com as
+celulas. A virada nao leva linha com `fim`, e nao copia o `inicio`. Sao duas colunas em vez de uma coluna polimorfica
 com campo "tipo" porque as duas tem integridade referencial de verdade.
 
 Os dois indices unicos sao **parciais** (`where funcionario_id is not null`, e o

@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { ChipSituacao } from "@/components/chip-situacao";
 import { Button } from "@/components/ui/button";
+import type { EscalaParaAtribuicao } from "@/features/escalas/types";
 import type { EventoDaGrade } from "@/features/eventos/types";
 import type { FuncaoResumo, PeriodoDaPrevia, PostoResumo } from "@/features/postos/types";
 import { rotuloDasVigencias } from "@/features/preenchimento/previsto";
@@ -22,10 +23,12 @@ import { PainelDaFuncao } from "./painel-da-funcao";
 export function FuncoesDoPosto({
   posto,
   eventosDeTrabalho,
+  escalas,
   periodo,
 }: {
   posto: PostoResumo;
   eventosDeTrabalho: readonly EventoDaGrade[];
+  escalas: readonly EscalaParaAtribuicao[];
   periodo: PeriodoDaPrevia;
 }) {
   // O alvo fica quando o painel fecha: trocar a `key` no fechamento cortaria a
@@ -78,6 +81,7 @@ export function FuncoesDoPosto({
         rotuloDoPosto={`${posto.codigo} · ${posto.nome}`}
         funcao={painel.alvo === "nova" ? null : funcao}
         eventosDeTrabalho={eventosDeTrabalho}
+        escalas={escalas}
         periodo={periodo}
         aoCriar={(funcaoId) => setPainel({ alvo: funcaoId, aberto: true, recem: true })}
         recemCriada={painel.recem}
@@ -97,6 +101,9 @@ function CartaoDaFuncao({
 }) {
   const escala = funcao.vigencias.filter((vigencia) => vigencia.turma === "escala");
   const contraescala = funcao.vigencias.filter((vigencia) => vigencia.turma === "contraescala");
+  // Vigencia sem escala escolhida (a de antes das escalas cadastradas) nao
+  // preve nada: e cadastro faltando, e o cartao diz isso antes da faixa.
+  const semEscala = [...escala, ...contraescala].filter((vigencia) => !vigencia.escala);
 
   return (
     <button
@@ -121,6 +128,15 @@ function CartaoDaFuncao({
         <span className="text-muted-foreground ml-auto text-xs">Editar</span>
       </span>
 
+      {escala.length > 0 && semEscala.length > 0 ? (
+        <span className="text-aviso flex items-center gap-1.5">
+          <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+          {semEscala.length === 1
+            ? "Uma vigência sem escala escolhida"
+            : `${semEscala.length} vigências sem escala escolhida`}{" "}
+          — esses dias saem sem previsto
+        </span>
+      ) : null}
       {escala.length === 0 ? (
         <span className="text-aviso flex items-center gap-1.5">
           <TriangleAlert className="size-3.5 shrink-0" aria-hidden />

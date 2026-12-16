@@ -192,3 +192,17 @@
     color: var(--popover-foreground);
   }
 }
+
+/*
+  O dia fora do periodo da linha na grade (antes de a pessoa entrar, depois de
+  a vaga ser encerrada): hachurado em token, para acompanhar o tema e dizer "nao
+  e desta linha" sem precisar de texto em cada celula.
+*/
+@utility fora-do-periodo {
+  background-color: color-mix(in oklab, var(--muted) 50%, transparent);
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--border) 90%, transparent) 0 1px,
+    transparent 1px 6px
+  );
+}

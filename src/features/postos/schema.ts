@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { funcaoTurmaEnum } from "@/db/schema";
 import { ehDataValida } from "@/features/competencias/periodo";
-import { lerFolgas } from "@/features/preenchimento/previsto";
 
 /**
  * As turmas como tupla, que e o que o `z.enum` exige. Deriva do enum do banco
@@ -79,12 +78,6 @@ export const definirAtivoPostoSchema = z.object({
   ativo: z.enum(["true", "false"]).transform((valor) => valor === "true"),
 });
 
-/** `HH:MM` do `input[type=time]`. */
-const horaSchema = z
-  .string()
-  .trim()
-  .regex(/^\d{2}:\d{2}$/, "Informe o horário");
-
 /** `YYYY-MM-DD` opcional: vazio e ausencia, e nao erro. */
 const dataOpcionalSchema = z
   .string()
@@ -108,54 +101,22 @@ export const camposDaFuncaoSchema = z.object({
 });
 
 /**
- * Uma vigencia do ciclo: o que o contrato exige, a partir de quando, para qual
- * turma.
+ * Uma vigencia do contrato: qual escala cadastrada a turma segue, a partir de
+ * quando.
  *
- * Tudo obrigatorio menos as duas datas. `vigencia_inicio` vazio e a
- * configuracao **inicial** — a que vale antes de qualquer troca —, e so pode
+ * A escala e obrigatoria: ciclo, folgas, horario, intervalo, marcacoes e os
+ * dias ajustados (a sexta de 8 horas) moram nela, no modulo de Escalas, e nao
+ * sao redigitados aqui. As duas datas sao opcionais: `vigencia_inicio` vazio e
+ * a configuracao **inicial** — a que vale antes de qualquer troca —, e so pode
  * haver uma por turma (o banco garante, com indice parcial). `inicio_ciclo`
- * vazio ancora a posicao 1 no comeco da vigencia.
- *
- * As folgas ficam como **texto** aqui e viram numeros na action, por
- * `lerFolgas()`: elas so podem ser conferidas contra o tamanho do ciclo, que so
- * e conhecido depois do parse. Validar aqui e converter la usa a mesma funcao,
- * entao as duas nunca discordam.
+ * vazio ancora o dia 1 do ciclo no comeco da vigencia.
  */
-export const camposDaVigenciaSchema = z
-  .object({
-    turma: z.enum(IDS_TURMA, { error: "Turma inválida" }),
-    vigenciaInicio: dataOpcionalSchema,
-    diasCiclo: z
-      .string()
-      .trim()
-      .regex(/^\d{1,2}$/, "Informe de quantos em quantos dias o ciclo se repete")
-      .transform(Number),
-    folgas: z.string().trim().max(80, "Folgas demais para um ciclo"),
-    entrada: horaSchema,
-    saida: horaSchema,
-    inicioCiclo: dataOpcionalSchema,
-  })
-  .superRefine((dados, ctx) => {
-    if (dados.diasCiclo < 1 || dados.diasCiclo > 62) {
-      ctx.addIssue({ code: "custom", path: ["diasCiclo"], message: "O ciclo vai de 1 a 62 dias" });
-    }
-
-    if (dados.entrada === dados.saida) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["entrada"],
-        message: "Entrada e saída iguais: seriam 24h ou nenhuma",
-      });
-    }
-
-    if (lerFolgas(dados.folgas, dados.diasCiclo) === null) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["folgas"],
-        message: `Use as posições do ciclo, de 1 a ${dados.diasCiclo}, e deixe ao menos um dia de trabalho`,
-      });
-    }
-  });
+export const camposDaVigenciaSchema = z.object({
+  turma: z.enum(IDS_TURMA, { error: "Turma inválida" }),
+  vigenciaInicio: dataOpcionalSchema,
+  escalaId: z.uuid("Escolha a escala"),
+  inicioCiclo: dataOpcionalSchema,
+});
 
 /** O dono da vigencia. `vigenciaId` vazio significa "e uma nova". */
 export const donoDaVigenciaSchema = z.object({

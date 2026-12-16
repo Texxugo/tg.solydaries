@@ -248,7 +248,9 @@ Regras:
   linhas da grade — pessoa, funcao, turma, sigla e ordem — para a competencia
   nova; nenhuma celula de `preenchimento_dias` vai junto, e a observacao da
   linha tambem nao (e do mes). Fica para tras quem foi desativado (pessoa,
-  funcao ou posto). A competencia encerrada nao perde nada.
+  funcao ou posto) e a linha **encerrada** (`fim` preenchido): ela saiu da
+  escala naquele periodo. O `inicio` nao vai junto — na competencia nova a
+  linha vale desde o primeiro dia. A competencia encerrada nao perde nada.
 - **A ordem da escala nao reinicia na virada.** A vigencia "desde sempre" sem
   ancora ancora no primeiro dia da competencia em vigor, entao recomecaria o
   ciclo a cada periodo (o 12x36 que fechou o mes trabalhando trabalharia de
@@ -1003,11 +1005,12 @@ Regras:
 | Arquivo                       | Papel                                                            |
 | ----------------------------- | ---------------------------------------------------------------- |
 | `postos/queries.ts`           | `listarPostos`, `obterPosto`, `listarBlocos`                     |
+| `postos/vigencias.ts`         | `vigenciasDasFuncoes`: vigencias com a escala completa de cada   |
 | `postos/actions.ts`           | `criar/atualizarPosto`, `definirAtivoPosto`, funcoes e vigencias |
 | `components/ficha-posto`      | a ficha (funcoes, grupo, bloco lateral) e o cadastro novo        |
 | `components/funcoes-do-posto` | os cartoes das funcoes, com a faixa da competencia               |
 | `components/painel-da-funcao` | o painel lateral: dados da funcao e as vigencias das duas turmas |
-| `escalas/.../editor-do-ciclo` | modelos e quadradinhos do ciclo, das escalas e das vigencias     |
+| `escalas/.../editor-do-ciclo` | modelos e quadradinhos do ciclo das escalas                      |
 | `src/db/schema/postos.ts`     | `postos` + `funcoes_posto` + `funcao_ciclos` (vigencias)         |
 | `eventos/cores.ts`            | cor e natureza de cada evento (modulo puro)                      |
 | `eventos/queries.ts`          | `listarEventos`, `listarEventosAtivos`                           |
@@ -1030,11 +1033,22 @@ Regras:
   funcionarios — "F" nao muda de significado ao virar o periodo. A unica coisa
   datada em `postos/queries.ts` e a contagem de pessoas do bloco, que conta
   linhas de `preenchimento_linhas`.
-- **O ciclo da funcao e o contrato do posto, e nao uma escala cadastrada.**
-  `funcao_ciclos` guarda `dias_ciclo`, `folgas` (posicoes) e `entrada`/`saida` —
-  sem nenhum vinculo com o modulo de Escalas. Se a Portaria Remota e 4x2 por
-  contrato, o previsto dela e 4x2 seja quem for que a cubra neste mes: a pessoa
-  alocada muda, a exigencia do posto nao.
+- **A vigencia aponta para uma escala cadastrada** (`funcao_ciclos.escala_id`),
+  e nao descreve um ciclo proprio (supera 09-09). Ciclo, folgas, horario,
+  intrajornada, marcacoes e os dias ajustados (a sexta de 8h da zeladoria que faz
+  9h de segunda a quinta) saem da escala: um formulario so de ciclo e horario na
+  funcao nao tinha onde dizer o dia mais curto, e o previsto acusava "8h
+  trabalhadas, esperado 10" toda sexta. O contrato continua sendo **do posto**:
+  a escala e escolhida na vigencia, e nao herdada de quem cobre a funcao.
+- **As colunas antigas (`dias_ciclo`, `folgas`, `entrada`, `saida`) ficaram so
+  para leitura.** A migration 0047 deixou as vigencias que ja existiam sem
+  escala: elas mostram "Antes: 12×36 · 06:00–18:00 — escolha a escala" em ambar
+  e **nao geram previsto** ate alguem escolher. Converter sozinho exigiria
+  adivinhar a escala certa entre as cadastradas; salvar a vigencia grava a
+  escala e zera as colunas antigas.
+- **Escala desativada continua valendo na vigencia que ja a usa**, e o editor a
+  acrescenta a lista por isso; vigencia nova so escolhe escala ativa. Mesma
+  folga da edicao de extras.
 - **O contrato e uma lista de vigencias, e nao um estado.** Escala muda no meio
   da competencia ("12x36 ate 27/08, 4x2 a partir de 28/08"), e uma configuracao
   unica na funcao obrigaria a reescrever o passado para descrever o futuro. Cada
@@ -1042,19 +1056,15 @@ Regras:
   final criaria duas datas a manter em dia a cada troca, e com elas a chance de
   buraco e de sobreposicao. `vigencia_inicio` nulo e "desde sempre", e so pode
   haver um por turma (indice parcial).
-- **Escala e contraescala sao duas escalas completas**, e nao a mesma com a
-  ancora deslocada: cada uma tem ciclo, folgas, horario e vigencias proprios. Sao
+- **Escala e contraescala sao duas turmas completas**, e nao a mesma com a
+  ancora deslocada: cada uma tem vigencias proprias, cada vigencia com a sua
+  escala e a sua ancora. Sao
   duas e nao N porque e assim que a operacao fala, e porque um posto com tres
   padroes simultaneos seria outra funcao.
 - **A ancora (`inicio_ciclo` da vigencia) diz onde cai a posicao 1.** Sem ela, a
   posicao 1 cai no inicio da vigencia. Vale a pena dize-la quando a troca
   acontece no meio da semana — um 5x2 que passa a valer numa quarta continua
   ancorando na segunda.
-- **Folgas sao posicoes do ciclo, e nao dias da semana** — mesma razao (e mesmo
-  formato) de `escala_folgas`: ha escala em que a folga anda, e nenhum par
-  "N trabalhados x M de folga" descreve um 6x1 alternado. Sao um `smallint[]`
-  em vez de tabela filha porque nunca sao lidas nem escritas sem a vigencia, que
-  ja e um `<form>` so.
 - **Evento e tabela, e nao enum no codigo**, ao contrario de `area_portal`: quem
   inventa sigla e a operacao (a planilha ja traz TP, TI, TT, TE, MEIO), e enum
   pediria migration a cada sigla nova. Ja a `natureza` **e** enum, porque ela
@@ -1098,23 +1108,25 @@ Regras:
   chegaria ausente, desativando o posto a cada correcao de nome. O cadastro novo
   tem so os dados, e salvar leva para a ficha.
 - **A funcao e um cartao, e o cartao e o clique.** Ele mostra nome e sigla, o
-  contrato em uma linha (`Escala 12x36 · 06:00-18:00 → 4x2 · 06:00-18:00 desde
-28/08`) e a **faixa da competencia**: uma barrinha por dia, cheia no trabalho
+  contrato em uma linha (`Escala 12x36 noturno → 5x2 comercial desde 28/08`) e
+  a **faixa da competencia**: uma barrinha por dia, cheia no trabalho
   e so o contorno na folga, com vao antes de cada segunda e traco ambar na troca
   de vigencia. A conta e a da grade (`diasDaTurma()`), entao a faixa e o que a
   faixa P vai mostrar. Funcao sem vigencia nao tem faixa: so "Sem escala
-  definida", em ambar.
+  definida", em ambar; vigencia sem escala escolhida avisa que aqueles dias
+  saem sem previsto.
 - **Editar abre o painel lateral da funcao**: nome, sigla e observacao num
   `<form>`, e embaixo as vigencias de escala e contraescala, cada uma com o
   proprio envio — formularios irmaos, e nao aninhados; o rodape alcanca o da
   funcao pelo atributo `form`. Funcao nova so tem os dados, e o painel segue
   nela assim que `criarFuncao()` devolve o id, com a escala ja aberta.
 - **Vigencia e linha, e o clique a abre para edicao, uma por vez.** O
-  formulario usa o editor de ciclo das escalas (`ModelosDoCiclo` e
-  `QuadradinhosDoCiclo`, em `escalas/components/editor-do-ciclo.tsx`): aqui o
-  quadradinho troca entre trabalho e folga, porque vigencia nao tem dia
-  ajustado. Embaixo, a faixa com o rascunho em azul ao lado da outra turma.
-  Remover pede segundo clique.
+  formulario e a escala (`CampoEscala`, o mesmo combobox da ficha do
+  funcionario), "Vale a partir de" e "Dia 1 do ciclo cai em"; embaixo da escala,
+  o resumo dela em uma linha ("5×2 · 08:00–17:48 · intervalo 1:00 · 1 dia
+  ajustado") e a faixa com o rascunho em azul ao lado da outra turma. Mudar o
+  ciclo ou o horario e editar a escala, em Escalas — e isso muda todas as
+  vigencias que a usam. Remover pede segundo clique.
 - **Uma funcao por `<form>`, e nao um formulario para o posto inteiro.** As
   funcoes sao independentes: corrigir o horario de uma nao deveria reenviar as
   outras. Mesmo raciocinio que separa `atualizarFuncionario()` de
@@ -1155,10 +1167,13 @@ Regras:
   duas colunas na mesma celula, porque "quem trabalha dia 25?" e "quem trabalhou
   dia 25?" sao lidas do mesmo jeito, uma embaixo da outra — que e exatamente
   como a planilha de origem as desenha.
-- **O previsto nao e gravado: ele e derivado, a cada leitura.** Sai do ciclo
-  declarado pela **funcao do posto** (contrato) e do inicio de ciclo da
-  **linha** (qual turma ela segue), pela mesma `ehDiaTrabalhado()` da apuracao
-  do ponto. Nao
+- **O previsto nao e gravado: ele e derivado, a cada leitura.** Sai da escala
+  cadastrada que a vigencia da **funcao do posto** aponta (contrato) e da
+  **turma da linha**, pela mesma `ehDiaTrabalhado()` e `regraDoDia()` da
+  apuracao do ponto: o dia ajustado da escala (a sexta mais curta) e o dia
+  ajustado aqui tambem. O previsto do dia carrega a jornada **liquida** (sem a
+  intrajornada) e quantas marcacoes a escala espera, que sao o "previstas" e o
+  "N de M marcacoes" do painel do dia. Nao
   ha linha de `preenchimento_dias` para ele, action que o escreva nem botao que
   o gere: corrigir o contrato do posto recalcula o mes inteiro na hora. Grava-lo
   criaria a versao velha do fato — o mes montado discordando do que o posto
@@ -1389,6 +1404,12 @@ preenchimento_dias_nao_vazia`): ela seria indistinguivel de dia em branco e
   Marcar so ela mantem a celula (ela entra no `check
 preenchimento_dias_nao_vazia`): "nao teve intervalo" e uma coisa a dizer sobre
   o dia, mesmo sem sigla nenhuma.
+- **O bloco "Relogio de ponto" do painel do dia tem a cor do que as batidas
+  dizem** (`tomDoRelogio()`): verde bem claro com as marcacoes que a escala
+  espera, vermelho quando era dia de trabalho e nao ha batida nenhuma, amarelo
+  quando a contagem nao fecha (2 de 4, numero impar, batida em dia de folga).
+  E a contagem, e nao as horas: e ela que denuncia a batida faltando, como na
+  apuracao. Fora da janela importada o bloco fica neutro.
 - **A grade le o relogio de ponto, mas nunca se preenche so por ele.** Com o
   efetivo confirmado ao lado, quem grava e o preenchimento automatico (secao
   seguinte); o relogio sozinho continua so apontando. Cada dia do
@@ -1429,7 +1450,32 @@ preenchimento_dias_nao_vazia`): "nao teve intervalo" e uma coisa a dizer sobre
 - **A mesma pessoa nao entra duas vezes no mesmo bloco, mas entra em outra
   funcao.** E assim que uma troca de posto no meio do mes e registrada, com um
   bloco encerrando e o outro comecando. Os indices unicos sao **parciais**
-  porque uma das duas colunas de dono e sempre nula, e `null` nao repete.
+  porque uma das duas colunas de dono e sempre nula, e `null` nao repete. A
+  consequencia: a mesma pessoa nao troca de turma **dentro** da funcao no meio
+  do mes com duas linhas — a turma e da linha inteira.
+- **A linha tem periodo** (`preenchimento_linhas.inicio`/`fim`, dentro da
+  competencia; nulos sao "desde o primeiro dia" e "ate o fim"). Fora dele a
+  pessoa nao esta na escala: o dia aparece hachurado (`fora-do-periodo`, em
+  `globals.css`), sem previsto, sem realizado, sem batida e sem clique, e nao
+  conta no total, no "preencher varios dias", no automatico, na fila "a
+  decidir", no andamento da Inicio nem no mes preenchido da lista. E o que
+  encerra quem saiu no dia 10 e comeca quem entrou no dia 5, sem retirar a
+  linha (que levaria as celulas). O painel da pessoa edita as duas datas
+  ("Periodo na escala"), e a action recusa dia gravado fora do periodo.
+- **"Sem efetivo" e uma vaga, e nao um funcionario fantasma.** A linha sem
+  pessoa (`funcionario_id` e `freelancer_id` nulos — o `check` passou a aceitar
+  os dois nulos) e a vaga aberta da funcao: tem turma, sigla e previsto como
+  qualquer linha, aparece como "Sem efetivo" em ambar e italico, e o realizado
+  continua se preenchendo como antes. Abre-se pelo rodape da faixa ("Abrir vaga
+  sem efetivo"). A migration 0047 converteu em vaga as linhas de quem se
+  chamava "Sem efetivo..." e desativou esses cadastros.
+- **Quem entra ocupa a vaga, e a vaga se encerra sozinha.** A inclusao tem "A
+  partir de" e "Ocupa a vaga" (a primeira vaga aberta ja vem escolhida):
+  entrando depois do inicio da vaga, ela termina na vespera e a pessoa ganha
+  linha nova com a turma, a sigla, o horario e a ordem da vaga; entrando no
+  inicio dela, a propria linha vira da pessoa, com as celulas que ja tinha
+  (`entrarNaFuncao()`). Nada e cobrado em dobro, porque cada dia so esta no
+  periodo de uma das duas.
 - **Retirar alguem do bloco e a unica exclusao do modulo**, pela mesma razao do
   afastamento: incluir a pessoa errada e engano de digitacao, e enquanto a linha
   existir ela ocupa um lugar na escala do posto. As celulas vao junto
@@ -2524,7 +2570,9 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   realizado e um botao por dia que abre o painel do dia.
 - **Funcao sem vigencia nao gera previsto**, e a faixa nasce em branco com "sem
   vigencia definida". Nao e erro: e cadastro faltando. As vigencias se declaram
-  em **Postos**, no painel da funcao.
+  em **Postos**, no painel da funcao. **Vigencia sem escala escolhida tambem
+  nao gera** — e o estado de todas as que existiam antes da migration 0047, ate
+  alguem escolher a escala de cada uma.
 - **A rota da grade e `/preenchimento/[postoId]`**, e nao mais por funcao. Ao
   renomear um segmento dinamico, o `next dev` continua servindo 404 pela rota
   antiga ate ser reiniciado — nao e erro do codigo.
@@ -2577,10 +2625,11 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   bug — sao duas perguntas. Batida "que nao aparece" num dia costuma estar no
   dia anterior, reclamada pela virada do turno; o painel marca essas com "(dia
   seguinte)".
-- **Mudar o ciclo de uma funcao reescreve o previsto de todo mundo nela**, em
-  todas as competencias abertas pela tela, porque nada daquilo esta gravado.
-  E o comportamento desejado — o previsto e a exigencia do posto —, mas e uma
-  mudanca de cadastro com efeito no mes inteiro.
+- **Editar uma escala reescreve o previsto de toda funcao que a usa**, em todos
+  os postos e em todas as competencias abertas pela tela, porque nada daquilo
+  esta gravado. E o comportamento desejado — a escala e o contrato —, mas um
+  ajuste na "12x36" de um posto vale para todos os postos com a mesma escala.
+  Se so um deles mudou, o caminho e uma escala nova.
 - **Previsto `N` sem horario numa grade de `D` nao e bug.** E a linha com sigla
   propria: ela segue o ciclo da vigencia, mas o horario da vigencia e do turno da
   funcao, e o portal nao inventa o da noite. O "Igual ao previsto" do painel
@@ -2599,9 +2648,9 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 - **A contraescala nao herda nada da escala.** Se ela tem so a vigencia inicial e
   a escala trocou em 28/08, quem esta na contraescala continua no padrao antigo —
   o que costuma ser exatamente o certo, mas nao e automatico.
-- **Um ciclo de 2 dias com 1 folga aparece como `12x36`**, e nao como o `1x1` de
-  `escalas`: os dois numeros saem da propria jornada (12 horas trabalhadas, 36
-  ate a proxima entrada). Fora desse formato o rotulo continua sendo o de dias.
+- **Nao procure o fim da vaga em coluna propria.** "Sem efetivo" e so a linha
+  sem pessoa; ela se encerra pelo `fim`, como qualquer linha, e quem entra em
+  `fim + 1` e a linha seguinte da mesma funcao.
 - **A cor da celula sai de classes literais em `eventos/cores.ts`.** Nao monte
   `bg-${cor}-100`: o Tailwind varre o codigo-fonte procurando classes escritas
   por extenso, e a classe montada em runtime nao entra no CSS — a celula sai sem
@@ -2946,4 +2995,9 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-15 | Grade sem abas: incluir por faixa e painel da pessoa (supera 09-07)         | incluir e ajustar quem esta na escala e feito olhando a grade; as abas escondiam justamente o que se confere junto                               |
 | 2026-12-15 | Faixa "a decidir" na grade, e nao na lista de postos                        | a fila sai da grade e do plano automatico do posto; contar para todos os postos a cada visita da lista seria a leitura mais cara do portal       |
 | 2026-12-16 | Avisos (toast) embaixo e no centro                                          | a direita cobriam o rodape dos paineis laterais, onde fica o Gravar; a esquerda cobririam o menu                                                 |
+| 2026-12-16 | Vigencia da funcao aponta para uma escala cadastrada (supera 09-09)         | o ciclo proprio da funcao nao dizia o dia mais curto (a sexta de 8h da zeladoria) e o previsto acusava horas a menos toda semana                 |
+| 2026-12-16 | Vigencias antigas ficam sem escala, sem conversao automatica                | converter exigiria adivinhar a escala certa entre as cadastradas; sem previsto ate escolher e visivel, a escala errada nao                       |
+| 2026-12-16 | Periodo (inicio/fim) na linha da grade                                      | quem entra ou sai no meio do mes deixava de ser cobrado pelos dias em que nao estava no posto, sem precisar retirar a linha e perder as celulas  |
+| 2026-12-16 | "Sem efetivo" como vaga (linha sem pessoa), e nao funcionario fantasma      | o fantasma era cadastro falso na folha e nas buscas; a vaga se encerra sozinha quando alguem a ocupa                                             |
+| 2026-12-16 | Cor do relogio de ponto pela contagem de marcacoes                          | verde, vermelho e amarelo dizem de longe se o dia fecha; a contagem e o que denuncia a batida faltando                                           |
 | 2026-12-16 | Rodape do painel do dia logo depois dos campos, "Igual ao previsto" no topo | preso ao pe do painel, o Gravar ficava a meia tela das caixas; o previsto e o primeiro gesto do dia comum, entao fica ao lado das siglas         |

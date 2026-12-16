@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, UserPlus } from "lucide-react";
+import { LoaderCircle, SquareDashed, UserPlus } from "lucide-react";
 import { useActionState, useEffect } from "react";
 import { toast } from "sonner";
 
@@ -9,9 +9,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Separator } from "@/components/ui/separator";
-import { incluirFreelancer, incluirFuncionario } from "@/features/preenchimento/actions";
+import {
+  incluirFreelancer,
+  incluirFuncionario,
+  incluirVaga,
+} from "@/features/preenchimento/actions";
 import {
   estadoInicialIncluirPessoa,
+  type IncluirPessoaState,
   type FreelancerDisponivel,
   type FuncaoParaInclusao,
   type PessoaDisponivel,
@@ -25,9 +30,14 @@ import {
  * campos diferentes (uma escolhe, a outra digita) e recusam por motivos
  * diferentes. Um so obrigaria a esconder metade dos campos o tempo todo, e
  * campo escondido continua sendo campo postado.
+ *
+ * Um terceiro, embaixo, abre a **vaga sem efetivo**: o lugar da escala que
+ * ninguem cobre, sem funcionario ficticio. Quem entra depois escolhe a vaga que
+ * ocupa (a primeira aberta, por padrao) e a data, e a vaga termina na vespera.
  */
 export function IncluirPessoa({
   competenciaId,
+  periodo,
   funcoes,
   disponiveis,
   freelancers,
@@ -38,6 +48,8 @@ export function IncluirPessoa({
    * confere este id e recusa se a competencia em vigor mudou.
    */
   competenciaId: string;
+  /** O primeiro e o ultimo dia da competencia: o "a partir de" fica dentro dele. */
+  periodo: { inicio: string; fim: string };
   /** As funcoes do posto: a pessoa entra em uma delas, e nao no posto inteiro. */
   funcoes: readonly FuncaoParaInclusao[];
   disponiveis: readonly PessoaDisponivel[];
@@ -55,11 +67,25 @@ export function IncluirPessoa({
 
   return (
     <div className="space-y-6">
-      <FuncionarioForm competenciaId={competenciaId} funcoes={funcoes} disponiveis={disponiveis} />
+      <FuncionarioForm
+        competenciaId={competenciaId}
+        periodo={periodo}
+        funcoes={funcoes}
+        disponiveis={disponiveis}
+      />
 
       <Separator />
 
-      <FreelancerForm competenciaId={competenciaId} funcoes={funcoes} freelancers={freelancers} />
+      <FreelancerForm
+        competenciaId={competenciaId}
+        periodo={periodo}
+        funcoes={funcoes}
+        freelancers={freelancers}
+      />
+
+      <Separator />
+
+      <VagaForm competenciaId={competenciaId} periodo={periodo} funcoes={funcoes} />
     </div>
   );
 }
@@ -96,12 +122,74 @@ function CampoFuncao({
   );
 }
 
+/**
+ * A partir de quando a pessoa entra, e qual vaga sem efetivo ela ocupa. Igual
+ * nos dois formularios de pessoa: os dois entram na funcao do mesmo jeito.
+ *
+ * A vaga so aparece quando a funcao tem uma aberta, e ja vem escolhida — e o
+ * caso comum. "Nenhuma" e quem entra como mais uma pessoa da funcao.
+ */
+function CamposDaEntrada({
+  prefixo,
+  periodo,
+  funcoes,
+  estado,
+}: {
+  prefixo: string;
+  periodo: { inicio: string; fim: string };
+  funcoes: readonly FuncaoParaInclusao[];
+  estado: IncluirPessoaState;
+}) {
+  // A inclusao abre por funcao (o rodape de cada faixa): as vagas sao as dela.
+  const vagas = funcoes.length === 1 ? funcoes[0].vagas : [];
+
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="w-40 space-y-2">
+        <Label htmlFor={`${prefixo}-inicio`}>A partir de</Label>
+        <Input
+          id={`${prefixo}-inicio`}
+          name="inicio"
+          type="date"
+          min={periodo.inicio}
+          max={periodo.fim}
+          aria-invalid={Boolean(estado.erros?.inicio)}
+        />
+      </div>
+      {vagas.length > 0 ? (
+        <div className="min-w-48 flex-1 space-y-2">
+          <Label htmlFor={`${prefixo}-vagaId`}>Ocupa a vaga</Label>
+          <NativeSelect id={`${prefixo}-vagaId`} name="vagaId" defaultValue={vagas[0].id}>
+            {vagas.map((vaga) => (
+              <option key={vaga.id} value={vaga.id}>
+                {vaga.descricao}
+              </option>
+            ))}
+            <option value="">Nenhuma — entra como mais uma pessoa</option>
+          </NativeSelect>
+        </div>
+      ) : null}
+      <p className="text-muted-foreground w-full text-xs">
+        {estado.erros?.inicio ? (
+          <span className="text-destructive">{estado.erros.inicio[0]}</span>
+        ) : vagas.length > 0 ? (
+          "Em branco: desde o primeiro dia. Com a data, o sem efetivo termina na véspera."
+        ) : (
+          "Em branco: desde o primeiro dia da competência."
+        )}
+      </p>
+    </div>
+  );
+}
+
 function FuncionarioForm({
   competenciaId,
+  periodo,
   funcoes,
   disponiveis,
 }: {
   competenciaId: string;
+  periodo: { inicio: string; fim: string };
   funcoes: readonly FuncaoParaInclusao[];
   disponiveis: readonly PessoaDisponivel[];
 }) {
@@ -125,58 +213,59 @@ function FuncionarioForm({
   }
 
   return (
-    <form
-      key={estado.chave ?? "novo"}
-      action={formAction}
-      className="flex flex-wrap items-end gap-3"
-    >
-      <input type="hidden" name="competenciaId" value={competenciaId} />
-      <CampoFuncao funcoes={funcoes} prefixo="funcionario" />
+    <form key={estado.chave ?? "novo"} action={formAction} className="space-y-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <input type="hidden" name="competenciaId" value={competenciaId} />
+        <CampoFuncao funcoes={funcoes} prefixo="funcionario" />
 
-      <div className="min-w-64 flex-1 space-y-2">
-        <Label htmlFor="funcionarioId">Funcionário</Label>
-        {/* `<select>` nativo mesmo com centenas de opcoes: o navegador ja busca
+        <div className="min-w-64 flex-1 space-y-2">
+          <Label htmlFor="funcionarioId">Funcionário</Label>
+          {/* `<select>` nativo mesmo com centenas de opcoes: o navegador ja busca
             por digitacao dentro dele, e trocar por um menu do Radix custaria a
             navegacao sem JavaScript que o resto do portal preserva. */}
-        <NativeSelect
-          id="funcionarioId"
-          name="funcionarioId"
-          defaultValue=""
-          aria-invalid={Boolean(estado.erros?.funcionarioId)}
-          aria-describedby={estado.erros?.funcionarioId ? "funcionarioId-erro" : undefined}
-        >
-          <option value="" disabled>
-            Selecione
-          </option>
-          {disponiveis.map((pessoa) => (
-            <option key={pessoa.id} value={pessoa.id}>
-              {pessoa.nome}
-              {pessoa.identificacao ? ` (${pessoa.identificacao})` : ""}
-              {pessoa.empresaNome ? ` — ${pessoa.empresaNome}` : ""}
+          <NativeSelect
+            id="funcionarioId"
+            name="funcionarioId"
+            defaultValue=""
+            aria-invalid={Boolean(estado.erros?.funcionarioId)}
+            aria-describedby={estado.erros?.funcionarioId ? "funcionarioId-erro" : undefined}
+          >
+            <option value="" disabled>
+              Selecione
             </option>
-          ))}
-        </NativeSelect>
-        {estado.erros?.funcionarioId ? (
-          <p id="funcionarioId-erro" className="text-destructive text-sm">
-            {estado.erros.funcionarioId[0]}
-          </p>
-        ) : null}
-      </div>
+            {disponiveis.map((pessoa) => (
+              <option key={pessoa.id} value={pessoa.id}>
+                {pessoa.nome}
+                {pessoa.identificacao ? ` (${pessoa.identificacao})` : ""}
+                {pessoa.empresaNome ? ` — ${pessoa.empresaNome}` : ""}
+              </option>
+            ))}
+          </NativeSelect>
+          {estado.erros?.funcionarioId ? (
+            <p id="funcionarioId-erro" className="text-destructive text-sm">
+              {estado.erros.funcionarioId[0]}
+            </p>
+          ) : null}
+        </div>
 
-      <Button type="submit" variant="secondary" disabled={pendente}>
-        {pendente ? <LoaderCircle className="animate-spin" /> : <UserPlus aria-hidden />}
-        {pendente ? "Incluindo…" : "Incluir na escala"}
-      </Button>
+        <Button type="submit" variant="secondary" disabled={pendente}>
+          {pendente ? <LoaderCircle className="animate-spin" /> : <UserPlus aria-hidden />}
+          {pendente ? "Incluindo…" : "Incluir na escala"}
+        </Button>
+      </div>
+      <CamposDaEntrada prefixo="funcionario" periodo={periodo} funcoes={funcoes} estado={estado} />
     </form>
   );
 }
 
 function FreelancerForm({
   competenciaId,
+  periodo,
   funcoes,
   freelancers,
 }: {
   competenciaId: string;
+  periodo: { inicio: string; fim: string };
   funcoes: readonly FuncaoParaInclusao[];
   freelancers: readonly FreelancerDisponivel[];
 }) {
@@ -251,6 +340,64 @@ function FreelancerForm({
           {pendente ? "Incluindo…" : "Incluir freelancer"}
         </Button>
       </div>
+      <CamposDaEntrada prefixo="freelancer" periodo={periodo} funcoes={funcoes} estado={estado} />
+    </form>
+  );
+}
+
+/**
+ * Abre o lugar descoberto: a linha "Sem efetivo", sem pessoa. A data e para a
+ * vaga que abre no meio do mes — alguem saiu, e o turno ficou sem ninguem.
+ */
+function VagaForm({
+  competenciaId,
+  periodo,
+  funcoes,
+}: {
+  competenciaId: string;
+  periodo: { inicio: string; fim: string };
+  funcoes: readonly FuncaoParaInclusao[];
+}) {
+  const [estado, formAction, pendente] = useActionState(incluirVaga, estadoInicialIncluirPessoa);
+
+  useEffect(() => {
+    if (estado.status === "success") {
+      toast.success(estado.mensagem);
+    }
+
+    if (estado.status === "error" && !estado.erros?.inicio) {
+      toast.error(estado.mensagem);
+    }
+  }, [estado]);
+
+  return (
+    <form key={estado.chave ?? "novo"} action={formAction} className="space-y-2">
+      <input type="hidden" name="competenciaId" value={competenciaId} />
+      <p className="text-sm font-medium">Sem efetivo</p>
+      <p className="text-muted-foreground text-xs">
+        O turno sem ninguém alocado. Fica na grade como vaga, e quem entrar depois a ocupa.
+      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <CampoFuncao funcoes={funcoes} prefixo="vaga" />
+        <div className="w-40 space-y-2">
+          <Label htmlFor="vaga-inicio">A partir de</Label>
+          <Input
+            id="vaga-inicio"
+            name="inicio"
+            type="date"
+            min={periodo.inicio}
+            max={periodo.fim}
+            aria-invalid={Boolean(estado.erros?.inicio)}
+          />
+        </div>
+        <Button type="submit" variant="outline" disabled={pendente}>
+          {pendente ? <LoaderCircle className="animate-spin" /> : <SquareDashed aria-hidden />}
+          {pendente ? "Abrindo…" : "Abrir vaga sem efetivo"}
+        </Button>
+      </div>
+      {estado.erros?.inicio ? (
+        <p className="text-destructive text-xs">{estado.erros.inicio[0]}</p>
+      ) : null}
     </form>
   );
 }

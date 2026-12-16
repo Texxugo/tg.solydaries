@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { connection } from "next/server";
 
 import { db } from "@/db";
@@ -234,6 +234,28 @@ export async function listarEscalas({
 export async function listarEscalasAtivas(): Promise<EscalaParaAtribuicao[]> {
   await connection();
 
+  return lerEscalasCompletas(eq(escalas.ativa, true));
+}
+
+/**
+ * As escalas pedidas, inteiras — padrao, folgas e excecoes —, por id. E o que a
+ * vigencia de um posto precisa para derivar o previsto, inclusive de escala ja
+ * desativada que continua exigida por uma vigencia antiga.
+ */
+export async function escalasPorId(ids: readonly string[]) {
+  const unicos = [...new Set(ids)];
+
+  if (unicos.length === 0) {
+    return new Map<string, EscalaParaAtribuicao>();
+  }
+
+  const lidas = await lerEscalasCompletas(inArray(escalas.id, unicos));
+
+  return new Map(lidas.map((escala) => [escala.id, escala]));
+}
+
+/** Escalas e excecoes em duas consultas, e nao uma por escala. */
+async function lerEscalasCompletas(filtro: SQL | undefined): Promise<EscalaParaAtribuicao[]> {
   const linhas = await db
     .select({
       id: escalas.id,
@@ -242,12 +264,35 @@ export async function listarEscalasAtivas(): Promise<EscalaParaAtribuicao[]> {
       saida: escalas.saida,
       diasCiclo: escalas.diasCiclo,
       folgas: folgasDaEscala,
+      intrajornadaMinutos: escalas.intrajornadaMinutos,
+      marcacoesEsperadas: escalas.marcacoesEsperadas,
+      horasExtrasMinutos: escalas.horasExtrasMinutos,
     })
     .from(escalas)
-    .where(eq(escalas.ativa, true))
+    .where(filtro)
     .orderBy(asc(escalas.nome));
 
-  return linhas.map(comHorasFormatadas);
+  if (linhas.length === 0) {
+    return [];
+  }
+
+  const excecoes = await db
+    .select({ escalaId: escalaExcecoes.escalaId, ...colunasExcecao })
+    .from(escalaExcecoes)
+    .where(
+      inArray(
+        escalaExcecoes.escalaId,
+        linhas.map((linha) => linha.id),
+      ),
+    )
+    .orderBy(asc(escalaExcecoes.diaCiclo));
+
+  const porEscala = Map.groupBy(excecoes, (excecao) => excecao.escalaId);
+
+  return linhas.map((linha) => ({
+    ...comHorasFormatadas(linha),
+    excecoes: (porEscala.get(linha.id) ?? []).map(excecaoDaLinha),
+  }));
 }
 
 /** `null` para id inexistente — e tambem para id que nem uuid e. */

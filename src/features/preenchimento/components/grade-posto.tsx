@@ -39,6 +39,7 @@ import { PainelDaPessoa } from "@/features/preenchimento/components/painel-da-pe
 import { PainelDoDia } from "@/features/preenchimento/components/painel-do-dia";
 import { PreencherVariosDias } from "@/features/preenchimento/components/preencher-varios-dias";
 import { chaveDaCelula, diaDoMes, ehFimDeSemana } from "@/features/preenchimento/grade";
+import { dentroDoPeriodo, descreverPeriodo } from "@/features/preenchimento/previsto";
 import {
   celulaParaSinal,
   rotuloDoSinal,
@@ -364,8 +365,18 @@ export function GradePosto({
         linhaId: aberta.linha.id,
         pessoaNome: aberta.linha.nome,
         data: aberta.data,
-        diaAnterior: grade.dias[posicao - 1] ?? null,
-        diaSeguinte: grade.dias[posicao + 1] ?? null,
+        // As setas param na ponta do periodo da linha: o dia seguinte de quem
+        // saiu no dia 4 nao e dele.
+        diaAnterior:
+          posicao > 0 && dentroDoPeriodo(grade.dias[posicao - 1], aberta.linha.periodo)
+            ? grade.dias[posicao - 1]
+            : null,
+        diaSeguinte:
+          posicao >= 0 &&
+          posicao + 1 < grade.dias.length &&
+          dentroDoPeriodo(grade.dias[posicao + 1], aberta.linha.periodo)
+            ? grade.dias[posicao + 1]
+            : null,
         previsto: aberta.linha.previsto[aberta.data] ?? null,
         celula: celulaAtual(aberta.linha, aberta.data, celulas),
         relogio: relogioDoDia(grade.janelaDoRelogio, aberta.linha, aberta.data),
@@ -489,7 +500,10 @@ export function GradePosto({
           <span aria-hidden className="size-1.5 rounded-full bg-amber-500" />
           contradiz o relógio
         </span>
-        <span>Clique no nome para a turma e a sigla da pessoa.</span>
+        <span>
+          Clique no nome para a turma, a sigla e o período da pessoa. Hachurado: fora do período da
+          linha.
+        </span>
       </p>
 
       <PainelDaPessoa
@@ -518,7 +532,25 @@ export function GradePosto({
             {grupoDaInclusao ? (
               <IncluirPessoa
                 competenciaId={competenciaId}
-                funcoes={[{ id: grupoDaInclusao.funcaoId, nome: grupoDaInclusao.funcaoNome }]}
+                periodo={{ inicio: grade.dias[0], fim: grade.dias[grade.dias.length - 1] }}
+                funcoes={[
+                  {
+                    id: grupoDaInclusao.funcaoId,
+                    nome: grupoDaInclusao.funcaoNome,
+                    vagas: grupoDaInclusao.linhas
+                      .filter((linha) => linha.semEfetivo && linha.periodo.fim === null)
+                      .map((linha) => ({
+                        id: linha.id,
+                        descricao: [
+                          linha.nome,
+                          linha.turma === "contraescala" ? "contraescala" : null,
+                          descreverPeriodo(linha.periodo),
+                        ]
+                          .filter(Boolean)
+                          .join(" · "),
+                      })),
+                  },
+                ]}
                 disponiveis={disponiveis}
                 freelancers={freelancers}
               />
@@ -682,7 +714,11 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
                           type="button"
                           onClick={() => aoAbrirPessoa(linha.id)}
                           className="hover:text-primary w-full cursor-pointer text-left outline-none focus-visible:underline"
-                          title="Turma, sigla e observação da pessoa"
+                          title={
+                            linha.semEfetivo
+                              ? "Turma, período e observação da vaga"
+                              : "Turma, sigla, período e observação da pessoa"
+                          }
                         >
                           <CabecalhoDaPessoa linha={linha} />
                         </button>
@@ -695,6 +731,16 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
                       </td>
                       {grade.dias.map((data) => {
                         const previsto = linha.previsto[data];
+
+                        if (!dentroDoPeriodo(data, linha.periodo)) {
+                          return (
+                            <td
+                              key={data}
+                              className="fora-do-periodo border-b p-0"
+                              aria-label="Fora do período"
+                            />
+                          );
+                        }
 
                         return (
                           <td
@@ -748,6 +794,19 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
                         const diferente =
                           celula?.eventoCodigo &&
                           celula.eventoCodigo !== linha.previsto[data]?.eventoCodigo;
+
+                        // Fora do periodo da linha o dia e de outra linha (a
+                        // vaga encerrada, quem chegou depois): hachurado e sem
+                        // clique, para nao se preencher por engano.
+                        if (!dentroDoPeriodo(data, linha.periodo)) {
+                          return (
+                            <td
+                              key={data}
+                              className="fora-do-periodo border-b p-0"
+                              title={`Fora do período desta linha (${descreverPeriodo(linha.periodo)})`}
+                            />
+                          );
+                        }
 
                         return (
                           <td
@@ -890,6 +949,10 @@ function filaADecidir(
 
   for (const linha of linhas) {
     for (const data of grade.dias) {
+      if (!dentroDoPeriodo(data, linha.periodo)) {
+        continue;
+      }
+
       const celula = celulaAtual(linha, data, celulas);
       const troca = trocaQueTrabalhou(linha, data, grade.dias, celulas);
       const chave = chaveDaCelula(linha.id, data);
@@ -1227,10 +1290,21 @@ function CabecalhoDaPessoa({ linha }: { linha: LinhaDaGrade }) {
      * Nome longo entao quebra em duas linhas, em vez de alargar a coluna.
      */
     <div className="space-y-0.5 break-words">
-      <p className="font-medium">{nomeParaExibir(linha.nome)}</p>
+      {linha.semEfetivo ? (
+        // A vaga nao e pessoa: o nome sai em italico e ambar, com o contorno
+        // tracejado de "lugar vazio", e nao como mais um nome da lista.
+        <p className="text-aviso border-aviso/60 w-fit rounded-sm border border-dashed px-1 font-medium italic">
+          {linha.nome}
+        </p>
+      ) : (
+        <p className="font-medium">{nomeParaExibir(linha.nome)}</p>
+      )}
       <p className="text-muted-foreground flex flex-wrap items-center gap-1">
         {linha.identificacao ? <span className="font-mono">{linha.identificacao}</span> : null}
         {linha.freelancer ? <span>· freelancer</span> : null}
+        {descreverPeriodo(linha.periodo) ? (
+          <span className="text-foreground">{descreverPeriodo(linha.periodo)}</span>
+        ) : null}
         {/* Mesma logica: so quem escreve outra sigla que nao a da funcao. */}
         {linha.eventoTrabalhoRotulo ? <span>· {linha.eventoTrabalhoRotulo}</span> : null}
       </p>
