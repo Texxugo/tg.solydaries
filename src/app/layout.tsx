@@ -29,7 +29,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col">
         <ProvedorTema>
           {children}
-          <Toaster />
+          {/* Embaixo e no centro: a direita, o aviso cobria o rodape dos paineis
+              laterais (o "Gravar" do dia), e a esquerda, o menu. */}
+          <Toaster position="bottom-center" />
         </ProvedorTema>
       </body>
     </html>

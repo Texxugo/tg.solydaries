@@ -875,8 +875,10 @@ do que sobrou para decidir**.
   como chips na cor do evento; um clique escolhe, e a letra da sigla no teclado
   também. Depois Entrada/Saída, "Quem cobriu"/"Para onde" quando a sigla pede,
   Extra, Intrajornada, Observação, Sinalizar e o Histórico.
-- Rodapé: "Igual ao previsto" e "Apagar dia" à esquerda, **Gravar** à direita.
-  Gravar continua otimista e sem `refresh()`.
+- Rodapé: "Apagar dia" à esquerda, **Gravar** à direita, logo depois dos campos
+  (gruda embaixo só quando eles não cabem). "Igual ao previsto" fica na linha de
+  "O que aconteceu". Gravar continua otimista e sem `refresh()`. (Ajustado em
+  2026-12-16: preso ao pé do painel, o Gravar ficava longe das caixas.)
 
 **O que muda no código (quando implementar):**
 

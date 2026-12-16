@@ -43,7 +43,7 @@ nunca da apresentacao direto para `src/db`.
 ```
 src/
   app/
-    layout.tsx                 # layout raiz, fonte Inter, <ProvedorTema>, <Toaster />
+    layout.tsx                 # layout raiz, fonte Inter, <ProvedorTema>, <Toaster bottom-center />
     (auth)/                    # telas de credencial, layout de cartao centrado
       login/page.tsx
       trocar-senha/page.tsx
