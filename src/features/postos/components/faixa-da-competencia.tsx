@@ -76,9 +76,12 @@ function LinhaDaFaixa({ periodo, turma }: { periodo: PeriodoDaPrevia; turma: Tur
             indice > 0 &&
             dia.vigencia !== null &&
             dia.vigencia.id !== dias[indice - 1].vigencia?.id;
-          const descricao = dia.vigencia
-            ? dia.trabalho
-              ? `trabalho, ${dia.vigencia.entrada}–${dia.vigencia.saida}`
+          // Vigencia sem escala escolhida (a antiga, de antes das escalas
+          // cadastradas) nao preve nada: o dia sai como "sem escala".
+          const comEscala = Boolean(dia.vigencia?.escala);
+          const descricao = comEscala
+            ? dia.jornada
+              ? `trabalho, ${dia.jornada.entrada}–${dia.jornada.saida}`
               : "folga"
             : "sem escala neste dia";
 
@@ -97,7 +100,7 @@ function LinhaDaFaixa({ periodo, turma }: { periodo: PeriodoDaPrevia; turma: Tur
               <span
                 className={cn(
                   "h-4 w-3 rounded-[2px]",
-                  !dia.vigencia
+                  !comEscala
                     ? "bg-muted"
                     : dia.trabalho
                       ? turma.rascunho

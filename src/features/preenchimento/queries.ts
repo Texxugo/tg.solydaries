@@ -13,7 +13,6 @@ import {
   extras,
   freelancers,
   funcionarios,
-  funcaoCiclos,
   funcoesPosto,
   marcacoes,
   postos,
@@ -31,8 +30,12 @@ import { formatarHora } from "@/features/escalas/jornada";
 import { janelaApurada } from "@/features/ponto/queries";
 
 import { chaveDaCelula, diasDoPeriodo, valorDaPessoa } from "./grade";
+import { vigenciasDasFuncoes } from "@/features/postos/vigencias";
+
 import {
+  dentroDoPeriodo,
   derivarPrevisto,
+  jornadaDoContrato,
   rotuloDasVigencias,
   siglasDaLinha,
   vigenciaDoDia,
@@ -42,6 +45,7 @@ import {
 import { atribuirBatidas, type BatidaDoRelogio, type JanelaDoRelogio } from "./relogio";
 import { idPostoSchema } from "./schema";
 import {
+  NOME_DA_VAGA,
   type CelulaDaGrade,
   type FreelancerDisponivel,
   type GradeDoPosto,
@@ -164,35 +168,12 @@ export async function obterGrade(postoId: string): Promise<GradeDoPosto | null> 
   const dias = vigor ? diasDoPeriodo(vigor.competencia.dataInicio, vigor.competencia.dataFim) : [];
 
   /**
-   * O contrato de cada funcao ao longo do periodo: uma linha por turma e por
-   * data de inicio. E daqui que o previsto sai, dia a dia — a escala muda no
-   * meio da competencia, entao nao ha "a" configuracao da funcao.
+   * O contrato de cada funcao ao longo do periodo: uma vigencia por turma e por
+   * data de inicio, cada uma com a escala cadastrada que exige. E daqui que o
+   * previsto sai, dia a dia — a escala muda no meio da competencia, entao nao
+   * ha "a" configuracao da funcao.
    */
-  const contratos = await db
-    .select({
-      id: funcaoCiclos.id,
-      funcaoId: funcaoCiclos.funcaoId,
-      turma: funcaoCiclos.turma,
-      vigenciaInicio: funcaoCiclos.vigenciaInicio,
-      diasCiclo: funcaoCiclos.diasCiclo,
-      folgas: funcaoCiclos.folgas,
-      entrada: funcaoCiclos.entrada,
-      saida: funcaoCiclos.saida,
-      inicioCiclo: funcaoCiclos.inicioCiclo,
-    })
-    .from(funcaoCiclos)
-    .innerJoin(funcoesPosto, eq(funcoesPosto.id, funcaoCiclos.funcaoId))
-    .where(eq(funcoesPosto.postoId, idValido.data));
-
-  const porFuncaoCiclo = Map.groupBy(
-    contratos.map((vigencia) => ({
-      ...vigencia,
-      // O `time` do Postgres volta como `HH:MM:SS`; as telas leem `HH:MM`.
-      entrada: formatarHora(vigencia.entrada),
-      saida: formatarHora(vigencia.saida),
-    })),
-    (vigencia) => vigencia.funcaoId,
-  );
+  const porFuncaoCiclo = await vigenciasDasFuncoes(funcoes.map((funcao) => funcao.id));
 
   const { padroes, pessoas, celulas, janela, batidasPorFuncionario, sinalizacoes } =
     await conteudoDaCompetencia(idValido.data, vigor?.competencia ?? null);
@@ -307,6 +288,8 @@ async function conteudoDaCompetencia(postoId: string, competencia: CompetenciaRe
       escalaEntrada: escalas.entrada,
       escalaSaida: escalas.saida,
       observacao: preenchimentoLinhas.observacao,
+      inicio: preenchimentoLinhas.inicio,
+      fim: preenchimentoLinhas.fim,
       ordem: preenchimentoLinhas.ordem,
       funcionarioNome: donoFuncionario.nome,
       funcionarioMatricula: donoFuncionario.matricula,
@@ -468,6 +451,8 @@ function montarLinha(
     escalaEntrada: string | null;
     escalaSaida: string | null;
     observacao: string | null;
+    inicio: string | null;
+    fim: string | null;
     ordem: number;
     funcionarioNome: string | null;
     funcionarioMatricula: string | null;
@@ -502,8 +487,16 @@ function montarLinha(
   },
 ): LinhaDaGrade {
   const realizado: Record<string, CelulaDaGrade> = {};
+  const periodo = { inicio: pessoa.inicio, fim: pessoa.fim };
 
   for (const celula of daLinha) {
+    // A celula gravada fora do periodo da linha (antes de ela ser encerrada)
+    // fica no banco, mas nao na grade: o dia deixou de ser desta linha. Ela
+    // volta se o periodo for ampliado de novo.
+    if (!dentroDoPeriodo(celula.data, periodo)) {
+      continue;
+    }
+
     realizado[celula.data] = {
       data: celula.data,
       eventoId: celula.eventoId,
@@ -537,12 +530,15 @@ function montarLinha(
       ? { entrada: formatarHora(pessoa.horaEntrada), saida: formatarHora(pessoa.horaSaida) }
       : null;
 
+  const semEfetivo = pessoa.funcionarioId === null && pessoa.freelancerId === null;
+
   const previsto = derivarPrevisto(vigenciasDaTurma, {
     dias: contexto.dias,
     primeiroDia: contexto.primeiroDia,
     siglas,
     horarioDaVigencia,
     horarioDaLinha,
+    periodo,
   });
 
   /*
@@ -558,7 +554,7 @@ function montarLinha(
       ? { entrada: formatarHora(pessoa.escalaEntrada), saida: formatarHora(pessoa.escalaSaida) }
       : null;
 
-  const batidas = pessoa.funcionarioId
+  const batidasDoTurno = pessoa.funcionarioId
     ? atribuirBatidas({
         dias: contexto.dias,
         janela: contexto.janela,
@@ -566,18 +562,38 @@ function montarLinha(
         referenciaDoDia: (data) => {
           const vigencia = horarioDaVigencia ? vigenciaDoDia(data, vigenciasDaTurma) : null;
 
-          return vigencia
-            ? { entrada: vigencia.entrada, saida: vigencia.saida }
-            : (horarioDaLinha ?? cadastro);
+          if (!vigencia?.escala) {
+            return horarioDaLinha ?? cadastro;
+          }
+
+          // O horario do proprio dia (a sexta que sai mais cedo); na folga, o
+          // padrao da escala, que e o que a cauda do plantao da vespera segue.
+          return (
+            jornadaDoContrato(data, vigenciasDaTurma, contexto.primeiroDia) ?? {
+              entrada: vigencia.escala.entrada,
+              saida: vigencia.escala.saida,
+            }
+          );
         },
       })
+    : null;
+  // As batidas de fora do periodo sao de outra linha (o outro posto, a funcao
+  // de antes): aqui elas so acusariam um dia que nao se preenche.
+  const batidas = batidasDoTurno
+    ? Object.fromEntries(
+        Object.entries(batidasDoTurno).filter(([data]) => dentroDoPeriodo(data, periodo)),
+      )
     : null;
 
   return {
     id: pessoa.id,
-    nome: pessoa.funcionarioNome ?? pessoa.freelancerNome ?? "(sem nome)",
+    nome: semEfetivo
+      ? NOME_DA_VAGA
+      : (pessoa.funcionarioNome ?? pessoa.freelancerNome ?? "(sem nome)"),
     identificacao: pessoa.funcionarioMatricula ?? pessoa.freelancerCodigo,
     freelancer: pessoa.freelancerId !== null,
+    semEfetivo,
+    periodo,
     funcionarioId: pessoa.funcionarioId,
     freelancerId: pessoa.freelancerId,
     turma: pessoa.turma,
@@ -643,22 +659,27 @@ export async function progressoDosPostos(
   const ate = ontem < dataFim ? ontem : dataFim;
   const dias = ate < dataInicio ? 0 : diasDoPeriodo(dataInicio, ate).length;
 
+  if (dias === 0) {
+    return { dias, porPosto: new Map() };
+  }
+
+  // Cada linha espera so os dias do proprio periodo (quem entrou no dia 5 nao
+  // deve os quatro primeiros), e so as celulas desses dias contam.
+  const inicioDaLinha = sql`greatest(coalesce(${preenchimentoLinhas.inicio}, ${dataInicio}::date), ${dataInicio}::date)`;
+  const fimDaLinha = sql`least(coalesce(${preenchimentoLinhas.fim}, ${ate}::date), ${ate}::date)`;
+
   const linhas = await db
     .select({
       postoId: funcoesPosto.postoId,
-      pessoas: sql<number>`cast(count(distinct ${preenchimentoLinhas.id}) as int)`,
-      preenchidos: sql<number>`cast(count(${preenchimentoDias.id}) as int)`,
+      total: sql<number>`cast(coalesce(sum(greatest(0, ${fimDaLinha} - ${inicioDaLinha} + 1)), 0) as int)`,
+      preenchidos: sql<number>`cast(coalesce(sum((
+        select count(*) from ${preenchimentoDias} dia
+        where dia.linha_id = ${preenchimentoLinhas.id}
+          and dia.data between ${inicioDaLinha} and ${fimDaLinha}
+      )), 0) as int)`,
     })
     .from(preenchimentoLinhas)
     .innerJoin(funcoesPosto, eq(funcoesPosto.id, preenchimentoLinhas.funcaoId))
-    .leftJoin(
-      preenchimentoDias,
-      and(
-        eq(preenchimentoDias.linhaId, preenchimentoLinhas.id),
-        gte(preenchimentoDias.data, dataInicio),
-        lte(preenchimentoDias.data, ate),
-      ),
-    )
     .where(eq(preenchimentoLinhas.competenciaId, id))
     .groupBy(funcoesPosto.postoId);
 
@@ -667,7 +688,7 @@ export async function progressoDosPostos(
     porPosto: new Map(
       linhas.map((linha) => [
         linha.postoId,
-        { preenchidos: linha.preenchidos, total: linha.pessoas * dias },
+        { preenchidos: linha.preenchidos, total: linha.total },
       ]),
     ),
   };

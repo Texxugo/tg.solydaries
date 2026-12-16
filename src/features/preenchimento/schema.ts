@@ -23,6 +23,26 @@ const dataSchema = z
   .trim()
   .refine((valor) => ehDataValida(valor), "Data invalida");
 
+/** `YYYY-MM-DD` opcional: vazio e "o mes inteiro". */
+const dataOpcionalSchema = z
+  .string()
+  .trim()
+  .refine((valor) => valor === "" || ehDataValida(valor), "Data invalida")
+  .transform((valor) => valor || null);
+
+/**
+ * Quem entra na funcao a partir de quando, e se ocupa uma vaga sem efetivo.
+ *
+ * `inicio` vazio e desde o primeiro dia da competencia. `vagaId` e a vaga que a
+ * pessoa assume: ela e encerrada na vespera (ou, se a pessoa entra desde o
+ * comeco da vaga, a propria linha da vaga passa a ser da pessoa). Vazio e "nao
+ * ocupa vaga nenhuma" — entra como mais uma pessoa da funcao.
+ */
+const entradaNaFuncao = {
+  inicio: dataOpcionalSchema,
+  vagaId: z.union([idLinhaSchema, z.literal("")]).transform((valor) => valor || null),
+};
+
 /**
  * A inclusao de um funcionario ja cadastrado. `funcionarioId` chega do
  * `<select>`, e o Zod o confere antes de virar consulta — a action ainda checa
@@ -31,6 +51,16 @@ const dataSchema = z
 export const incluirFuncionarioSchema = z.object({
   funcaoId: idFuncaoSchema,
   funcionarioId: z.uuid("Selecione um funcionario"),
+  ...entradaNaFuncao,
+});
+
+/**
+ * A vaga sem efetivo: o lugar da escala que ninguem cobre. So a funcao e, se a
+ * vaga abriu no meio do mes (alguem saiu), a data.
+ */
+export const incluirVagaSchema = z.object({
+  funcaoId: idFuncaoSchema,
+  inicio: dataOpcionalSchema,
 });
 
 /**
@@ -53,6 +83,7 @@ export const incluirFreelancerSchema = z.object({
     .max(20, "O codigo pode ter no maximo 20 caracteres")
     .regex(/^[0-9A-Za-z-]*$/, "O codigo aceita letras, numeros e hifen")
     .transform((valor) => valor.toUpperCase() || null),
+  ...entradaNaFuncao,
 });
 
 export const linhaSchema = z.object({
@@ -86,8 +117,19 @@ export const pessoaDaFuncaoSchema = linhaSchema
       .trim()
       .max(200, "A observacao pode ter no maximo 200 caracteres")
       .transform((valor) => valor || null),
+    /** O periodo da linha na competencia. Vazio nas duas pontas e o mes inteiro. */
+    inicio: dataOpcionalSchema,
+    fim: dataOpcionalSchema,
   })
   .superRefine((dados, ctx) => {
+    if (dados.inicio && dados.fim && dados.inicio > dados.fim) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["fim"],
+        message: "O fim nao pode vir antes do inicio",
+      });
+    }
+
     if ((dados.horaEntrada === null) !== (dados.horaSaida === null)) {
       ctx.addIssue({
         code: "custom",

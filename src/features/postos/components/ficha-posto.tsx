@@ -19,6 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import type { EscalaParaAtribuicao } from "@/features/escalas/types";
 import type { EventoDaGrade } from "@/features/eventos/types";
 import type { EmpresaResumo } from "@/features/funcionarios/types";
 import { criarPosto, definirAtivoPosto } from "@/features/postos/actions";
@@ -46,12 +47,15 @@ export function FichaPosto({
   empresas,
   eventosDeTrabalho,
   grupo,
+  escalas,
   periodo,
 }: {
   posto: PostoResumo;
   empresas: readonly EmpresaResumo[];
   eventosDeTrabalho: readonly EventoDaGrade[];
   grupo: GrupoDeContato;
+  /** As escalas ativas, que as vigencias das funcoes escolhem. */
+  escalas: readonly EscalaParaAtribuicao[];
   periodo: PeriodoDaPrevia;
 }) {
   return (
@@ -64,7 +68,12 @@ export function FichaPosto({
 
       <div className="mx-auto flex w-full max-w-[1040px] items-start gap-8 px-6 pt-24 pb-16">
         <div className="flex max-w-[720px] min-w-0 flex-1 flex-col gap-10">
-          <FuncoesDoPosto posto={posto} eventosDeTrabalho={eventosDeTrabalho} periodo={periodo} />
+          <FuncoesDoPosto
+            posto={posto}
+            eventosDeTrabalho={eventosDeTrabalho}
+            escalas={escalas}
+            periodo={periodo}
+          />
           <GrupoDeContatoDoPosto postoId={posto.id} grupo={grupo} />
         </div>
 

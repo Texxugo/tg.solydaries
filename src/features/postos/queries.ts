@@ -16,8 +16,9 @@ import {
   preenchimentoLinhas,
 } from "@/db/schema";
 import { competenciaEmVigor } from "@/features/competencias/queries";
-import { formatarHora } from "@/features/escalas/jornada";
 import { rotuloDasVigencias, type VigenciaDoCiclo } from "@/features/preenchimento/previsto";
+
+import { vigenciasDasFuncoes } from "./vigencias";
 
 import { idPostoSchema, type SITUACOES_DOS_POSTOS } from "./schema";
 import type {
@@ -63,6 +64,8 @@ function pessoasDoBloco(competenciaId: string | null) {
     from ${preenchimentoLinhas} linha
     where linha.funcao_id = ${funcoesPosto.id}
       and linha.competencia_id = ${competenciaId}
+      -- A vaga sem efetivo nao e pessoa: e o lugar de alguem que falta.
+      and (linha.funcionario_id is not null or linha.freelancer_id is not null)
   ) as int)`;
 }
 
@@ -83,42 +86,6 @@ const colunasDaFuncao = {
   ordem: funcoesPosto.ordem,
   ativa: funcoesPosto.ativa,
 };
-
-/**
- * As vigencias de um conjunto de funcoes, agrupadas por funcao.
- *
- * Uma consulta para todas, e nao uma por funcao: o agrupamento aconteceria aqui
- * de qualquer forma. Ordenadas com a inicial primeiro (`nulls first`), que e a
- * ordem em que a tela as le e a que `vigenciaDoDia()` espera.
- */
-async function vigenciasDasFuncoes(funcaoIds: string[]) {
-  if (funcaoIds.length === 0) {
-    return new Map<string, VigenciaDoCiclo[]>();
-  }
-
-  const linhas = await db
-    .select({
-      id: funcaoCiclos.id,
-      funcaoId: funcaoCiclos.funcaoId,
-      turma: funcaoCiclos.turma,
-      vigenciaInicio: funcaoCiclos.vigenciaInicio,
-      diasCiclo: funcaoCiclos.diasCiclo,
-      folgas: funcaoCiclos.folgas,
-      entrada: funcaoCiclos.entrada,
-      saida: funcaoCiclos.saida,
-      inicioCiclo: funcaoCiclos.inicioCiclo,
-    })
-    .from(funcaoCiclos)
-    .where(inArray(funcaoCiclos.funcaoId, funcaoIds))
-    .orderBy(asc(funcaoCiclos.turma), sql`${funcaoCiclos.vigenciaInicio} asc nulls first`);
-
-  return Map.groupBy(linhas.map(comHorasFormatadas), (linha) => linha.funcaoId);
-}
-
-/** O `time` do Postgres volta como `HH:MM:SS`; as telas leem `HH:MM`. */
-function comHorasFormatadas<T extends { entrada: string; saida: string }>(linha: T): T {
-  return { ...linha, entrada: formatarHora(linha.entrada), saida: formatarHora(linha.saida) };
-}
 
 /**
  * O contrato da funcao numa linha, so da turma `escala`.
@@ -188,6 +155,7 @@ export async function listarPostos({
             and not exists (
               select 1 from ${funcaoCiclos} ciclo
               where ciclo.funcao_id = funcao.id and ciclo.turma = 'escala'
+                and ciclo.escala_id is not null
             )
         ) as int)`,
         grupo: sql<number>`cast((

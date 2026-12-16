@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { EventoDaGrade } from "@/features/eventos/types";
 import { preencherDias } from "@/features/preenchimento/actions";
+import { dentroDoPeriodo } from "@/features/preenchimento/previsto";
 import {
   estadoInicialPreencherDias,
   type GrupoDaGrade,
@@ -110,7 +111,7 @@ function Conteudo({
       }
 
       for (const data of dias) {
-        if (data < de || data > ate) {
+        if (data < de || data > ate || !dentroDoPeriodo(data, linha.periodo)) {
           continue;
         }
 

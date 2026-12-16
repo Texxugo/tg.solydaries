@@ -68,6 +68,15 @@ export type EscalaParaAtribuicao = {
   saida: string;
   diasCiclo: number;
   folgas: number[];
+  intrajornadaMinutos: number;
+  marcacoesEsperadas: number;
+  horasExtrasMinutos: number;
+  /**
+   * Os dias do ciclo que fogem do padrao. Vem junto porque a vigencia do posto
+   * desenha o previsto com eles (a sexta de 8h num 5x2 de 9h), e a previa da
+   * vigencia precisa da mesma conta da grade.
+   */
+  excecoes: ExcecaoDoCiclo[];
 };
 
 /** Quantas escalas cabem em uma pagina da lista. */

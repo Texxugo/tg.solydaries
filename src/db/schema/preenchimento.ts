@@ -134,6 +134,14 @@ export const preenchimentoLinhas = pgTable(
      * que a planilha escreve por cima dos dias.
      */
     observacao: text("observacao"),
+    /**
+     * De quando ate quando a linha vale dentro da competencia: quem entrou no
+     * dia 05 e a vaga que ele encerrou no dia 04. `null` nas duas pontas = o
+     * periodo inteiro. Fora dele o dia nao tem previsto nem se preenche — e
+     * nao entra em total, cobranca nem apontamento.
+     */
+    inicio: date("inicio", { mode: "string" }),
+    fim: date("fim", { mode: "string" }),
     /** Posicao dentro do bloco. Empate desempata pelo nome da pessoa. */
     ordem: smallint("ordem").notNull().default(0),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
@@ -163,14 +171,15 @@ export const preenchimentoLinhas = pgTable(
     index("preenchimento_linhas_funcionario_idx").on(tabela.funcionarioId),
     index("preenchimento_linhas_freelancer_idx").on(tabela.freelancerId),
     /**
-     * Um dono, e um so. Linha sem ninguem nao e escala de pessoa nenhuma; linha
-     * com os dois nao responde de quem e o dia. Mesma familia do
-     * `funcionarios_escala_com_inicio`: a regra que so existe com os campos
-     * juntos vive no banco, e nao na action que por acaso lembrou dela.
+     * No maximo um dono: com os dois, a linha nao responderia de quem e o dia.
+     * **Sem nenhum e a vaga sem efetivo** — o lugar da escala que ninguem cobre.
+     * E a ausencia de pessoa que a define, e nao uma coluna a parte: uma marca
+     * "sem efetivo" numa linha com pessoa seria um fato que se contradiz.
      */
+    check("preenchimento_linhas_uma_pessoa", sql`funcionario_id is null or freelancer_id is null`),
     check(
-      "preenchimento_linhas_uma_pessoa",
-      sql`(funcionario_id is null) <> (freelancer_id is null)`,
+      "preenchimento_linhas_periodo_valido",
+      sql`inicio is null or fim is null or inicio <= fim`,
     ),
     /**
      * O horario da linha anda inteiro ou nao anda, como o da celula

@@ -3,9 +3,13 @@ import { formatarData } from "@/features/competencias/periodo";
 import {
   duracaoEmMinutos,
   ehDiaTrabalhado,
+  jornadaLiquidaEmMinutos,
+  regraDoDia,
   rotuloDoCiclo,
   type Ciclo,
+  type JornadaDoDia,
 } from "@/features/escalas/jornada";
+import type { EscalaParaAtribuicao } from "@/features/escalas/types";
 
 import type { PrevistoDoDia } from "./types";
 
@@ -15,39 +19,46 @@ import type { PrevistoDoDia } from "./types";
  * Modulo puro (so `import type` do schema, apagado na compilacao), consumido
  * pela DAL e pelas telas.
  *
- * O ciclo e o horario sao da **funcao**, e nao da escala cadastrada de quem
- * cobre o posto: se a Portaria Remota e 4x2 por contrato, o previsto dela e 4x2
- * seja quem for que a cubra neste mes. A pessoa alocada muda; a exigencia do
- * posto, nao — e e por isso que o modulo de Escalas nao aparece aqui.
+ * O contrato e da **funcao**, e nao da escala atribuida a quem cobre o posto:
+ * se a Zeladoria exige a escala "5x2 9h", o previsto dela e esse seja quem for
+ * que a cubra neste mes. A pessoa alocada muda; a exigencia do posto, nao.
+ *
+ * A exigencia **aponta para uma escala cadastrada** (`funcao_ciclos.escala_id`)
+ * em vez de declarar um ciclo proprio: e a escala que sabe o intervalo, as
+ * marcacoes esperadas e o dia do ciclo que foge do padrao (a sexta de 8h num
+ * 5x2 de 9h). Uma configuracao paralela na vigencia repetia o horario e perdia
+ * justamente essas excecoes — e o previsto cobrava 10h todo dia.
  *
  * Duas coisas se somam a isso:
  *
  * - **vigencia**: a exigencia muda no meio do periodo ("12x36 ate 27/08, 4x2 a
- *   partir de 28/08"), entao a funcao guarda uma configuracao por data de
- *   inicio, e nao uma so;
- * - **turma**: o mesmo posto tem escala e contraescala, cada uma com o proprio
- *   ciclo e as proprias vigencias, e cada pessoa segue uma das duas.
- *
- * A conta em si (`ehDiaTrabalhado`) continua vindo de `escalas/jornada.ts`: e
- * um modulo puro, e "de quantos em quantos dias o padrao se repete" e a mesma
- * aritmetica nos dois lugares. O vinculo que caiu e com o **cadastro** de
- * escalas, e nao com a matematica de ciclo.
+ *   partir de 28/08"), entao a funcao guarda uma escala por data de inicio;
+ * - **turma**: o mesmo posto tem escala e contraescala, cada uma com as
+ *   proprias vigencias, e cada pessoa segue uma das duas.
  */
 
-/** Uma configuracao de ciclo valendo a partir de uma data. */
+/** A escala cadastrada inteira, como a vigencia a usa. */
+export type EscalaDaVigencia = EscalaParaAtribuicao;
+
+/** Uma escala exigida a partir de uma data. */
 export type VigenciaDoCiclo = {
   id: string;
   turma: FuncaoTurma;
   /** `null` = vale desde sempre, ate a proxima vigencia desta turma comecar. */
   vigenciaInicio: string | null;
-  diasCiclo: number;
-  /** Posicoes de folga dentro do ciclo, contando de 1. */
-  folgas: readonly number[];
-  /** `HH:MM` — o horario que o previsto carrega. */
-  entrada: string;
-  saida: string;
   /** Onde a posicao 1 cai. `null` = no inicio da vigencia. */
   inicioCiclo: string | null;
+  /**
+   * A escala exigida. `null` = "sem escala definida": a vigencia continua
+   * valendo (encerra a anterior), mas os dias dela ficam sem previsto.
+   */
+  escala: EscalaDaVigencia | null;
+  /**
+   * O ciclo e o horario que a vigencia declarava antes de apontar para uma
+   * escala ("5x2 · 07:00-17:00"), so enquanto ela esta sem escala. E so
+   * referencia para quem escolhe: nada no previsto o le.
+   */
+  anterior: string | null;
 };
 
 /**
@@ -65,7 +76,7 @@ export function ordenarVigencias(vigencias: readonly VigenciaDoCiclo[]): Vigenci
 }
 
 /**
- * Qual configuracao vale naquele dia — a ultima que ja tinha comecado.
+ * Qual vigencia vale naquele dia — a ultima que ja tinha comecado.
  *
  * `null` quando nenhuma comecou ainda: o dia fica sem previsto, e nao herda a
  * configuracao seguinte. Uma escala que passa a valer em 28/08 nao diz nada
@@ -99,14 +110,39 @@ export function ancoraDaVigencia(vigencia: VigenciaDoCiclo, primeiroDiaDoPeriodo
 }
 
 /**
- * Se o contrato preve trabalho naquele dia, dada a ancora do ciclo.
+ * Se o contrato preve trabalho naquele dia, dada a ancora do ciclo. Vigencia
+ * sem escala nao preve nada — nem trabalho, nem folga.
  *
  * O padrao vale **para tras** tambem: o dia anterior a ancora e a ultima
  * posicao do ciclo, e nao um dia sem regra. E o que faz um 5x2 ancorado na
  * segunda ja mostrar o sabado e o domingo anteriores como folga.
  */
-export function preveTrabalho(data: string, ancora: string, ciclo: VigenciaDoCiclo) {
-  return ehDiaTrabalhado(data, ancora, ciclo as Ciclo);
+export function preveTrabalho(data: string, ancora: string, vigencia: VigenciaDoCiclo) {
+  return vigencia.escala ? ehDiaTrabalhado(data, ancora, vigencia.escala) : false;
+}
+
+/**
+ * A jornada que o contrato exige no dia: a da escala, ou a do dia de excecao
+ * dela (`regraDoDia()`, a mesma conta da apuracao do ponto). `null` na folga e
+ * quando nao ha vigencia com escala.
+ */
+export function jornadaDoContrato(
+  data: string,
+  vigencias: readonly VigenciaDoCiclo[],
+  primeiroDia: string,
+): JornadaDoDia | null {
+  const vigencia = vigenciaDoDia(data, vigencias);
+
+  if (!vigencia?.escala) {
+    return null;
+  }
+
+  return regraDoDia(
+    data,
+    ancoraDaVigencia(vigencia, primeiroDia),
+    vigencia.escala,
+    vigencia.escala.excecoes,
+  );
 }
 
 /**
@@ -115,30 +151,28 @@ export function preveTrabalho(data: string, ancora: string, ciclo: VigenciaDoCic
  * Um ciclo de 2 dias com uma folga e o que `escalas` chama de "1x1" — e o que a
  * operacao chama de **12x36**, porque o que ela conta ali sao horas, e nao dias.
  * Os dois numeros saem da propria jornada (12 trabalhadas, 36 ate a proxima
- * entrada), entao nao e apelido inventado: e a mesma escala dita na unidade em
- * que ela e contratada. Fora desse formato, o rotulo continua sendo o de dias.
- *
- * Em `escalas` esse apelido vive no campo `nome`; aqui nao ha nome a preencher,
- * e obrigar a digitar "12x36" ao lado de um ciclo que ja diz isso seria pedir a
- * mesma informacao duas vezes.
+ * entrada), entao nao e apelido inventado.
  */
-function rotuloDoPadrao(vigencia: VigenciaDoCiclo) {
-  const horas = duracaoEmMinutos(vigencia.entrada, vigencia.saida) / 60;
-  const umDiaSim = vigencia.diasCiclo === 2 && vigencia.folgas.length === 1;
+function rotuloDoPadrao(ciclo: Ciclo & { entrada: string; saida: string }) {
+  const horas = duracaoEmMinutos(ciclo.entrada, ciclo.saida) / 60;
+  const umDiaSim = ciclo.diasCiclo === 2 && ciclo.folgas.length === 1;
 
-  return umDiaSim && Number.isInteger(horas)
-    ? `${horas}x${48 - horas}`
-    : rotuloDoCiclo(vigencia as Ciclo);
+  return umDiaSim && Number.isInteger(horas) ? `${horas}x${48 - horas}` : rotuloDoCiclo(ciclo);
 }
 
-/** "4x2 · 06:00-18:00" — uma vigencia em uma linha. */
+/** "4x2 · 06:00-18:00" — o padrao de uma escala em uma linha. */
+export function detalheDaEscala(escala: Ciclo & { entrada: string; saida: string }) {
+  return `${rotuloDoPadrao(escala)} · ${escala.entrada}-${escala.saida}`;
+}
+
+/** O nome da escala exigida, ou "Sem escala". */
 export function rotuloDaVigencia(vigencia: VigenciaDoCiclo) {
-  return `${rotuloDoPadrao(vigencia)} · ${vigencia.entrada}-${vigencia.saida}`;
+  return vigencia.escala ? vigencia.escala.nome : "Sem escala";
 }
 
 /**
  * O contrato de uma turma inteiro, numa linha:
- * `12x36 · 06:00-18:00 → 4x2 · 06:00-18:00 desde 28/08`.
+ * `12x36 Diurno → 4x2 Diurno desde 28/08`.
  *
  * Uma vigencia so sai sem data — dizer "desde sempre" ao lado de toda funcao que
  * nunca trocou de escala seria ruido em quase toda a tela.
@@ -159,55 +193,13 @@ export function rotuloDasVigencias(vigencias: readonly VigenciaDoCiclo[]) {
     .join(" → ");
 }
 
-/**
- * As posicoes de folga como o formulario as manda: "2", "6 7", "7,13".
- *
- * Aceita virgula, espaco e ponto-e-virgula porque quem digita "6,7" e quem
- * digita "6 7" quis a mesma coisa, e recusar por causa do separador seria
- * cobrar um formato que a tela nao explicou. Fora do ciclo, repetida ou nao
- * numerica e recusa — cada uma tem consequencia direta no previsto do mes.
- */
-export function lerFolgas(texto: string, diasCiclo: number): number[] | null {
-  const partes = texto
-    .split(/[\s,;]+/)
-    .map((parte) => parte.trim())
-    .filter(Boolean);
-
-  const folgas = new Set<number>();
-
-  for (const parte of partes) {
-    if (!/^\d{1,2}$/.test(parte)) {
-      return null;
-    }
-
-    const dia = Number(parte);
-
-    if (dia < 1 || dia > diasCiclo) {
-      return null;
-    }
-
-    folgas.add(dia);
-  }
-
-  // Ciclo sem nenhum dia de trabalho nao e escala de coisa nenhuma: o previsto
-  // sairia com folga nos trinta e um dias. Mesmo `check` do banco.
-  if (folgas.size >= diasCiclo) {
-    return null;
-  }
-
-  return [...folgas].sort((a, b) => a - b);
-}
-
-/** O inverso de `lerFolgas`, para o campo voltar preenchido: `6 7`. */
-export function formatarFolgas(folgas: readonly number[]) {
-  return folgas.join(" ");
-}
-
 /** O que o contrato de uma turma diz de um dia, sem sigla: so trabalho ou folga. */
 export type DiaDaTurma = {
   data: string;
   /** A vigencia que vale no dia. `null` antes da primeira: o dia fica sem previsto. */
   vigencia: VigenciaDoCiclo | null;
+  /** A jornada do dia (excecao da escala incluida). `null` na folga e sem escala. */
+  jornada: JornadaDoDia | null;
   trabalho: boolean;
 };
 
@@ -223,14 +215,9 @@ export function diasDaTurma(
 ): DiaDaTurma[] {
   return dias.map((data) => {
     const vigencia = vigenciaDoDia(data, vigenciasDaTurma);
+    const jornada = jornadaDoContrato(data, vigenciasDaTurma, primeiroDia);
 
-    return {
-      data,
-      vigencia,
-      trabalho: vigencia
-        ? preveTrabalho(data, ancoraDaVigencia(vigencia, primeiroDia), vigencia)
-        : false,
-    };
+    return { data, vigencia, jornada, trabalho: jornada !== null };
   });
 }
 
@@ -293,9 +280,18 @@ export function derivarPrevisto(
      * vigencia nao vale. `null` deixa o previsto sem horario, como antes.
      */
     horarioDaLinha?: { entrada: string; saida: string } | null;
+    /** O periodo da linha dentro da competencia. Fora dele o dia nao tem previsto. */
+    periodo?: PeriodoDaLinha;
   },
 ): Record<string, PrevistoDoDia> {
-  const { dias, siglas, primeiroDia, horarioDaVigencia, horarioDaLinha = null } = contexto;
+  const {
+    dias,
+    siglas,
+    primeiroDia,
+    horarioDaVigencia,
+    horarioDaLinha = null,
+    periodo = SEM_PERIODO,
+  } = contexto;
 
   if (vigenciasDaTurma.length === 0 || !siglas) {
     return {};
@@ -306,28 +302,74 @@ export function derivarPrevisto(
   for (const data of dias) {
     const vigencia = vigenciaDoDia(data, vigenciasDaTurma);
 
-    if (!vigencia) {
+    if (!vigencia?.escala || !dentroDoPeriodo(data, periodo)) {
       continue;
     }
 
-    previsto[data] = preveTrabalho(data, ancoraDaVigencia(vigencia, primeiroDia), vigencia)
-      ? {
-          eventoCodigo: siglas.trabalho.codigo,
-          eventoCor: siglas.trabalho.cor,
-          natureza: "trabalho",
-          entrada: horarioDaVigencia ? vigencia.entrada : (horarioDaLinha?.entrada ?? null),
-          saida: horarioDaVigencia ? vigencia.saida : (horarioDaLinha?.saida ?? null),
-        }
-      : {
-          eventoCodigo: siglas.folga.codigo,
-          eventoCor: siglas.folga.cor,
-          natureza: "folga",
-          entrada: null,
-          saida: null,
-        };
+    const jornada = jornadaDoContrato(data, vigenciasDaTurma, primeiroDia);
+
+    if (!jornada) {
+      previsto[data] = {
+        eventoCodigo: siglas.folga.codigo,
+        eventoCor: siglas.folga.cor,
+        natureza: "folga",
+        entrada: null,
+        saida: null,
+        minutos: null,
+        marcacoes: 0,
+      };
+      continue;
+    }
+
+    const horario = horarioDaVigencia ? jornada : horarioDaLinha;
+
+    previsto[data] = {
+      eventoCodigo: siglas.trabalho.codigo,
+      eventoCor: siglas.trabalho.cor,
+      natureza: "trabalho",
+      entrada: horario?.entrada ?? null,
+      saida: horario?.saida ?? null,
+      // O intervalo e o da escala; o horario proprio da linha nao declara um.
+      minutos: horarioDaVigencia
+        ? jornadaLiquidaEmMinutos(jornada.entrada, jornada.saida, jornada.intrajornadaMinutos)
+        : horarioDaLinha
+          ? duracaoEmMinutos(horarioDaLinha.entrada, horarioDaLinha.saida)
+          : null,
+      marcacoes: jornada.marcacoesEsperadas,
+    };
   }
 
   return previsto;
+}
+
+/**
+ * De quando ate quando a linha vale. `null` nas duas pontas = a competencia
+ * inteira. Fora dele o dia nao tem previsto nem se preenche.
+ */
+/**
+ * De quando ate quando a linha vale, dentro da competencia. `null` nas duas
+ * pontas e o mes inteiro. E o que encerra a vaga sem efetivo no dia em que
+ * alguem assume o posto, e o que abre a linha de quem chegou no meio do mes.
+ */
+export type PeriodoDaLinha = { inicio: string | null; fim: string | null };
+
+export const SEM_PERIODO: PeriodoDaLinha = { inicio: null, fim: null };
+
+export function dentroDoPeriodo(data: string, { inicio, fim }: PeriodoDaLinha) {
+  return (inicio === null || data >= inicio) && (fim === null || data <= fim);
+}
+
+/** "a partir de 05/12", "até 04/12", "de 05/12 a 10/12" — `null` no mes inteiro. */
+export function descreverPeriodo({ inicio, fim }: PeriodoDaLinha) {
+  if (inicio && fim) {
+    return `de ${formatarData(inicio)} a ${formatarData(fim)}`;
+  }
+
+  if (inicio) {
+    return `a partir de ${formatarData(inicio)}`;
+  }
+
+  return fim ? `até ${formatarData(fim)}` : null;
 }
 
 /** Como cada turma se chama na tela. */

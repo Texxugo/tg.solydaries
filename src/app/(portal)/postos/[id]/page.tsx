@@ -9,6 +9,7 @@ import {
   nomeDaCompetencia,
 } from "@/features/competencias/periodo";
 import { competenciaEmVigor } from "@/features/competencias/queries";
+import { listarEscalasAtivas } from "@/features/escalas/queries";
 import { listarEventosAtivos } from "@/features/eventos/queries";
 import { listarEmpresas } from "@/features/funcionarios/queries";
 import { FichaPosto } from "@/features/postos/components/ficha-posto";
@@ -31,11 +32,12 @@ export default async function PostoPage({ params }: PageProps<"/postos/[id]">) {
     notFound();
   }
 
-  const [empresas, eventos, grupo, vigor] = await Promise.all([
+  const [empresas, eventos, grupo, vigor, escalas] = await Promise.all([
     listarEmpresas(),
     listarEventosAtivos(),
     obterGrupoDeContato(posto.id),
     competenciaEmVigor(),
+    listarEscalasAtivas(),
   ]);
 
   return (
@@ -44,6 +46,7 @@ export default async function PostoPage({ params }: PageProps<"/postos/[id]">) {
       empresas={empresas}
       eventosDeTrabalho={eventos.filter((evento) => evento.natureza === "trabalho")}
       grupo={grupo}
+      escalas={escalas}
       periodo={periodoDaPrevia(vigor?.competencia ?? null)}
     />
   );

@@ -17,6 +17,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import type { EscalaParaAtribuicao } from "@/features/escalas/types";
 import type { EventoDaGrade } from "@/features/eventos/types";
 import { atualizarFuncao, criarFuncao } from "@/features/postos/actions";
 import {
@@ -46,6 +47,7 @@ export function PainelDaFuncao({
   rotuloDoPosto,
   funcao,
   eventosDeTrabalho,
+  escalas,
   periodo,
   aoCriar,
   recemCriada,
@@ -57,6 +59,7 @@ export function PainelDaFuncao({
   /** `null` na funcao nova. */
   funcao: FuncaoResumo | null;
   eventosDeTrabalho: readonly EventoDaGrade[];
+  escalas: readonly EscalaParaAtribuicao[];
   periodo: PeriodoDaPrevia;
   aoCriar: (funcaoId: string) => void;
   /** A funcao acabou de nascer: a escala abre direto no formulario. */
@@ -195,6 +198,7 @@ export function PainelDaFuncao({
                 funcaoId={funcao.id}
                 turma="escala"
                 vigenciasDaFuncao={funcao.vigencias}
+                escalas={escalas}
                 periodo={periodo}
                 abrirNova={recemCriada}
               />
@@ -202,6 +206,7 @@ export function PainelDaFuncao({
                 funcaoId={funcao.id}
                 turma="contraescala"
                 vigenciasDaFuncao={funcao.vigencias}
+                escalas={escalas}
                 periodo={periodo}
               />
             </>

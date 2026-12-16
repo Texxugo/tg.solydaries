@@ -17,17 +17,19 @@ import {
   sinalizacoesDia,
 } from "@/db/schema";
 import { exigirAcesso } from "@/features/auth/queries";
-import { formatarData } from "@/features/competencias/periodo";
+import { diaAnterior, formatarData } from "@/features/competencias/periodo";
 import { competenciaDeEscrita } from "@/features/competencias/queries";
 import { ehViolacaoDeUnicidade } from "@/lib/postgres";
 
 import { chaveDaCelula, diasTrabalhadosPorTroca, lerPessoaEscolhida } from "./grade";
 import { preencherPeloEfetivoEPonto } from "./efetivo-e-ponto";
 import { gravarDiasEmBranco } from "./lote";
+import { dentroDoPeriodo, descreverPeriodo } from "./previsto";
 import { obterGrade } from "./queries";
 import {
   incluirFreelancerSchema,
   incluirFuncionarioSchema,
+  incluirVagaSchema,
   limparDiaSchema,
   linhaSchema,
   pessoasDaFuncaoSchema,
@@ -122,6 +124,8 @@ async function conferirDia(linhaId: string, data: string) {
       freelancerId: preenchimentoLinhas.freelancerId,
       funcaoNome: funcoesPosto.nome,
       postoId: funcoesPosto.postoId,
+      inicio: preenchimentoLinhas.inicio,
+      fim: preenchimentoLinhas.fim,
     })
     .from(preenchimentoLinhas)
     .innerJoin(funcoesPosto, eq(funcoesPosto.id, preenchimentoLinhas.funcaoId))
@@ -136,6 +140,15 @@ async function conferirDia(linhaId: string, data: string) {
     return {
       ok: false as const,
       mensagem: "Esta pessoa nao esta na escala da competencia aberta.",
+    };
+  }
+
+  // O dia fora do periodo da linha e de outra linha (a vaga que a pessoa
+  // assumiu, o posto de antes): a grade o desenha bloqueado, e a action recusa.
+  if (!dentroDoPeriodo(data, linha)) {
+    return {
+      ok: false as const,
+      mensagem: `Este dia esta fora do periodo desta linha (${descreverPeriodo(linha)}).`,
     };
   }
 
@@ -770,6 +783,11 @@ export async function preencherDias(
     const trabalhados = diasTrabalhadosPorTroca(Object.values(linha.realizado));
 
     for (const data of dias) {
+      // Fora do periodo da linha o dia nao e dela: nem conta, nem se grava.
+      if (!dentroDoPeriodo(data, linha.periodo)) {
+        continue;
+      }
+
       if (linha.realizado[data] || trabalhados.has(data)) {
         jaPreenchidos += 1;
         continue;
@@ -1079,6 +1097,145 @@ function proximaOrdem(funcaoId: string, competenciaId: string) {
   ), 0)`;
 }
 
+/**
+ * A data de entrada conferida contra a competencia: a linha so vale dentro
+ * dela, e um dia fora do periodo nao seria desenhado em lugar nenhum.
+ */
+function conferirInicio(
+  inicio: string | null,
+  competencia: { dataInicio: string; dataFim: string },
+) {
+  return inicio === null || (inicio >= competencia.dataInicio && inicio <= competencia.dataFim);
+}
+
+/** Quem e o dono da linha nova: um funcionario ou um freelancer. */
+type DonoDaLinha = { funcionarioId: string } | { freelancerId: string };
+
+/**
+ * Poe a pessoa na funcao — e, se ela assume uma vaga sem efetivo, encerra a
+ * vaga no mesmo gesto. E o que impede o "sem efetivo" de continuar contando
+ * dias depois que alguem chegou.
+ *
+ * Duas formas, conforme a data:
+ *
+ * - a pessoa entra **depois** do comeco da vaga (o Zett, que chegou em 05/12):
+ *   a vaga termina na vespera e a linha nova comeca no dia, herdando turma,
+ *   sigla e horario da vaga — ela ocupa o mesmo lugar da escala;
+ * - a pessoa entra **desde** o comeco da vaga: a propria linha da vaga passa a
+ *   ser dela, com os dias que ja estavam preenchidos. Uma vaga de zero dias ao
+ *   lado de uma pessoa com os mesmos dias seria uma linha sem sentido.
+ *
+ * A vaga e lida `for update`: duas pessoas assumindo a mesma vaga ao mesmo
+ * tempo nao a encerram duas vezes.
+ */
+async function entrarNaFuncao(
+  tx: Transacao,
+  {
+    competencia,
+    funcaoId,
+    inicio,
+    vagaId,
+    dono,
+  }: {
+    competencia: { id: string; dataInicio: string };
+    funcaoId: string;
+    inicio: string | null;
+    vagaId: string | null;
+    dono: DonoDaLinha;
+  },
+): Promise<
+  { ok: true; vaga: "nenhuma" | "encerrada" | "assumida" } | { ok: false; mensagem: string }
+> {
+  if (!vagaId) {
+    await tx.insert(preenchimentoLinhas).values({
+      competenciaId: competencia.id,
+      funcaoId,
+      ...dono,
+      inicio,
+      ordem: proximaOrdem(funcaoId, competencia.id),
+    });
+
+    return { ok: true, vaga: "nenhuma" };
+  }
+
+  const [vaga] = await tx
+    .select({
+      id: preenchimentoLinhas.id,
+      turma: preenchimentoLinhas.turma,
+      eventoTrabalhoId: preenchimentoLinhas.eventoTrabalhoId,
+      horaEntrada: preenchimentoLinhas.horaEntrada,
+      horaSaida: preenchimentoLinhas.horaSaida,
+      inicio: preenchimentoLinhas.inicio,
+      fim: preenchimentoLinhas.fim,
+      ordem: preenchimentoLinhas.ordem,
+    })
+    .from(preenchimentoLinhas)
+    .where(
+      and(
+        eq(preenchimentoLinhas.id, vagaId),
+        eq(preenchimentoLinhas.competenciaId, competencia.id),
+        eq(preenchimentoLinhas.funcaoId, funcaoId),
+        isNull(preenchimentoLinhas.funcionarioId),
+        isNull(preenchimentoLinhas.freelancerId),
+      ),
+    )
+    .for("update");
+
+  if (!vaga) {
+    return { ok: false, mensagem: "A vaga escolhida nao esta mais aberta nesta funcao." };
+  }
+
+  const comeco = inicio ?? competencia.dataInicio;
+
+  if (vaga.fim !== null && vaga.fim < comeco) {
+    return {
+      ok: false,
+      mensagem: `A vaga ja estava encerrada em ${formatarData(vaga.fim)}, antes desta entrada.`,
+    };
+  }
+
+  if (comeco <= (vaga.inicio ?? competencia.dataInicio)) {
+    await tx
+      .update(preenchimentoLinhas)
+      .set({ ...dono, inicio: inicio ?? vaga.inicio })
+      .where(eq(preenchimentoLinhas.id, vaga.id));
+
+    return { ok: true, vaga: "assumida" };
+  }
+
+  await tx
+    .update(preenchimentoLinhas)
+    .set({ fim: diaAnterior(comeco) })
+    .where(eq(preenchimentoLinhas.id, vaga.id));
+
+  await tx.insert(preenchimentoLinhas).values({
+    competenciaId: competencia.id,
+    funcaoId,
+    ...dono,
+    turma: vaga.turma,
+    eventoTrabalhoId: vaga.eventoTrabalhoId,
+    horaEntrada: vaga.horaEntrada,
+    horaSaida: vaga.horaSaida,
+    inicio: comeco,
+    // A vaga que fechava antes do fim do mes passa o mesmo fim adiante: a
+    // pessoa cobre o que faltava cobrir, e nao o mes inteiro.
+    fim: vaga.fim,
+    // O mesmo lugar da vaga na faixa, logo abaixo dela.
+    ordem: vaga.ordem,
+  });
+
+  return { ok: true, vaga: "encerrada" };
+}
+
+/** O que a mensagem diz sobre a vaga, depois da inclusao. */
+function fraseDaVaga(vaga: "nenhuma" | "encerrada" | "assumida", inicio: string | null) {
+  if (vaga === "encerrada" && inicio) {
+    return ` O sem efetivo foi encerrado em ${formatarData(diaAnterior(inicio))}.`;
+  }
+
+  return vaga === "assumida" ? " Ocupou o lugar do sem efetivo." : "";
+}
+
 export async function incluirFuncionario(
   _estadoAnterior: IncluirPessoaState,
   formData: FormData,
@@ -1094,6 +1251,8 @@ export async function incluirFuncionario(
   const resultado = incluirFuncionarioSchema.safeParse({
     funcaoId: String(formData.get("funcaoId") ?? ""),
     funcionarioId: String(formData.get("funcionarioId") ?? ""),
+    inicio: String(formData.get("inicio") ?? ""),
+    vagaId: String(formData.get("vagaId") ?? ""),
   });
 
   if (!resultado.success) {
@@ -1104,7 +1263,15 @@ export async function incluirFuncionario(
     };
   }
 
-  const { funcaoId, funcionarioId } = resultado.data;
+  const { funcaoId, funcionarioId, inicio, vagaId } = resultado.data;
+
+  if (!conferirInicio(inicio, escrita.competencia)) {
+    return {
+      status: "error",
+      mensagem: "Confira os campos destacados.",
+      erros: { inicio: ["A data precisa estar dentro da competencia"] },
+    };
+  }
 
   const [pessoa] = await db
     .select({ nome: funcionarios.nome })
@@ -1119,13 +1286,18 @@ export async function incluirFuncionario(
     };
   }
 
+  let entrada: Awaited<ReturnType<typeof entrarNaFuncao>>;
+
   try {
-    await db.insert(preenchimentoLinhas).values({
-      competenciaId: escrita.competencia.id,
-      funcaoId,
-      funcionarioId,
-      ordem: proximaOrdem(funcaoId, escrita.competencia.id),
-    });
+    entrada = await db.transaction((tx) =>
+      entrarNaFuncao(tx, {
+        competencia: escrita.competencia,
+        funcaoId,
+        inicio,
+        vagaId,
+        dono: { funcionarioId },
+      }),
+    );
   } catch (erro) {
     // O indice parcial e quem garante que a mesma pessoa nao entre duas vezes
     // no bloco: entre o SELECT acima e este INSERT, outra requisicao pode ter
@@ -1142,11 +1314,15 @@ export async function incluirFuncionario(
     return { status: "error", mensagem: FALHA_GENERICA };
   }
 
+  if (!entrada.ok) {
+    return { status: "error", mensagem: entrada.mensagem };
+  }
+
   refresh();
 
   return {
     status: "success",
-    mensagem: `${pessoa.nome} entrou na escala.`,
+    mensagem: `${pessoa.nome} entrou na escala.${fraseDaVaga(entrada.vaga, inicio)}`,
     chave: crypto.randomUUID(),
   };
 }
@@ -1175,6 +1351,8 @@ export async function incluirFreelancer(
     funcaoId: String(formData.get("funcaoId") ?? ""),
     nome: String(formData.get("nome") ?? ""),
     codigo: String(formData.get("codigo") ?? ""),
+    inicio: String(formData.get("inicio") ?? ""),
+    vagaId: String(formData.get("vagaId") ?? ""),
   });
 
   if (!resultado.success) {
@@ -1185,17 +1363,28 @@ export async function incluirFreelancer(
     };
   }
 
-  const { funcaoId, nome, codigo } = resultado.data;
+  const { funcaoId, nome, codigo, inicio, vagaId } = resultado.data;
+
+  if (!conferirInicio(inicio, escrita.competencia)) {
+    return {
+      status: "error",
+      mensagem: "Confira os campos destacados.",
+      erros: { inicio: ["A data precisa estar dentro da competencia"] },
+    };
+  }
+
+  let entrada: Awaited<ReturnType<typeof entrarNaFuncao>>;
 
   try {
-    await db.transaction(async (tx) => {
+    entrada = await db.transaction(async (tx) => {
       const freelancerId = await encontrarOuCriarFreelancer(tx, nome, codigo);
 
-      await tx.insert(preenchimentoLinhas).values({
-        competenciaId: escrita.competencia.id,
+      return entrarNaFuncao(tx, {
+        competencia: escrita.competencia,
         funcaoId,
-        freelancerId,
-        ordem: proximaOrdem(funcaoId, escrita.competencia.id),
+        inicio,
+        vagaId,
+        dono: { freelancerId },
       });
     });
   } catch (erro) {
@@ -1211,9 +1400,81 @@ export async function incluirFreelancer(
     return { status: "error", mensagem: FALHA_GENERICA };
   }
 
+  if (!entrada.ok) {
+    return { status: "error", mensagem: entrada.mensagem };
+  }
+
   refresh();
 
-  return { status: "success", mensagem: `${nome} entrou na escala.`, chave: crypto.randomUUID() };
+  return {
+    status: "success",
+    mensagem: `${nome} entrou na escala.${fraseDaVaga(entrada.vaga, inicio)}`,
+    chave: crypto.randomUUID(),
+  };
+}
+
+/**
+ * Abre uma vaga sem efetivo na funcao: o lugar da escala que ninguem cobre.
+ *
+ * E uma linha sem dono, e nao um funcionario ficticio: previsto e realizado
+ * como os de qualquer linha, sem relogio nem apontamento, e quem chegar depois
+ * a assume pela inclusao (`entrarNaFuncao()`), que a encerra na vespera. Pode
+ * haver mais de uma na mesma funcao — sao dois lugares descobertos.
+ */
+export async function incluirVaga(
+  _estadoAnterior: IncluirPessoaState,
+  formData: FormData,
+): Promise<IncluirPessoaState> {
+  await exigirAcesso(AREA);
+
+  const escrita = await competenciaDeEscrita(formData.get("competenciaId"));
+
+  if (!escrita.ok) {
+    return { status: "error", mensagem: escrita.mensagem };
+  }
+
+  const resultado = incluirVagaSchema.safeParse({
+    funcaoId: String(formData.get("funcaoId") ?? ""),
+    inicio: String(formData.get("inicio") ?? ""),
+  });
+
+  if (!resultado.success) {
+    return {
+      status: "error",
+      mensagem: "Confira os campos destacados.",
+      erros: z.flattenError(resultado.error).fieldErrors,
+    };
+  }
+
+  const { funcaoId, inicio } = resultado.data;
+
+  if (!conferirInicio(inicio, escrita.competencia)) {
+    return {
+      status: "error",
+      mensagem: "Confira os campos destacados.",
+      erros: { inicio: ["A data precisa estar dentro da competencia"] },
+    };
+  }
+
+  try {
+    await db.insert(preenchimentoLinhas).values({
+      competenciaId: escrita.competencia.id,
+      funcaoId,
+      inicio,
+      ordem: proximaOrdem(funcaoId, escrita.competencia.id),
+    });
+  } catch (erro) {
+    console.error("Falha ao abrir vaga sem efetivo", erro);
+    return { status: "error", mensagem: FALHA_GENERICA };
+  }
+
+  refresh();
+
+  return {
+    status: "success",
+    mensagem: "Vaga sem efetivo aberta.",
+    chave: crypto.randomUUID(),
+  };
 }
 
 /**
@@ -1322,9 +1583,13 @@ export async function definirPessoasDaFuncao(
   const observacoes = formData.getAll("observacao").map(String);
   const entradas = formData.getAll("horaEntrada").map(String);
   const saidas = formData.getAll("horaSaida").map(String);
+  const inicios = formData.getAll("inicio").map(String);
+  const fins = formData.getAll("fim").map(String);
 
   if (
-    ![turmas, siglas, observacoes, entradas, saidas].every((campo) => campo.length === ids.length)
+    ![turmas, siglas, observacoes, entradas, saidas, inicios, fins].every(
+      (campo) => campo.length === ids.length,
+    )
   ) {
     return { status: "error", mensagem: "Formulario incompleto. Recarregue a tela." };
   }
@@ -1337,6 +1602,8 @@ export async function definirPessoasDaFuncao(
       horaEntrada: entradas[indice],
       horaSaida: saidas[indice],
       observacao: observacoes[indice],
+      inicio: inicios[indice],
+      fim: fins[indice],
     })),
   );
 
@@ -1345,6 +1612,22 @@ export async function definirPessoasDaFuncao(
   }
 
   const linhas = resultado.data;
+  const { dataInicio, dataFim } = escrita.competencia;
+
+  // O periodo da linha mora dentro da competencia: fora dela nenhum dia seria
+  // desenhado, e a linha sumiria da conta sem que nada acusasse.
+  if (
+    linhas.some(
+      (linha) =>
+        (linha.inicio !== null && (linha.inicio < dataInicio || linha.inicio > dataFim)) ||
+        (linha.fim !== null && (linha.fim < dataInicio || linha.fim > dataFim)),
+    )
+  ) {
+    return {
+      status: "error",
+      mensagem: `O periodo precisa ficar dentro da competencia (${formatarData(dataInicio)} a ${formatarData(dataFim)}).`,
+    };
+  }
 
   /*
     A sigla escrita nos dias de trabalho precisa ser de trabalho: uma folga ali
@@ -1392,6 +1675,8 @@ export async function definirPessoasDaFuncao(
             horaEntrada: linha.eventoTrabalhoId ? linha.horaEntrada : null,
             horaSaida: linha.eventoTrabalhoId ? linha.horaSaida : null,
             observacao: linha.observacao,
+            inicio: linha.inicio,
+            fim: linha.fim,
           })
           .where(
             and(

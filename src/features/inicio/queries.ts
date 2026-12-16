@@ -82,15 +82,20 @@ export async function andamentoDaEscala(competencia: CompetenciaResumo, ate: str
   }
 
   const fim = ate > competencia.dataFim ? competencia.dataFim : ate;
-  const dias =
-    Math.round(
-      (Date.parse(`${fim}T00:00:00Z`) - Date.parse(`${competencia.dataInicio}T00:00:00Z`)) /
-        86_400_000,
-    ) + 1;
+  // A celula de um dia fora do periodo da linha (gravada antes de a pessoa
+  // sair, por exemplo) nao conta: o dia ja nao e dela.
+  const dentroDoPeriodoDaLinha = sql`${preenchimentoDias.data} between coalesce(${preenchimentoLinhas.inicio}, ${preenchimentoDias.data}) and coalesce(${preenchimentoLinhas.fim}, ${preenchimentoDias.data})`;
 
   const [[linhas], [preenchidos]] = await Promise.all([
+    // Cada linha espera so os dias do proprio periodo: quem entrou no dia 5 nao
+    // deve os quatro primeiros, e a vaga encerrada nao deve os seguintes.
     db
-      .select({ total: count() })
+      .select({
+        total: sql<number>`cast(coalesce(sum(greatest(0,
+          least(coalesce(${preenchimentoLinhas.fim}, ${fim}::date), ${fim}::date)
+          - greatest(coalesce(${preenchimentoLinhas.inicio}, ${competencia.dataInicio}::date), ${competencia.dataInicio}::date)
+          + 1)), 0) as int)`,
+      })
       .from(preenchimentoLinhas)
       .where(eq(preenchimentoLinhas.competenciaId, competencia.id)),
     db
@@ -101,9 +106,10 @@ export async function andamentoDaEscala(competencia: CompetenciaResumo, ate: str
         and(
           eq(preenchimentoLinhas.competenciaId, competencia.id),
           lte(preenchimentoDias.data, fim),
+          dentroDoPeriodoDaLinha,
         ),
       ),
   ]);
 
-  return { preenchidos: preenchidos?.total ?? 0, esperados: (linhas?.total ?? 0) * dias };
+  return { preenchidos: preenchidos?.total ?? 0, esperados: linhas?.total ?? 0 };
 }

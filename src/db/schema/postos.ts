@@ -14,6 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { escalas } from "./escalas";
 import { eventos } from "./eventos";
 import { empresas, funcionarios } from "./funcionarios";
 import { usuarios } from "./usuarios";
@@ -164,22 +165,26 @@ export const funcaoCiclos = pgTable(
     /** `null` = vale desde sempre, ate a proxima vigencia desta turma comecar. */
     vigenciaInicio: date("vigencia_inicio", { mode: "string" }),
     /**
-     * De quantos em quantos dias o padrao se repete, e quais posicoes sao
-     * folga. Mesmo formato de `escalas`+`escala_folgas` e pela mesma razao: ha
-     * escala em que a folga anda, e nenhum par "N trabalhados x M de folga"
-     * descreve um 6x1 alternado. As posicoes sao um `smallint[]` em vez de
-     * tabela filha porque nunca sao lidas nem escritas sem a vigencia.
+     * A escala cadastrada que o posto exige nesta vigencia: ciclo, folgas,
+     * horario, intervalo, marcacoes e os dias de excecao (a sexta que sai uma
+     * hora mais cedo) vem todos dela. `null` = "sem escala definida", e o dia
+     * fica sem previsto ate alguem escolher — e o estado em que as vigencias
+     * anteriores a esta coluna ficaram.
+     *
+     * `restrict`: a escala nao se apaga (e desativada), e apagar uma em uso
+     * reescreveria o previsto de todo posto que a exige.
      */
-    diasCiclo: smallint("dias_ciclo").notNull(),
-    folgas: smallint("folgas").array().notNull().default([]),
+    escalaId: uuid("escala_id").references(() => escalas.id, { onDelete: "restrict" }),
     /**
-     * O horario que o previsto carrega. `time` sem fuso, como em `escalas`:
-     * horario de escala nao tem dia a que pertencer, e converter para `Date` so
-     * deixaria o horario de verao mover a jornada. A virada de turno se le do
-     * proprio par (`saida < entrada`).
+     * **Legado, so leitura.** O ciclo e o horario que a vigencia guardava antes
+     * de apontar para uma escala cadastrada. Nada os usa no previsto; a tela os
+     * mostra como "Antes: 5x2 · 07:00-17:00" so enquanto a vigencia esta sem
+     * escala, para quem escolhe saber o que havia. Escolher a escala os apaga.
      */
-    entrada: time("entrada").notNull(),
-    saida: time("saida").notNull(),
+    diasCiclo: smallint("dias_ciclo"),
+    folgas: smallint("folgas").array().notNull().default([]),
+    entrada: time("entrada"),
+    saida: time("saida"),
     /**
      * Em que dia a **posicao 1** do ciclo cai.
      *
@@ -198,6 +203,8 @@ export const funcaoCiclos = pgTable(
     // Como a derivacao do previsto consulta: as vigencias de uma turma, em
     // ordem, para achar a que vale em cada dia.
     index("funcao_ciclos_vigencia_idx").on(tabela.funcaoId, tabela.turma, tabela.vigenciaInicio),
+    // "Que postos exigem esta escala?" — e o `restrict` da FK, sem varrer a tabela.
+    index("funcao_ciclos_escala_idx").on(tabela.escalaId),
     // Duas vigencias da mesma turma no mesmo dia nao respondem qual vale.
     uniqueIndex("funcao_ciclos_vigencia_unica")
       .on(tabela.funcaoId, tabela.turma, tabela.vigenciaInicio)
