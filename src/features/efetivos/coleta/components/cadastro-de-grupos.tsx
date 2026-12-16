@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, MessageSquarePlus, MoreHorizontal } from "lucide-react";
+import { ChevronDown, LoaderCircle, MessageSquarePlus, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -20,6 +20,7 @@ import {
   type GrupoNaoCadastrado,
 } from "@/features/efetivos/coleta/types";
 import type { PostoParaEscolha } from "@/features/postos/types";
+import { usePreferenciaLocal } from "@/hooks/use-preferencia-local";
 import { cn } from "@/lib/utils";
 
 import { PainelDoGrupo, type GrupoDoPainel } from "./painel-do-grupo";
@@ -56,6 +57,9 @@ export function CadastroDeGrupos({
   postos: readonly PostoParaEscolha[];
 }) {
   const [aberto, setAberto] = useState<GrupoDoPainel | null>(null);
+  // Recolhida, a faixa fica so com a linha do resumo; a escolha vale para as
+  // proximas visitas, porque a fila costuma ser a mesma de um dia para o outro.
+  const [recolhida, setRecolhida] = usePreferenciaLocal("tg-grupos-detectados-recolhida", false);
 
   const novos = naoCadastrados.filter((grupo) => !grupo.oculto);
   const ignorados = naoCadastrados.filter((grupo) => grupo.oculto);
@@ -87,7 +91,7 @@ export function CadastroDeGrupos({
         >
           <div className="flex items-center gap-2">
             <MessageSquarePlus className="text-primary size-4 shrink-0" aria-hidden />
-            <p className="flex-1">
+            <p className="min-w-0 flex-1">
               {novos.length === 0 ? (
                 "Nenhum grupo novo mandou mensagem"
               ) : (
@@ -114,10 +118,29 @@ export function CadastroDeGrupos({
                   : `${ocultos} ignorado${ocultos === 1 ? "" : "s"}`}
               </Link>
             ) : null}
+            {naoCadastrados.length > 0 ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-expanded={!recolhida}
+                aria-controls="grupos-detectados"
+                aria-label={recolhida ? "Mostrar os grupos" : "Recolher os grupos"}
+                title={recolhida ? "Mostrar os grupos" : "Recolher os grupos"}
+                onClick={() => setRecolhida(!recolhida)}
+              >
+                <ChevronDown
+                  aria-hidden
+                  className={cn("transition-transform", recolhida && "-rotate-90")}
+                />
+              </Button>
+            ) : null}
           </div>
 
-          {naoCadastrados.length > 0 ? (
-            <ul className="bg-background divide-y rounded-md border shadow-xs">
+          {naoCadastrados.length > 0 && !recolhida ? (
+            <ul
+              id="grupos-detectados"
+              className="bg-background divide-y rounded-md border shadow-xs"
+            >
               {[...novos, ...ignorados].map((grupo) => (
                 <li
                   key={grupo.grupoId}

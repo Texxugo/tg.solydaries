@@ -578,254 +578,271 @@ function Conteudo({
         <input type="hidden" name="linhaId" value={dia.linhaId} />
         <input type="hidden" name="data" value={dia.data} />
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-4">
-          <Relogio
-            relogio={dia.relogio}
-            previsto={previsto}
-            sinalizacao={dia.sinalizacao}
-            aoSinalizar={aoSinalizar}
-            aoAnotar={aoAnotar}
-          />
+        {/*
+          O rodape rola junto com os campos e gruda embaixo so quando eles nao
+          cabem: num dia comum o "Gravar" fica logo depois da observacao, e nao
+          no pe de um painel de 900px — eram meia tela de mouse a cada dia.
+        */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <div className="space-y-5 p-4">
+            <Relogio
+              relogio={dia.relogio}
+              previsto={previsto}
+              sinalizacao={dia.sinalizacao}
+              aoSinalizar={aoSinalizar}
+              aoAnotar={aoAnotar}
+            />
 
-          <fieldset className="space-y-2" disabled={dia.trocaQueTrabalhou !== null}>
-            <legend className="mb-2 text-sm font-medium">O que aconteceu</legend>
-            <input type="hidden" name="eventoId" value={eventoId} />
-            {/*
+            <fieldset className="space-y-2" disabled={dia.trocaQueTrabalhou !== null}>
+              {/* "Igual ao previsto" mora aqui, ao lado das siglas que ele escolhe,
+                e nao no rodape: e o primeiro gesto do dia comum. O botao na
+                legenda nao se desabilita com o fieldset (regra do HTML). */}
+              <legend className="mb-2 flex w-full items-center justify-between gap-2 text-sm font-medium">
+                O que aconteceu
+                {previsto ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="-my-1 font-normal"
+                    onClick={copiarDoPrevisto}
+                  >
+                    <Wand2 aria-hidden />
+                    Igual ao previsto
+                  </Button>
+                ) : null}
+              </legend>
+              <input type="hidden" name="eventoId" value={eventoId} />
+              {/*
               Um botao por sigla, na cor do evento: um clique escolhe, e a letra
               no teclado tambem (fora de um campo). Clicar na escolhida a tira.
               O dia trabalhado de uma TE ja tem o que dizer: e trabalho, e quem
               o diz e a TE — outra sigla aqui contaria o mesmo dia duas vezes.
             */}
-            <div
-              role="radiogroup"
-              aria-label="O que aconteceu"
-              aria-describedby={dia.trocaQueTrabalhou ? "dia-eventoId-troca" : undefined}
-              className="flex flex-wrap gap-1.5"
-            >
-              {eventos.map((atual) => {
-                const escolhido = atual.id === eventoId;
+              <div
+                role="radiogroup"
+                aria-label="O que aconteceu"
+                aria-describedby={dia.trocaQueTrabalhou ? "dia-eventoId-troca" : undefined}
+                className="flex flex-wrap gap-1.5"
+              >
+                {eventos.map((atual) => {
+                  const escolhido = atual.id === eventoId;
 
-                return (
-                  <button
-                    key={atual.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={escolhido}
-                    title={atual.rotulo}
-                    onClick={() => setEventoId(escolhido ? "" : atual.id)}
-                    className={cn(
-                      "focus-visible:ring-ring/50 inline-flex h-7 min-w-9 items-center justify-center rounded-md px-2 font-mono text-xs font-medium transition-shadow outline-none focus-visible:ring-3 disabled:opacity-50",
-                      classesDaCor(atual.cor),
-                      escolhido
-                        ? "ring-primary ring-offset-background ring-2 ring-offset-1"
-                        : "opacity-80 hover:opacity-100",
-                    )}
-                  >
-                    {atual.codigo}
-                  </button>
-                );
-              })}
-            </div>
-            <p id="dia-eventoId-troca" className="text-muted-foreground text-sm">
-              {dia.trocaQueTrabalhou
-                ? `Dia trabalhado no lugar de ${formatarData(dia.trocaQueTrabalhou.data)} (${dia.trocaQueTrabalhou.eventoCodigo}). Para mudar, abra aquele dia.`
-                : evento
-                  ? evento.rotulo
-                  : "Sem sigla."}
-            </p>
-          </fieldset>
-
-          {evento?.exigeDiaTrabalhado ? (
-            <CampoDiaTrabalhado
-              valor={dataTrabalhada}
-              aoEscolher={setDataTrabalhada}
-              outrosDias={dia.outrosDias}
-              eventos={eventos}
-              aoUsarMarcacoes={(entrada, saida) => {
-                setHoraEntrada(entrada);
-                setHoraSaida(saida);
-                setErroDoHorario(null);
-                setErroDoExtra(null);
-              }}
-            />
-          ) : null}
-
-          <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="dia-horaEntrada">Entrada</Label>
-                <Input
-                  id="dia-horaEntrada"
-                  name="horaEntrada"
-                  type="time"
-                  value={horaEntrada}
-                  onChange={(campo) => {
-                    setHoraEntrada(campo.target.value);
-                    setErroDoHorario(null);
-                    // O aviso do extra fala justamente destes dois campos: deixa-lo
-                    // na tela depois de preenchidos seria cobrar o que ja foi feito.
-                    setErroDoExtra(null);
-                  }}
-                  // Um horario sem o outro nao mede jornada nenhuma — mesma regra do
-                  // `check preenchimento_dias_horario_completo`. Aqui ela e so o
-                  // atalho: a action confere de novo.
-                  required={horaSaida !== ""}
-                  aria-invalid={Boolean(erroDoHorario)}
-                />
+                  return (
+                    <button
+                      key={atual.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={escolhido}
+                      title={atual.rotulo}
+                      onClick={() => setEventoId(escolhido ? "" : atual.id)}
+                      className={cn(
+                        "focus-visible:ring-ring/50 inline-flex h-7 min-w-9 items-center justify-center rounded-md px-2 font-mono text-xs font-medium transition-shadow outline-none focus-visible:ring-3 disabled:opacity-50",
+                        classesDaCor(atual.cor),
+                        escolhido
+                          ? "ring-primary ring-offset-background ring-2 ring-offset-1"
+                          : "opacity-80 hover:opacity-100",
+                      )}
+                    >
+                      {atual.codigo}
+                    </button>
+                  );
+                })}
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="dia-horaSaida">Saída</Label>
-                <Input
-                  id="dia-horaSaida"
-                  name="horaSaida"
-                  type="time"
-                  value={horaSaida}
-                  onChange={(campo) => {
-                    setHoraSaida(campo.target.value);
-                    setErroDoHorario(null);
-                    setErroDoExtra(null);
-                  }}
-                  required={horaEntrada !== ""}
-                  aria-invalid={Boolean(erroDoHorario)}
-                  aria-describedby={erroDoHorario ? "dia-horario-erro" : "dia-horario-ajuda"}
-                />
-              </div>
-            </div>
-            {erroDoHorario ? (
-              <p id="dia-horario-erro" className="text-destructive text-sm">
-                {erroDoHorario}
+              <p id="dia-eventoId-troca" className="text-muted-foreground text-sm">
+                {dia.trocaQueTrabalhou
+                  ? `Dia trabalhado no lugar de ${formatarData(dia.trocaQueTrabalhou.data)} (${dia.trocaQueTrabalhou.eventoCodigo}). Para mudar, abra aquele dia.`
+                  : evento
+                    ? evento.rotulo
+                    : "Sem sigla."}
               </p>
-            ) : (
-              <p id="dia-horario-ajuda" className="text-muted-foreground text-xs">
-                Só quando difere do previsto.
-              </p>
-            )}
-          </div>
+            </fieldset>
 
-          {evento?.exigePessoa || pessoa.valor ? (
-            <div className="space-y-1.5">
-              <Label htmlFor="dia-pessoa">
-                Quem cobriu / com quem trocou
-                {evento?.exigePessoa ? <span className="text-destructive"> *</span> : null}
-              </Label>
-              <CampoPessoa
-                id="dia-pessoa"
-                name="pessoa"
-                valor={pessoa.valor}
-                nome={pessoa.nome}
-                aoEscolher={(escolha) => {
-                  setPessoa(escolha);
-                  setErroDaPessoa(null);
+            {evento?.exigeDiaTrabalhado ? (
+              <CampoDiaTrabalhado
+                valor={dataTrabalhada}
+                aoEscolher={setDataTrabalhada}
+                outrosDias={dia.outrosDias}
+                eventos={eventos}
+                aoUsarMarcacoes={(entrada, saida) => {
+                  setHoraEntrada(entrada);
+                  setHoraSaida(saida);
+                  setErroDoHorario(null);
+                  setErroDoExtra(null);
                 }}
-                erro={erroDaPessoa ?? undefined}
               />
-            </div>
-          ) : (
-            <input type="hidden" name="pessoa" value="" />
-          )}
+            ) : null}
 
-          {/*
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="dia-horaEntrada">Entrada</Label>
+                  <Input
+                    id="dia-horaEntrada"
+                    name="horaEntrada"
+                    type="time"
+                    value={horaEntrada}
+                    onChange={(campo) => {
+                      setHoraEntrada(campo.target.value);
+                      setErroDoHorario(null);
+                      // O aviso do extra fala justamente destes dois campos: deixa-lo
+                      // na tela depois de preenchidos seria cobrar o que ja foi feito.
+                      setErroDoExtra(null);
+                    }}
+                    // Um horario sem o outro nao mede jornada nenhuma — mesma regra do
+                    // `check preenchimento_dias_horario_completo`. Aqui ela e so o
+                    // atalho: a action confere de novo.
+                    required={horaSaida !== ""}
+                    aria-invalid={Boolean(erroDoHorario)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="dia-horaSaida">Saída</Label>
+                  <Input
+                    id="dia-horaSaida"
+                    name="horaSaida"
+                    type="time"
+                    value={horaSaida}
+                    onChange={(campo) => {
+                      setHoraSaida(campo.target.value);
+                      setErroDoHorario(null);
+                      setErroDoExtra(null);
+                    }}
+                    required={horaEntrada !== ""}
+                    aria-invalid={Boolean(erroDoHorario)}
+                    aria-describedby={erroDoHorario ? "dia-horario-erro" : "dia-horario-ajuda"}
+                  />
+                </div>
+              </div>
+              {erroDoHorario ? (
+                <p id="dia-horario-erro" className="text-destructive text-sm">
+                  {erroDoHorario}
+                </p>
+              ) : (
+                <p id="dia-horario-ajuda" className="text-muted-foreground text-xs">
+                  Só quando difere do previsto.
+                </p>
+              )}
+            </div>
+
+            {evento?.exigePessoa || pessoa.valor ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="dia-pessoa">
+                  Quem cobriu / com quem trocou
+                  {evento?.exigePessoa ? <span className="text-destructive"> *</span> : null}
+                </Label>
+                <CampoPessoa
+                  id="dia-pessoa"
+                  name="pessoa"
+                  valor={pessoa.valor}
+                  nome={pessoa.nome}
+                  aoEscolher={(escolha) => {
+                    setPessoa(escolha);
+                    setErroDaPessoa(null);
+                  }}
+                  erro={erroDaPessoa ?? undefined}
+                />
+              </div>
+            ) : (
+              <input type="hidden" name="pessoa" value="" />
+            )}
+
+            {/*
             O destino nao e controlado: ele so aparece quando a sigla pede (ou
             quando o dia ja tem um), e escondido continua postando o gravado
             — sumir com o campo nao pode apagar o que o dia diz.
           */}
-          <div
-            className={cn("space-y-1.5", !evento?.exigeDestino && !celula?.destinoId && "hidden")}
-          >
-            <Label htmlFor="dia-destino">
-              Para onde
-              {evento?.exigeDestino ? <span className="text-destructive"> *</span> : null}
-            </Label>
-            <NativeSelect
-              id="dia-destino"
-              name="destino"
-              defaultValue={celula?.destinoId ?? ""}
-              required={evento?.exigeDestino}
+            <div
+              className={cn("space-y-1.5", !evento?.exigeDestino && !celula?.destinoId && "hidden")}
             >
-              <option value="">Nenhum</option>
-              {blocos.map((bloco) => (
-                <option key={bloco.funcaoId} value={bloco.funcaoId}>
-                  {bloco.postoCodigo} · {bloco.funcaoNome}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
+              <Label htmlFor="dia-destino">
+                Para onde
+                {evento?.exigeDestino ? <span className="text-destructive"> *</span> : null}
+              </Label>
+              <NativeSelect
+                id="dia-destino"
+                name="destino"
+                defaultValue={celula?.destinoId ?? ""}
+                required={evento?.exigeDestino}
+              >
+                <option value="">Nenhum</option>
+                {blocos.map((bloco) => (
+                  <option key={bloco.funcaoId} value={bloco.funcaoId}>
+                    {bloco.postoCodigo} · {bloco.funcaoNome}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
 
-          {/* Os valores em campos escondidos: a caixa do Radix e um `button`, e
+            {/* Os valores em campos escondidos: a caixa do Radix e um `button`, e
               botao nao posta valor nenhum. */}
-          <input type="hidden" name="extra" value={extra ? "on" : ""} />
-          <input type="hidden" name="intrajornada" value={intrajornada ? "on" : ""} />
+            <input type="hidden" name="extra" value={extra ? "on" : ""} />
+            <input type="hidden" name="intrajornada" value={intrajornada ? "on" : ""} />
 
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="dia-extra"
-                checked={extra}
-                onCheckedChange={(marcado) => {
-                  setExtra(marcado === true);
-                  setErroDoExtra(null);
-                }}
-                aria-invalid={Boolean(erroDoExtra)}
-                aria-describedby={erroDoExtra ? "dia-extra-erro" : undefined}
-              />
-              <Label htmlFor="dia-extra" className="font-normal">
-                Extra — lança as horas em Horas extras
-              </Label>
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="dia-extra"
+                  checked={extra}
+                  onCheckedChange={(marcado) => {
+                    setExtra(marcado === true);
+                    setErroDoExtra(null);
+                  }}
+                  aria-invalid={Boolean(erroDoExtra)}
+                  aria-describedby={erroDoExtra ? "dia-extra-erro" : undefined}
+                />
+                <Label htmlFor="dia-extra" className="font-normal">
+                  Extra — lança as horas em Horas extras
+                </Label>
+              </div>
+              {erroDoExtra ? (
+                <p id="dia-extra-erro" className="text-destructive text-sm">
+                  {erroDoExtra}
+                </p>
+              ) : null}
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="dia-intrajornada"
+                  checked={intrajornada}
+                  onCheckedChange={(marcado) => setIntrajornada(marcado === true)}
+                />
+                <Label htmlFor="dia-intrajornada" className="font-normal">
+                  Intrajornada não usufruída
+                </Label>
+              </div>
             </div>
-            {erroDoExtra ? (
-              <p id="dia-extra-erro" className="text-destructive text-sm">
-                {erroDoExtra}
-              </p>
-            ) : null}
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="dia-intrajornada"
-                checked={intrajornada}
-                onCheckedChange={(marcado) => setIntrajornada(marcado === true)}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="dia-observacao">Observação</Label>
+              <Textarea
+                id="dia-observacao"
+                name="observacao"
+                rows={2}
+                maxLength={200}
+                defaultValue={celula?.observacao ?? ""}
+                placeholder="Cobriu em TI, atestado entregue..."
               />
-              <Label htmlFor="dia-intrajornada" className="font-normal">
-                Intrajornada não usufruída
-              </Label>
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="dia-observacao">Observação</Label>
-            <Textarea
-              id="dia-observacao"
-              name="observacao"
-              rows={2}
-              maxLength={200}
-              defaultValue={celula?.observacao ?? ""}
-              placeholder="Cobriu em TI, atestado entregue..."
-            />
-          </div>
-        </div>
-
-        <SheetFooter className="flex-row items-center border-t">
-          {previsto ? (
-            <Button type="button" variant="ghost" size="sm" onClick={copiarDoPrevisto}>
-              <Wand2 aria-hidden />
-              Igual ao previsto
-            </Button>
-          ) : null}
-
-          {/* Sempre desenhado, para o rodape nao mudar de forma no primeiro
+          <SheetFooter className="bg-background sticky bottom-0 mt-0 flex-row items-center border-t">
+            {/* Sempre desenhado, para o rodape nao mudar de forma no primeiro
               "Gravar"; sem registro, desabilitado. Pertence ao formulario de
               baixo pelo atributo `form`: `<form>` dentro de `<form>` nao existe
               em HTML. */}
-          <Button type="submit" form="dia-apagar" variant="ghost" size="sm" disabled={!celula}>
-            <Trash2 aria-hidden />
-            Apagar dia
-          </Button>
+            <Button type="submit" form="dia-apagar" variant="ghost" size="sm" disabled={!celula}>
+              <Trash2 aria-hidden />
+              Apagar dia
+            </Button>
 
-          {/* Sem estado de "gravando": o dia ja esta desenhado na grade e no
+            {/* Sem estado de "gravando": o dia ja esta desenhado na grade e no
               painel. O aviso so aparece se o servidor recusar. */}
-          <Button type="submit" className="ml-auto">
-            <Save aria-hidden />
-            Gravar
-          </Button>
-        </SheetFooter>
+            <Button type="submit" className="ml-auto">
+              <Save aria-hidden />
+              Gravar
+            </Button>
+          </SheetFooter>
+        </div>
       </form>
 
       {/* Formulario proprio, vazio de campos visiveis: apagar o dia e outro

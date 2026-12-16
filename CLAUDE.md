@@ -88,7 +88,9 @@ dela.
 `useActionState` + Server Action + componentes shadcn. Sem react-hook-form: o
 preset atual do shadcn nao traz o componente `form`, e o par
 `useActionState`/Zod cobre o caso com menos dependencias. Erros por campo vem do
-`z.flattenError(...).fieldErrors`; mensagens gerais vao para toast (`sonner`).
+`z.flattenError(...).fieldErrors`; mensagens gerais vao para toast (`sonner`),
+embaixo e no centro (`position="bottom-center"`): a direita o aviso cobria o
+rodape dos paineis laterais, e a esquerda o menu.
 
 ### Navegacao
 
@@ -1335,7 +1337,12 @@ preenchimento_dias_nao_vazia`): ela seria indistinguivel de dia em branco e
 - **"Igual ao previsto" escreve nos campos, e nao no banco.** E o caso mais
   comum — o dia ter acontecido como estava previsto —, mas quem clica ainda pode
   ajustar o horario antes de gravar. O dia so vira registro quando alguem
-  confirma.
+  confirma. O botao fica na linha de "O que aconteceu", ao lado das siglas que
+  ele escolhe, e nao no rodape.
+- **O rodape do painel do dia rola com os campos** (`sticky bottom-0`): num dia
+  comum o Gravar fica logo depois da observacao, e so gruda embaixo quando os
+  campos nao cabem. Preso ao pe do painel, ele ficava a meia tela de distancia
+  das caixas de extra e intrajornada, a cada dia preenchido.
 - **O que difere do previsto aparece sublinhado.** Nao mais uma cor: a cor da
   celula ja e a do evento, e duas informacoes na mesma dimensao brigariam.
 - **Cinco situacoes, cinco siglas — e o que elas pedem e cadastro.** Cobertura
@@ -1918,7 +1925,9 @@ Regras:
 - **A lista e a fila dos detectados no topo.** Grupo que mandou mensagem sem
   estar cadastrado aparece numa faixa azul, com Cadastrar (abre o painel ja com
   o ID e o nome da Z-API) e Ignorar (`definirGrupoOculto`); "N ignorados" os
-  traz de volta. "Cadastrar pelo ID…" fica no "⋯" da barra. Cada grupo
+  traz de volta. A seta no canto recolhe a faixa a linha do resumo, e a escolha
+  fica no `localStorage` (`usePreferenciaLocal`), como o tema. "Cadastrar pelo
+  ID…" fica no "⋯" da barra. Cada grupo
   cadastrado diz as mensagens de hoje e a **leitura de hoje** (sem mensagens,
   aguardando, lendo, erro, lida), tirada do status das mensagens do dia — o
   mesmo que o job olha —, e nao de coluna. `?situacao=` (Coletando por padrao).
@@ -2936,3 +2945,5 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-15 | Painel lateral do dia, com as siglas em botoes (supera o modal de 09-09)    | a grade fica a vista ao lado e outro dia se abre sem fechar nada; a sigla vira um clique ou uma letra, em vez de abrir uma lista                 |
 | 2026-12-15 | Grade sem abas: incluir por faixa e painel da pessoa (supera 09-07)         | incluir e ajustar quem esta na escala e feito olhando a grade; as abas escondiam justamente o que se confere junto                               |
 | 2026-12-15 | Faixa "a decidir" na grade, e nao na lista de postos                        | a fila sai da grade e do plano automatico do posto; contar para todos os postos a cada visita da lista seria a leitura mais cara do portal       |
+| 2026-12-16 | Avisos (toast) embaixo e no centro                                          | a direita cobriam o rodape dos paineis laterais, onde fica o Gravar; a esquerda cobririam o menu                                                 |
+| 2026-12-16 | Rodape do painel do dia logo depois dos campos, "Igual ao previsto" no topo | preso ao pe do painel, o Gravar ficava a meia tela das caixas; o previsto e o primeiro gesto do dia comum, entao fica ao lado das siglas         |
