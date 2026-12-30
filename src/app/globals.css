@@ -194,6 +194,17 @@
 }
 
 /*
+  Enquanto se arrasta uma linha da grade pelo nome: o cursor vale para a tela
+  toda (o ponteiro sai do nome assim que anda) e nenhum texto e selecionado.
+*/
+[data-arrastando-linha],
+[data-arrastando-linha] * {
+  cursor: grabbing !important;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/*
   O dia fora do periodo da linha na grade (antes de a pessoa entrar, depois de
   a vaga ser encerrada): hachurado em token, para acompanhar o tema e dizer "nao
   e desta linha" sem precisar de texto em cada celula.

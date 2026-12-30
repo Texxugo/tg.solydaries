@@ -135,9 +135,9 @@ export function minutosTrabalhados(batidas: readonly BatidaDoRelogio[]) {
 export type SinalDoRelogio = "batida_sem_registro" | "trabalho_sem_batida" | "batida_em_ausencia";
 
 const ROTULOS: Record<SinalDoRelogio, string> = {
-  batida_sem_registro: "O relogio tem batida e o dia esta em branco",
-  trabalho_sem_batida: "O dia diz trabalho e o relogio nao tem batida",
-  batida_em_ausencia: "O dia diz folga, falta ou afastamento e o relogio tem batida",
+  batida_sem_registro: "O relógio tem batida e o dia está em branco",
+  trabalho_sem_batida: "O dia diz trabalho e o relógio não tem batida",
+  batida_em_ausencia: "O dia diz folga, falta ou afastamento e o relógio tem batida",
 };
 
 export function rotuloDoSinal(sinal: SinalDoRelogio) {

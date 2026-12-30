@@ -90,6 +90,12 @@ export const linhaSchema = z.object({
   linhaId: idLinhaSchema,
 });
 
+/** A ordem nova das linhas de uma funcao: todos os ids dela, de cima para baixo. */
+export const reordenarLinhasSchema = z.object({
+  funcaoId: idFuncaoSchema,
+  linhaIds: z.array(idLinhaSchema).min(1).max(500),
+});
+
 /**
  * O que a aba Pessoas diz de uma linha: qual das duas escalas da funcao esta
  * pessoa segue, que sigla os dias de trabalho dela escrevem e a observacao.

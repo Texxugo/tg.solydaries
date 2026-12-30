@@ -52,6 +52,8 @@ export function CampoPessoa({
   nome,
   aoEscolher,
   erro,
+  invalido = false,
+  desabilitado = false,
   buscar = buscarPessoas,
   rotuloDaBusca = "Buscar quem cobriu o dia",
   textoVazio = "Ninguem",
@@ -65,6 +67,10 @@ export function CampoPessoa({
   nome: string | null;
   aoEscolher: (escolha: { valor: string; nome: string | null }) => void;
   erro?: string;
+  /** Marca o campo como recusado sem abrir a linha do `erro` (painel do dia). */
+  invalido?: boolean;
+  /** O campo fica no lugar, sem abrir nem limpar. O valor continua sendo postado. */
+  desabilitado?: boolean;
   buscar?: (termo: string) => Promise<PessoaEncontrada[]>;
   rotuloDaBusca?: string;
   textoVazio?: string;
@@ -185,10 +191,12 @@ export function CampoPessoa({
           <PopoverTrigger
             id={id}
             type="button"
-            aria-invalid={Boolean(erro)}
+            disabled={desabilitado}
+            title={valor ? (nome ?? undefined) : undefined}
+            aria-invalid={invalido || Boolean(erro)}
             aria-describedby={erro ? `${id}-erro` : undefined}
             className={cn(
-              "border-input focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-lg border bg-transparent px-2.5 py-1 text-left text-base transition-colors outline-none focus-visible:ring-3 aria-invalid:ring-3 md:text-sm",
+              "border-input disabled:bg-input/50 focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-lg border bg-transparent px-2.5 py-1 text-left text-base transition-colors outline-none focus-visible:ring-3 disabled:opacity-50 aria-invalid:ring-3 md:text-sm",
               !valor && "text-muted-foreground",
             )}
           >
@@ -197,7 +205,10 @@ export function CampoPessoa({
           </PopoverTrigger>
 
           <PopoverContent
-            className="w-(--radix-popover-trigger-width) p-0"
+            // O minimo e para o campo estreito do painel do dia: na largura dele os
+            // nomes sairiam cortados.
+            align="start"
+            className="w-(--radix-popover-trigger-width) min-w-80 p-0"
             // O foco vai para a busca: este campo so tem lista depois que
             // alguem digita, entao abrir e digitar sao o mesmo gesto.
             onOpenAutoFocus={(evento) => {
@@ -305,7 +316,7 @@ export function CampoPessoa({
 
         {/* Botao a parte, e nao uma linha "Ninguem" na lista: a lista so existe
             depois de uma busca, e limpar o campo nao deveria exigir digitar. */}
-        {valor ? (
+        {valor && !desabilitado ? (
           <button
             type="button"
             onClick={() => aoEscolher({ valor: "", nome: null })}

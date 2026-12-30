@@ -197,6 +197,9 @@ export type SinalizacaoDaGrade = {
 export type SinalizacaoState =
   { ok: true; sinalizacao: SinalizacaoDaGrade | null } | { ok: false; mensagem: string };
 
+/** O retorno de arrastar uma linha: gravou, ou a recusa que devolve a ordem de antes. */
+export type OrdemState = { ok: true } | { ok: false; mensagem: string };
+
 /** Quantos caracteres a observacao da marca aceita (o `check` do banco repete). */
 export const OBSERVACAO_DA_SINALIZACAO_MAX = 200;
 
