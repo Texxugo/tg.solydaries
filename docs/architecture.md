@@ -153,6 +153,7 @@ src/
     preenchimento/
       grade.ts                 # dias do periodo, chave da celula e totais (modulo puro)
       previsto.ts              # vigencias, turmas e derivacao do previsto (modulo puro)
+      ordem.ts                 # ordem das linhas da funcao, na tela e na action (modulo puro)
       relogio.ts               # batidas por turno e o sinal de cada dia (modulo puro)
       automatico.ts            # efetivo + batida -> dia trabalhado ou pendencia (modulo puro)
       efetivo-e-ponto.ts       # leitura e gravacao do preenchimento automatico (server-only)
@@ -929,6 +930,18 @@ formulario so daquela funcao —, e o nome da pessoa abre o painel da pessoa
 (`PainelDaPessoa`: turma, sigla do previsto, observacao, Retirar), que grava ao
 alterar com `definirPessoasDaFuncao`.
 
+**A ordem das linhas se muda arrastando o nome** (ou Alt+↑/Alt+↓), dentro da
+funcao. `useArrasteDeLinhas()` mede os `<tbody data-linha>` e mexe direto no
+traco de destino, sem estado do React; ao soltar, a grade desenha a ordem nova e
+`reordenarLinhas(funcaoId, linhaIds)` grava `preenchimento_linhas.ordem` numa
+transacao com as linhas `for update`. Sem `refresh()`; a recusa devolve a ordem
+anterior. Quem entrou na funcao depois que a tela foi desenhada fica no fim
+(`aplicarOrdem()`, a mesma na tela e na action).
+
+**A altura nao depende do conteudo.** Toda pessoa ocupa o mesmo espaco na grade e
+todo dia tem a mesma forma no painel: o que varia tem linha reservada e e cortado
+com reticencias, e os campos que so algumas siglas pedem ficam desabilitados.
+
 **As duas faixas nao sao a mesma coisa.** A do previsto e texto: ela sai do
 contrato do posto e muda em Postos, nao celula a celula. A do realizado e um
 botao por dia, e clicar abre o `PainelDoDia` — um `Sheet` de 400px a direita,
@@ -1167,8 +1180,8 @@ incluida), e devolve um de tres sinais:
 
 Fora da janela nao ha sinal; freelancer nao tem batidas (`null`, e nao lista
 vazia); celula sem sigla nao contradiz nada. O painel do dia mostra as batidas
-(incluidas a mao marcadas com `*`, as da madrugada seguinte com "(dia
-seguinte)"), as horas trabalhadas contra as previstas e o sinal.
+(incluidas a mao marcadas com `*`, as da madrugada seguinte com
+"+1"), as horas trabalhadas contra as previstas e o sinal.
 
 **Nao e a apuracao.** A apuracao le as batidas contra a escala cadastrada e
 grava tratativas; a grade le contra o proprio realizado e nao grava nada.

@@ -1153,6 +1153,8 @@ planilha de conferencia, dentro do portal.
 | `src/db/schema/extras.ts`           | onde o dia marcado como **Extra** lanca as horas                                |
 | `src/app/(portal)/preenchimento/**` | a lista de postos e a grade de cada um, sem abas                                |
 | `components/grade-posto.tsx`        | a grade, a barra (vizinhos, legenda), a faixa "a decidir" e a inclusao          |
+| `preenchimento/ordem.ts`            | a ordem das linhas da funcao, na tela e na action (modulo puro)                 |
+| `components/arraste-de-linhas.tsx`  | arrastar a linha pelo nome (e Alt+↑ ↓), sem redesenhar a tabela                 |
 | `components/painel-do-dia.tsx`      | o painel lateral do dia: siglas em botoes, horario, detalhes e Gravar           |
 | `components/painel-da-pessoa.tsx`   | o painel da pessoa: turma, sigla do previsto, observacao e Retirar              |
 
@@ -1279,12 +1281,28 @@ Regras:
   clicar de novo tira a escolha. Fora de um campo de digitacao, a letra no
   teclado escolhe (codigo exato primeiro, depois o prefixo, com 800ms para
   juntar duas letras). Os campos que a sigla nao pede (quem cobriu, destino) so
-  aparecem quando ela pede ou quando ja tem valor — continuam no envio, para o
-  campo vazio apagar o que estava la.
+  valem quando ela pede ou quando ja tem valor; nos outros dias ficam no lugar,
+  desabilitados, e continuam no envio, para o campo vazio apagar o que estava la.
+- **A forma da tela nao muda com o conteudo.** Quem preenche anda de dia em dia
+  com o mouse parado, e um aviso ou campo a mais empurrava os botoes. No painel,
+  todo texto que varia tem uma linha reservada, cortada com reticencias e inteira
+  no `title`; a recusa troca o rotulo do campo, em vez de abrir uma linha. Na
+  grade, toda pessoa ocupa a mesma altura (nome, periodo e observacao numa linha
+  cada, periodo sem o ano) e a faixa "a decidir" continua no lugar com "Em dia"
+  quando zera. **Texto novo que dependa do dia segue a mesma regra.**
+- **A ordem das linhas se muda arrastando o nome**, dentro da propria funcao
+  (`preenchimento_linhas.ordem`): levar a pessoa a outra funcao mudaria o
+  contrato que ela segue, e isso e incluir la e encerrar aqui. O clique continua
+  abrindo a pessoa — so vira arraste depois de alguns pixels —, Esc desiste e
+  Alt+↑/Alt+↓ fazem o mesmo no teclado. Cada pessoa e um `<tbody>` (as faixas P e
+  R andam juntas), e o gesto mexe direto no DOM: um `setState` por movimento
+  redesenharia as 620 celulas. `reordenarLinhas` recebe a lista inteira da funcao
+  e nao chama `refresh()`; a ordem segue para a competencia nova na virada.
 - **A tabela e memoizada, e a razao e o painel.** Abrir e fechar o dia mexe em
   estado que so o painel usa, e sem `memo` isso redesenhava as **620** celulas
   junto: 87ms de tarefa longa por abertura, contra nenhuma numa grade pequena.
-  Por isso `aoAbrir`, `aoAbrirPessoa` e `aoIncluir` vem de `useCallback` —
+  Por isso `aoAbrir`, `aoAbrirPessoa`, `aoIncluir` e `aoReordenar` vem de
+  `useCallback` —
   funcao nova a cada render derrubaria a comparacao rasa e o `memo` nao valeria
   nada.
 - **Um painel para a grade toda, e nao um por celula.** Ele vive no nivel de
@@ -2623,8 +2641,8 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
   grade e nenhuma ocorrencia no painel, ou o contrario: a grade compara as
   batidas com o realizado, e a apuracao compara com a escala cadastrada. Nao e
   bug — sao duas perguntas. Batida "que nao aparece" num dia costuma estar no
-  dia anterior, reclamada pela virada do turno; o painel marca essas com "(dia
-  seguinte)".
+  dia anterior, reclamada pela virada do turno; o painel marca essas com "+1", e a
+  nota ao lado do titulo explica.
 - **Editar uma escala reescreve o previsto de toda funcao que a usa**, em todos
   os postos e em todas as competencias abertas pela tela, porque nada daquilo
   esta gravado. E o comportamento desejado — a escala e o contrato —, mas um
@@ -3001,3 +3019,5 @@ $EFETIVOS_EXTRACAO_SECRET` (a cada 5 minutos basta). Sem ele so o "Extrair
 | 2026-12-16 | "Sem efetivo" como vaga (linha sem pessoa), e nao funcionario fantasma      | o fantasma era cadastro falso na folha e nas buscas; a vaga se encerra sozinha quando alguem a ocupa                                             |
 | 2026-12-16 | Cor do relogio de ponto pela contagem de marcacoes                          | verde, vermelho e amarelo dizem de longe se o dia fecha; a contagem e o que denuncia a batida faltando                                           |
 | 2026-12-16 | Rodape do painel do dia logo depois dos campos, "Igual ao previsto" no topo | preso ao pe do painel, o Gravar ficava a meia tela das caixas; o previsto e o primeiro gesto do dia comum, entao fica ao lado das siglas         |
+| 2026-12-30 | Ordem das pessoas na grade mudada arrastando o nome, dentro da funcao       | a vaga precisa ficar logo abaixo de quem saiu; a coluna de ordem ja existia e nao havia como muda-la na tela                                     |
+| 2026-12-30 | Painel do dia e linhas da grade com altura fixa, campos sempre no lugar     | textos e campos que surgiam conforme o dia empurravam os botoes de quem preenche em sequencia                                                    |

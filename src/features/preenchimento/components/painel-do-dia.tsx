@@ -55,6 +55,14 @@ import { OBSERVACAO_DA_SINALIZACAO_MAX } from "@/features/preenchimento/types";
  * gravado, e as setas levam ao vizinho: preencher o mes nao cobra fechar e
  * reabrir a cada dia.
  *
+ * **A forma do painel nao muda de um dia para o outro.** Quem preenche o mes anda
+ * de dia em dia com o mouse parado sobre a sigla ou o "Gravar": um aviso a mais
+ * no topo, uma frase que quebra em duas linhas ou um campo que aparece com a
+ * sigla empurravam tudo para baixo. Por isso todo texto que varia tem uma linha
+ * reservada e e cortado com reticencias (inteiro no `title`), e os campos que so
+ * algumas siglas pedem ficam sempre no lugar, desabilitados quando nao valem.
+ * Texto novo que dependa do dia precisa seguir a mesma regra.
+ *
  * O previsto nao entra aqui. Ele e derivado das vigencias da funcao — muda em
  * Postos de trabalho, e nao dia a dia —, e aparece so como referencia no topo.
  */
@@ -403,7 +411,7 @@ function Conteudo({
     }
 
     if (evento?.exigePessoa && !pessoa.valor) {
-      setErroDaPessoa("Esta sigla precisa dizer quem cobriu ou com quem foi a troca");
+      setErroDaPessoa("Informe quem cobriu");
       return false;
     }
 
@@ -413,7 +421,7 @@ function Conteudo({
       quem quer o horario da funcao tem o "Igual ao previsto" a um clique.
     */
     if (extra && (!horaEntrada || !horaSaida)) {
-      setErroDoExtra("Informe a entrada e a saída: é o horário que vira hora extra");
+      setErroDoExtra("Extra: informe a entrada e a saída do dia");
       return false;
     }
 
@@ -485,30 +493,27 @@ function Conteudo({
     };
   }
 
+  const explicacaoDaSigla = dia.trocaQueTrabalhou
+    ? `Trabalhado no lugar de ${formatarData(dia.trocaQueTrabalhou.data)} (${dia.trocaQueTrabalhou.eventoCodigo}): mude naquele dia.`
+    : evento
+      ? evento.rotulo
+      : "Sem sigla.";
+
+  // Os campos que so algumas siglas pedem: sempre desenhados, e desabilitados
+  // quando nao valem. O que ja tem valor continua aberto (e postado), para dar
+  // como apaga-lo depois de trocar a sigla.
+  const pedePessoa = Boolean(evento?.exigePessoa || pessoa.valor);
+  // A recusa fala da sigla que pedia alguem: trocada por outra, nao vale mais.
+  const recusaDaPessoa = evento?.exigePessoa ? erroDaPessoa : null;
+  const pedeDestino = Boolean(evento?.exigeDestino || celula?.destinoId);
+
   return (
     <>
-      <SheetHeader className="border-b pr-12">
-        {fila ? (
-          <div className="text-primary mb-1 flex items-center gap-2 text-xs font-medium">
-            <span>
-              A decidir · {fila.posicao} de {fila.total}
-            </span>
-            {fila.aoProximo ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                className="text-primary -my-1 ml-auto"
-                onClick={fila.aoProximo}
-              >
-                Próximo
-                <ChevronRight aria-hidden />
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-        <SheetTitle>{nomeParaExibir(dia.pessoaNome)}</SheetTitle>
-        <div className="-ml-1.5 flex items-center gap-1">
+      <SheetHeader className="gap-1 border-b">
+        <SheetTitle className="truncate pr-8" title={nomeParaExibir(dia.pessoaNome)}>
+          {nomeParaExibir(dia.pessoaNome)}
+        </SheetTitle>
+        <div className="-ml-1.5 flex h-6 items-center gap-1">
           <Button
             type="button"
             variant="ghost"
@@ -520,7 +525,7 @@ function Conteudo({
             <ChevronLeft aria-hidden />
             <span className="sr-only">Dia anterior</span>
           </Button>
-          <span className="text-foreground text-sm font-medium tabular-nums">
+          <span className="text-foreground w-28 text-center text-sm font-medium whitespace-nowrap tabular-nums">
             {diaDaSemana(dia.data)} {formatarData(dia.data)}
           </span>
           <Button
@@ -534,8 +539,27 @@ function Conteudo({
             <ChevronRight aria-hidden />
             <span className="sr-only">Dia seguinte</span>
           </Button>
+          {fila ? (
+            <div className="text-primary ml-auto flex items-center gap-1 text-xs font-medium whitespace-nowrap">
+              <span>
+                A decidir · {fila.posicao} de {fila.total}
+              </span>
+              {fila.aoProximo ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="text-primary"
+                  onClick={fila.aoProximo}
+                >
+                  Próximo
+                  <ChevronRight aria-hidden />
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
-        <SheetDescription>
+        <SheetDescription className="h-5 truncate leading-5">
           {previsto ? (
             <>
               Previsto <span className="text-foreground font-medium">{previsto.eventoCodigo}</span>
@@ -545,13 +569,15 @@ function Conteudo({
             "Sem previsto: a função não tem vigência neste dia."
           )}
         </SheetDescription>
-        {fila ? <p className="text-aviso text-sm">{fila.motivo}</p> : null}
-        {avisoDeTroca ? (
-          <p role="status" className="text-aviso text-sm">
-            Este dia tem alterações não gravadas. Grave, ou use a seta de novo para trocar sem
-            gravar.
-          </p>
-        ) : null}
+        {/* Uma linha so para os dois avisos, desenhada mesmo vazia. O da troca
+            vence: e ele que explica por que a seta nao andou. */}
+        <p
+          role="status"
+          className="text-aviso h-4 truncate text-xs leading-4"
+          title={avisoDeTroca ? AVISO_DE_TROCA : fila?.motivo}
+        >
+          {avisoDeTroca ? AVISO_DE_TROCA : fila?.motivo}
+        </p>
       </SheetHeader>
 
       {/*
@@ -583,7 +609,7 @@ function Conteudo({
           no pe de um painel de 900px — eram meia tela de mouse a cada dia.
         */}
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <div className="space-y-5 p-4">
+          <div className="space-y-4 p-4">
             <Relogio
               relogio={dia.relogio}
               previsto={previsto}
@@ -598,18 +624,17 @@ function Conteudo({
                 legenda nao se desabilita com o fieldset (regra do HTML). */}
               <legend className="mb-2 flex w-full items-center justify-between gap-2 text-sm font-medium">
                 O que aconteceu
-                {previsto ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="-my-1 font-normal"
-                    onClick={copiarDoPrevisto}
-                  >
-                    <Wand2 aria-hidden />
-                    Igual ao previsto
-                  </Button>
-                ) : null}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="-my-1 font-normal"
+                  disabled={!previsto}
+                  onClick={copiarDoPrevisto}
+                >
+                  <Wand2 aria-hidden />
+                  Igual ao previsto
+                </Button>
               </legend>
               <input type="hidden" name="eventoId" value={eventoId} />
               {/*
@@ -648,29 +673,14 @@ function Conteudo({
                   );
                 })}
               </div>
-              <p id="dia-eventoId-troca" className="text-muted-foreground text-sm">
-                {dia.trocaQueTrabalhou
-                  ? `Dia trabalhado no lugar de ${formatarData(dia.trocaQueTrabalhou.data)} (${dia.trocaQueTrabalhou.eventoCodigo}). Para mudar, abra aquele dia.`
-                  : evento
-                    ? evento.rotulo
-                    : "Sem sigla."}
+              <p
+                id="dia-eventoId-troca"
+                className="text-muted-foreground h-4 truncate text-xs leading-4"
+                title={explicacaoDaSigla}
+              >
+                {explicacaoDaSigla}
               </p>
             </fieldset>
-
-            {evento?.exigeDiaTrabalhado ? (
-              <CampoDiaTrabalhado
-                valor={dataTrabalhada}
-                aoEscolher={setDataTrabalhada}
-                outrosDias={dia.outrosDias}
-                eventos={eventos}
-                aoUsarMarcacoes={(entrada, saida) => {
-                  setHoraEntrada(entrada);
-                  setHoraSaida(saida);
-                  setErroDoHorario(null);
-                  setErroDoExtra(null);
-                }}
-              />
-            ) : null}
 
             <div className="space-y-2">
               <div className="grid grid-cols-2 gap-3">
@@ -713,65 +723,86 @@ function Conteudo({
                   />
                 </div>
               </div>
-              {erroDoHorario ? (
-                <p id="dia-horario-erro" className="text-destructive text-sm">
-                  {erroDoHorario}
-                </p>
-              ) : (
-                <p id="dia-horario-ajuda" className="text-muted-foreground text-xs">
-                  Só quando difere do previsto.
-                </p>
-              )}
+              <p
+                id={erroDoHorario ? "dia-horario-erro" : "dia-horario-ajuda"}
+                className={cn(
+                  "h-4 truncate text-xs leading-4",
+                  erroDoHorario ? "text-destructive" : "text-muted-foreground",
+                )}
+              >
+                {erroDoHorario ?? "Só quando difere do previsto."}
+              </p>
             </div>
 
-            {evento?.exigePessoa || pessoa.valor ? (
-              <div className="space-y-1.5">
-                <Label htmlFor="dia-pessoa">
-                  Quem cobriu / com quem trocou
-                  {evento?.exigePessoa ? <span className="text-destructive"> *</span> : null}
-                </Label>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="min-w-0 space-y-1.5">
+                <RotuloDoDetalhe
+                  htmlFor="dia-pessoa"
+                  ativo={pedePessoa}
+                  obrigatorio={evento?.exigePessoa}
+                  erro={recusaDaPessoa}
+                >
+                  Quem cobriu / trocou
+                </RotuloDoDetalhe>
+                {/* Desabilitado, o campo escondido continua postando o vazio. */}
                 <CampoPessoa
                   id="dia-pessoa"
                   name="pessoa"
                   valor={pessoa.valor}
                   nome={pessoa.nome}
+                  textoVazio="Ninguém"
                   aoEscolher={(escolha) => {
                     setPessoa(escolha);
                     setErroDaPessoa(null);
                   }}
-                  erro={erroDaPessoa ?? undefined}
+                  invalido={recusaDaPessoa !== null}
+                  desabilitado={!pedePessoa}
                 />
               </div>
-            ) : (
-              <input type="hidden" name="pessoa" value="" />
-            )}
 
-            {/*
-            O destino nao e controlado: ele so aparece quando a sigla pede (ou
-            quando o dia ja tem um), e escondido continua postando o gravado
-            — sumir com o campo nao pode apagar o que o dia diz.
-          */}
-            <div
-              className={cn("space-y-1.5", !evento?.exigeDestino && !celula?.destinoId && "hidden")}
-            >
-              <Label htmlFor="dia-destino">
-                Para onde
-                {evento?.exigeDestino ? <span className="text-destructive"> *</span> : null}
-              </Label>
-              <NativeSelect
-                id="dia-destino"
-                name="destino"
-                defaultValue={celula?.destinoId ?? ""}
-                required={evento?.exigeDestino}
-              >
-                <option value="">Nenhum</option>
-                {blocos.map((bloco) => (
-                  <option key={bloco.funcaoId} value={bloco.funcaoId}>
-                    {bloco.postoCodigo} · {bloco.funcaoNome}
-                  </option>
-                ))}
-              </NativeSelect>
+              {/* O destino nao e controlado: o que o dia ja tem fica no
+                  `defaultValue`. `<select>` desabilitado nao posta, e o campo
+                  escondido manda o vazio no lugar dele. */}
+              <div className="min-w-0 space-y-1.5">
+                <RotuloDoDetalhe
+                  htmlFor="dia-destino"
+                  ativo={pedeDestino}
+                  obrigatorio={evento?.exigeDestino}
+                >
+                  Para onde
+                </RotuloDoDetalhe>
+                {pedeDestino ? null : <input type="hidden" name="destino" value="" />}
+                <NativeSelect
+                  id="dia-destino"
+                  name="destino"
+                  className="h-8"
+                  defaultValue={celula?.destinoId ?? ""}
+                  disabled={!pedeDestino}
+                  required={evento?.exigeDestino}
+                >
+                  <option value="">Nenhum</option>
+                  {blocos.map((bloco) => (
+                    <option key={bloco.funcaoId} value={bloco.funcaoId}>
+                      {bloco.postoCodigo} · {bloco.funcaoNome}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
             </div>
+
+            <CampoDiaTrabalhado
+              ativo={Boolean(evento?.exigeDiaTrabalhado)}
+              valor={dataTrabalhada}
+              aoEscolher={setDataTrabalhada}
+              outrosDias={dia.outrosDias}
+              eventos={eventos}
+              aoUsarMarcacoes={(entrada, saida) => {
+                setHoraEntrada(entrada);
+                setHoraSaida(saida);
+                setErroDoHorario(null);
+                setErroDoExtra(null);
+              }}
+            />
 
             {/* Os valores em campos escondidos: a caixa do Radix e um `button`, e
               botao nao posta valor nenhum. */}
@@ -788,17 +819,18 @@ function Conteudo({
                     setErroDoExtra(null);
                   }}
                   aria-invalid={Boolean(erroDoExtra)}
-                  aria-describedby={erroDoExtra ? "dia-extra-erro" : undefined}
                 />
-                <Label htmlFor="dia-extra" className="font-normal">
-                  Extra — lança as horas em Horas extras
+                {/* A recusa troca o rotulo, em vez de abrir uma linha embaixo. */}
+                <Label
+                  htmlFor="dia-extra"
+                  className={cn(
+                    "truncate leading-4 font-normal",
+                    erroDoExtra && "text-destructive",
+                  )}
+                >
+                  {erroDoExtra ?? "Extra — lança as horas em Horas extras"}
                 </Label>
               </div>
-              {erroDoExtra ? (
-                <p id="dia-extra-erro" className="text-destructive text-sm">
-                  {erroDoExtra}
-                </p>
-              ) : null}
               <div className="flex items-center gap-2">
                 <Checkbox
                   id="dia-intrajornada"
@@ -817,6 +849,7 @@ function Conteudo({
                 id="dia-observacao"
                 name="observacao"
                 rows={2}
+                className="field-sizing-fixed h-16 resize-none"
                 maxLength={200}
                 defaultValue={celula?.observacao ?? ""}
                 placeholder="Cobriu em TI, atestado entregue..."
@@ -853,6 +886,9 @@ function Conteudo({
     </>
   );
 }
+
+/** A primeira seta com alteracao pendente so avisa; a segunda troca sem gravar. */
+const AVISO_DE_TROCA = "Alterações não gravadas: grave, ou use a seta de novo.";
 
 /** O formulario inteiro numa string — o que se compara para saber se algo mudou. */
 function retratoDoFormulario(formulario: HTMLFormElement) {
@@ -905,31 +941,42 @@ function Relogio({
 }) {
   const tom = tomDoRelogio(relogio, previsto);
 
+  const { notas, linha, detalhe, tomDoDetalhe } = lerRelogio(relogio, previsto);
+
+  // Quatro linhas de altura fixa, qualquer que seja o dia: o titulo, as
+  // batidas, a conta e a marca do "!". O que nao cabe e cortado e fica no
+  // `title`.
   return (
     <section
       aria-labelledby="dia-relogio"
       className={cn("space-y-1 rounded-md px-3 py-2", CLASSE_DO_TOM[tom])}
     >
-      <div className="flex items-center justify-between gap-2">
-        <h3 id="dia-relogio" className="text-muted-foreground text-xs font-medium">
+      <div className="text-muted-foreground flex h-4 items-center justify-between gap-2 text-xs">
+        <h3 id="dia-relogio" className="font-medium whitespace-nowrap">
           Relógio de ponto
         </h3>
-        <BotaoDeSinalizar estado={sinalizacao?.estado ?? null} aoSinalizar={aoSinalizar} />
+        <span className="truncate text-[11px]">{notas}</span>
       </div>
-      {sinalizacao ? (
+      {linha}
+      <p
+        className={cn(
+          "h-4 truncate text-xs leading-4",
+          tomDoDetalhe === "aviso" ? "text-aviso font-medium" : "text-muted-foreground",
+        )}
+        title={detalhe}
+      >
+        {detalhe}
+      </p>
+      <div className="flex h-7 items-center gap-2">
         <ObservacaoDaMarca
           // A observacao gravada e o valor inicial: mudou por fora (resposta da
           // action, recusa desfeita), o campo remonta com ela.
-          key={sinalizacao.observacao ?? ""}
-          observacao={sinalizacao.observacao}
-          editavel={sinalizacao.estado === "pendente"}
+          key={`${sinalizacao?.estado}:${sinalizacao?.observacao ?? ""}`}
+          sinalizacao={sinalizacao}
           aoAnotar={aoAnotar}
         />
-      ) : null}
-      {/* Sem a frase do sinal ("o relogio tem batida e o dia esta em branco"):
-          ela aparecia e sumia conforme o dia, e o modal mudava de altura a cada
-          seta. O ponto colorido da celula, na grade, continua dizendo isso. */}
-      <ConteudoDoRelogio relogio={relogio} previsto={previsto} />
+        <BotaoDeSinalizar estado={sinalizacao?.estado ?? null} aoSinalizar={aoSinalizar} />
+      </div>
     </section>
   );
 }
@@ -999,6 +1046,7 @@ function BotaoDeSinalizar({
       type="button"
       variant={pendente ? "destructive" : "ghost"}
       size="xs"
+      className="ml-auto shrink-0"
       onClick={() => aoSinalizar(!pendente)}
       aria-pressed={pendente}
       title={
@@ -1010,13 +1058,7 @@ function BotaoDeSinalizar({
       }
     >
       <CircleAlert aria-hidden />
-      {pendente ? (
-        "Sinalizado"
-      ) : estado === "resolvida" ? (
-        "Resolvido"
-      ) : (
-        <span className="sr-only">Sinalizar este dia</span>
-      )}
+      {pendente ? "Sinalizado" : estado === "resolvida" ? "Resolvido" : "Sinalizar"}
     </Button>
   );
 }
@@ -1032,19 +1074,20 @@ function BotaoDeSinalizar({
  * reabrir pelo "!" volta a deixar editar.
  */
 function ObservacaoDaMarca({
-  observacao,
-  editavel,
+  sinalizacao,
   aoAnotar,
 }: {
-  observacao: string | null;
-  editavel: boolean;
+  sinalizacao: SinalizacaoDaGrade | null;
   aoAnotar: (observacao: string) => void;
 }) {
+  const observacao = sinalizacao?.observacao ?? null;
   const [texto, setTexto] = useState(observacao ?? "");
 
-  if (!editavel) {
+  if (sinalizacao?.estado !== "pendente") {
     return observacao ? (
-      <p className="text-muted-foreground text-sm">Conferir: {observacao}</p>
+      <p className="text-muted-foreground truncate text-xs" title={observacao}>
+        Conferir: {observacao}
+      </p>
     ) : null;
   }
 
@@ -1055,67 +1098,81 @@ function ObservacaoDaMarca({
   }
 
   return (
-    <div className="space-y-1">
-      <Label htmlFor="dia-sinalizacao-observacao" className="text-muted-foreground text-xs">
-        O que conferir (opcional)
-      </Label>
-      <Input
-        id="dia-sinalizacao-observacao"
-        value={texto}
-        maxLength={OBSERVACAO_DA_SINALIZACAO_MAX}
-        onChange={(evento) => setTexto(evento.target.value)}
-        onBlur={gravarSeMudou}
-        onKeyDown={(evento) => {
-          if (evento.key === "Enter") {
-            evento.preventDefault();
-            gravarSeMudou();
-          }
-        }}
-        placeholder="Bateu só a entrada, cobriu sem avisar..."
-      />
-    </div>
+    <Input
+      aria-label="O que conferir (opcional)"
+      className="h-6 md:text-xs"
+      value={texto}
+      title={texto || undefined}
+      maxLength={OBSERVACAO_DA_SINALIZACAO_MAX}
+      onChange={(evento) => setTexto(evento.target.value)}
+      onBlur={gravarSeMudou}
+      onKeyDown={(evento) => {
+        if (evento.key === "Enter") {
+          evento.preventDefault();
+          gravarSeMudou();
+        }
+      }}
+      placeholder="O que conferir (opcional)"
+    />
   );
 }
 
-function ConteudoDoRelogio({
-  relogio,
-  previsto,
-}: {
-  relogio: RelogioDoDia;
-  previsto: PrevistoDoDia | null;
-}) {
+/** O que cada linha do quadro do relogio diz, em um texto curto por linha. */
+type LeituraDoRelogio = {
+  /** As explicacoes das marcas usadas nas batidas, ao lado do titulo. */
+  notas: string | null;
+  linha: React.ReactNode;
+  detalhe: string;
+  tomDoDetalhe: "aviso" | "neutro";
+};
+
+/** Uma frase no lugar das batidas, com a altura delas. */
+function fraseDoRelogio(texto: string, classe?: string) {
+  return (
+    <p className={cn("h-5 truncate text-sm leading-5", classe)} title={texto}>
+      {texto}
+    </p>
+  );
+}
+
+function lerRelogio(relogio: RelogioDoDia, previsto: PrevistoDoDia | null): LeituraDoRelogio {
+  const semBatidas = { notas: null, tomDoDetalhe: "neutro" as const };
+
   switch (relogio.situacao) {
     case "freelancer":
-      return <p className="text-muted-foreground text-sm">Freelancer não bate ponto.</p>;
+      return {
+        ...semBatidas,
+        linha: fraseDoRelogio("Freelancer não bate ponto.", "text-muted-foreground"),
+        detalhe: "",
+      };
 
     case "sem_carga":
-      return (
-        <p className="text-muted-foreground text-sm">
-          Nenhum arquivo de ponto importado nesta competência.
-        </p>
-      );
+      return {
+        ...semBatidas,
+        linha: fraseDoRelogio("Sem arquivo de ponto.", "text-muted-foreground"),
+        detalhe: "Nenhum arquivo importado nesta competência.",
+      };
 
     case "fora_da_janela":
-      return (
-        <p className="text-muted-foreground text-sm">
-          O ponto importado vai de {formatarData(relogio.janela.inicio)} a{" "}
-          {formatarData(relogio.janela.fim)} — este dia ainda não tem arquivo.
-        </p>
-      );
+      return {
+        ...semBatidas,
+        linha: fraseDoRelogio("Dia ainda sem arquivo de ponto.", "text-muted-foreground"),
+        detalhe: `Importado de ${formatarData(relogio.janela.inicio)} a ${formatarData(relogio.janela.fim)}.`,
+      };
 
     case "apurado": {
       const { batidas } = relogio;
-
       const esperadas = previsto?.natureza === "trabalho" ? previsto.marcacoes : 0;
 
       if (batidas.length === 0) {
-        return (
-          <p className={cn("text-sm", esperadas > 0 && "text-destructive")}>
-            {esperadas > 0
-              ? `Nenhuma batida neste dia — eram esperadas ${esperadas}.`
-              : "Nenhuma batida neste dia."}
-          </p>
-        );
+        return {
+          ...semBatidas,
+          linha: fraseDoRelogio(
+            "Nenhuma batida neste dia.",
+            esperadas > 0 ? "text-destructive" : undefined,
+          ),
+          detalhe: esperadas > 0 ? `Eram esperadas ${esperadas} marcações.` : "",
+        };
       }
 
       const trabalhado = minutosTrabalhados(batidas);
@@ -1125,43 +1182,83 @@ function ConteudoDoRelogio({
       const foraDoEsperado =
         previsto !== null && batidas.length !== esperadas
           ? esperadas > 0
-            ? `${batidas.length} de ${esperadas} marcações esperadas.`
-            : "Batidas num dia de folga."
+            ? `${batidas.length} de ${esperadas} marcações`
+            : "Batidas em dia de folga"
           : null;
+      const conta =
+        trabalhado === null
+          ? "ímpar: as horas não se somam"
+          : `${formatarMinutos(trabalhado)} trabalhadas${
+              previstoMinutos !== null ? ` de ${formatarMinutos(previstoMinutos)} previstas` : ""
+            }`;
 
-      return (
-        <>
-          <p className="font-mono text-sm">
+      return {
+        notas:
+          [
+            batidas.some((batida) => batida.incluida) ? "* incluída à mão" : null,
+            batidas.some((batida) => batida.diaSeguinte) ? "+1 dia seguinte" : null,
+          ]
+            .filter(Boolean)
+            .join(" · ") || null,
+        linha: (
+          // Ate oito marcacoes numa linha so: acima de quatro, a letra diminui.
+          <p
+            className={cn(
+              "h-5 truncate font-mono leading-5",
+              batidas.length > 4 ? "text-[11px] tracking-tight" : "text-sm",
+            )}
+          >
             {batidas.map((batida, indice) => (
               <Fragment key={indice}>
-                {indice > 0 ? " · " : null}
+                {indice > 0 ? (batidas.length > 4 ? " " : " · ") : null}
                 {batida.hora}
                 {batida.incluida ? "*" : null}
                 {batida.diaSeguinte ? (
-                  <span className="text-muted-foreground font-sans text-xs"> (dia seguinte)</span>
+                  <span className="text-muted-foreground text-[10px]" title="Dia seguinte">
+                    +1
+                  </span>
                 ) : null}
               </Fragment>
             ))}
           </p>
-          {foraDoEsperado ? (
-            <p className="text-aviso text-sm font-medium">{foraDoEsperado}</p>
-          ) : null}
-          <p className="text-muted-foreground text-sm">
-            {trabalhado === null
-              ? "Marcação ímpar: as batidas não fecham pares, e as horas não se somam."
-              : `${formatarMinutos(trabalhado)} trabalhadas${
-                  previstoMinutos !== null
-                    ? ` de ${formatarMinutos(previstoMinutos)} previstas`
-                    : ""
-                }.`}
-            {batidas.some((batida) => batida.incluida)
-              ? " * incluída à mão no sistema de ponto."
-              : null}
-          </p>
-        </>
-      );
+        ),
+        detalhe: [foraDoEsperado, conta].filter(Boolean).join(" · "),
+        tomDoDetalhe: foraDoEsperado ? "aviso" : "neutro",
+      };
     }
   }
+}
+
+/**
+ * O rotulo de um campo que so algumas siglas pedem. Apagado quando o campo nao
+ * vale; a recusa troca o texto dele, em vez de abrir uma linha embaixo.
+ */
+function RotuloDoDetalhe({
+  htmlFor,
+  ativo,
+  obrigatorio,
+  erro,
+  children,
+}: {
+  htmlFor: string;
+  ativo: boolean;
+  obrigatorio?: boolean;
+  erro?: string | null;
+  children: React.ReactNode;
+}) {
+  return (
+    <Label
+      htmlFor={htmlFor}
+      className={cn(
+        "block h-3.5 truncate leading-3.5",
+        !ativo && "text-muted-foreground",
+        erro && "text-destructive",
+      )}
+    >
+      {erro ?? children}
+      {obrigatorio ? <span className="text-destructive"> *</span> : null}
+    </Label>
+  );
 }
 
 /** Um dia da mesma linha, como o campo do dia trabalhado precisa le-lo. */
@@ -1185,12 +1282,15 @@ export type OutroDiaDaLinha = {
  * confirmar — o mesmo gesto do "Igual ao previsto".
  */
 function CampoDiaTrabalhado({
+  ativo,
   valor,
   aoEscolher,
   outrosDias,
   eventos,
   aoUsarMarcacoes,
 }: {
+  /** A sigla escolhida pede o dia? Sem isso o campo fica no lugar, desabilitado. */
+  ativo: boolean;
   valor: string;
   aoEscolher: (data: string) => void;
   outrosDias: readonly OutroDiaDaLinha[];
@@ -1204,65 +1304,68 @@ function CampoDiaTrabalhado({
 
     return livre && !outro.celula?.dataTrabalhada && !apontados.has(outro.data);
   });
-  const escolhido = outrosDias.find((outro) => outro.data === valor) ?? null;
+  const escolhido = ativo ? (outrosDias.find((outro) => outro.data === valor) ?? null) : null;
   const relogio = escolhido?.relogio ?? null;
   const batidas = relogio?.situacao === "apurado" ? relogio.batidas : [];
+  const semMarcacoes =
+    relogio === null
+      ? "Marcações do dia"
+      : relogio.situacao === "apurado"
+        ? "Nenhuma marcação"
+        : relogio.situacao === "freelancer"
+          ? "Não bate ponto"
+          : "Sem arquivo de ponto";
 
   return (
-    <div className="space-y-2 sm:col-span-2">
-      <Label htmlFor="dia-dataTrabalhada">
-        Dia trabalhado<span className="text-destructive"> *</span>
-      </Label>
-      <NativeSelect
-        id="dia-dataTrabalhada"
-        name="dataTrabalhada"
-        value={valor}
-        onChange={(campo) => aoEscolher(campo.target.value)}
-        required
-      >
-        <option value="">Escolha a folga em que a pessoa trabalhou</option>
-        {disponiveis.map((outro) => (
-          <option key={outro.data} value={outro.data}>
-            {formatarData(outro.data)} — previsto {outro.previsto?.eventoCodigo ?? "em branco"}
-            {outro.celula?.eventoCodigo ? ` · lançado ${outro.celula.eventoCodigo}` : ""}
-          </option>
-        ))}
-      </NativeSelect>
+    <div className="grid grid-cols-2 gap-3">
+      <div className="min-w-0 space-y-1.5">
+        <RotuloDoDetalhe htmlFor="dia-dataTrabalhada" ativo={ativo} obrigatorio={ativo}>
+          Dia trabalhado
+        </RotuloDoDetalhe>
+        <NativeSelect
+          id="dia-dataTrabalhada"
+          name="dataTrabalhada"
+          value={ativo ? valor : ""}
+          onChange={(campo) => aoEscolher(campo.target.value)}
+          title="A folga em que a pessoa trabalhou no lugar deste dia"
+          disabled={!ativo}
+          required
+        >
+          <option value="">{ativo ? "Escolha a folga" : "Nenhum"}</option>
+          {ativo
+            ? disponiveis.map((outro) => (
+                <option key={outro.data} value={outro.data}>
+                  {formatarData(outro.data)} — previsto{" "}
+                  {outro.previsto?.eventoCodigo ?? "em branco"}
+                  {outro.celula?.eventoCodigo ? ` · lançado ${outro.celula.eventoCodigo}` : ""}
+                </option>
+              ))
+            : null}
+        </NativeSelect>
+      </div>
 
-      {escolhido && relogio ? (
-        <div className="bg-muted/50 flex flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2 text-sm">
-          {relogio.situacao === "apurado" && batidas.length > 0 ? (
-            <>
-              <span>
-                Marcações de {formatarData(escolhido.data)}:{" "}
-                <span className="font-mono">
-                  {batidas.map((batida) => batida.hora).join(" · ")}
-                </span>
-              </span>
-              {batidas.length >= 2 ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => aoUsarMarcacoes(batidas[0].hora, batidas[batidas.length - 1].hora)}
-                >
-                  Usar as marcações
-                </Button>
-              ) : null}
-            </>
-          ) : (
-            <span className="text-aviso">
-              {relogio.situacao === "apurado"
-                ? `Nenhuma marcação em ${formatarData(escolhido.data)}.`
-                : relogio.situacao === "fora_da_janela"
-                  ? `O relógio ainda não foi importado para ${formatarData(escolhido.data)}.`
-                  : relogio.situacao === "sem_carga"
-                    ? "Nenhum arquivo de ponto importado nesta competência."
-                    : "Freelancer não bate ponto."}
-            </span>
+      <div className="min-w-0 space-y-1.5">
+        <span
+          className={cn(
+            "block h-3.5 truncate font-mono text-xs leading-3.5",
+            // Sem marcacoes o texto e o do botao apagado embaixo: nada a dizer aqui.
+            batidas.length === 0 && "invisible",
           )}
-        </div>
-      ) : null}
+          title={batidas.map((batida) => batida.hora).join(" · ")}
+        >
+          {batidas.map((batida) => batida.hora).join(" ") || "—"}
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-7 w-full overflow-hidden"
+          disabled={batidas.length < 2}
+          onClick={() => aoUsarMarcacoes(batidas[0].hora, batidas[batidas.length - 1].hora)}
+        >
+          {batidas.length >= 2 ? "Usar as marcações" : semMarcacoes}
+        </Button>
+      </div>
     </div>
   );
 }

@@ -878,7 +878,9 @@ do que sobrou para decidir**.
 - **"O que aconteceu" em botões de sigla**, e não `select`: as siglas ativas
   como chips na cor do evento; um clique escolhe, e a letra da sigla no teclado
   também. Depois Entrada/Saída, "Quem cobriu"/"Para onde" quando a sigla pede,
-  Extra, Intrajornada, Observação, Sinalizar e o Histórico.
+  Extra, Intrajornada, Observação, Sinalizar e o Histórico. (Ajustado em
+  2026-12-30: os campos que a sigla pede ficam sempre no lugar, desabilitados
+  quando não valem, e nenhum texto muda a altura do painel.)
 - Rodapé: "Apagar dia" à esquerda, **Gravar** à direita, logo depois dos campos
   (gruda embaixo só quando eles não cabem). "Igual ao previsto" fica na linha de
   "O que aconteceu". Gravar continua otimista e sem `refresh()`. (Ajustado em

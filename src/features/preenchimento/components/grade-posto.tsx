@@ -1,8 +1,17 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Info, MoreHorizontal, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, GripVertical, Info, MoreHorizontal, Plus } from "lucide-react";
 import Link from "next/link";
-import { Fragment, memo, useActionState, useCallback, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  memo,
+  useActionState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 
 import { BarraDaPagina } from "@/components/barra-da-pagina";
@@ -30,15 +39,21 @@ import {
   anotarSinalizacao,
   limparDia,
   marcarSinalizacao,
+  reordenarLinhas,
   salvarDia,
 } from "@/features/preenchimento/actions";
 import { ROTULO_DA_PENDENCIA } from "@/features/preenchimento/automatico";
+import {
+  useArrasteDeLinhas,
+  type AoReordenar,
+} from "@/features/preenchimento/components/arraste-de-linhas";
 import { IncluirPessoa } from "@/features/preenchimento/components/incluir-pessoa";
 import { LegendaEventos } from "@/features/preenchimento/components/legenda-eventos";
 import { PainelDaPessoa } from "@/features/preenchimento/components/painel-da-pessoa";
 import { PainelDoDia } from "@/features/preenchimento/components/painel-do-dia";
 import { PreencherVariosDias } from "@/features/preenchimento/components/preencher-varios-dias";
 import { chaveDaCelula, diaDoMes, ehFimDeSemana } from "@/features/preenchimento/grade";
+import { aplicarOrdem } from "@/features/preenchimento/ordem";
 import { dentroDoPeriodo, descreverPeriodo } from "@/features/preenchimento/previsto";
 import {
   celulaParaSinal,
@@ -100,7 +115,7 @@ type DiaADecidir = { linha: LinhaDaGrade; data: string; motivo: string; conflito
  * tudo, e continuar sobrepondo esconderia o que outra pessoa tenha mudado.
  */
 export function GradePosto({
-  grade,
+  grade: gradeLida,
   eventos,
   blocos,
   hoje,
@@ -131,11 +146,11 @@ export function GradePosto({
   diaInicial?: { linhaId: string; data: string } | null;
 }) {
   const [aberta, setAberta] = useState<{ linha: LinhaDaGrade; data: string } | null>(() => {
-    const linha = grade.grupos
+    const linha = gradeLida.grupos
       .flatMap((grupo) => grupo.linhas)
       .find((atual) => atual.id === diaInicial?.linhaId);
 
-    return linha && diaInicial && grade.dias.includes(diaInicial.data)
+    return linha && diaInicial && gradeLida.dias.includes(diaInicial.data)
       ? { linha, data: diaInicial.data }
       : null;
   });
@@ -147,6 +162,9 @@ export function GradePosto({
 
   /** As marcas do "!" mudadas nesta sessao, pelo mesmo motivo das celulas. */
   const [sinais, setSinais] = useState<SinaisDaSessao>({});
+
+  /** As funcoes reordenadas nesta sessao: os ids das linhas, de cima para baixo. */
+  const [ordens, setOrdens] = useState<Record<string, string[]>>({});
 
   /**
    * O que a celula dizia antes de cada gravacao em andamento.
@@ -162,19 +180,40 @@ export function GradePosto({
   /**
    * Leitura nova do servidor descarta a camada da sessao.
    *
-   * `grade` so muda de identidade quando um `refresh()` de outra action (trocar
+   * `gradeLida` so muda de identidade quando um `refresh()` de outra action (trocar
    * a turma, incluir alguem) traz a rota redesenhada — e essa leitura ja inclui
    * os dias gravados aqui. Continuar sobrepondo esconderia o que outra pessoa
    * tenha mudado no meio tempo. Estado ajustado no render, e nao efeito: mesmo
    * arranjo do modulo que abre sozinho no menu lateral.
    */
-  const [gradeAnterior, setGradeAnterior] = useState(grade);
+  const [gradeAnterior, setGradeAnterior] = useState(gradeLida);
 
-  if (grade !== gradeAnterior) {
-    setGradeAnterior(grade);
+  if (gradeLida !== gradeAnterior) {
+    setGradeAnterior(gradeLida);
     setCelulas({});
     setSinais({});
+    setOrdens({});
   }
+
+  /**
+   * A grade como a tela a mostra: a lida, com as linhas arrastadas no lugar
+   * novo. Tudo abaixo usa esta — a fila "a decidir" segue a ordem que se ve.
+   * As linhas sao os mesmos objetos, e sem arraste a grade e a propria lida.
+   */
+  const grade = useMemo(
+    () =>
+      Object.keys(ordens).length === 0
+        ? gradeLida
+        : {
+            ...gradeLida,
+            grupos: gradeLida.grupos.map((grupo) =>
+              ordens[grupo.funcaoId]
+                ? { ...grupo, linhas: aplicarOrdem(grupo.linhas, ordens[grupo.funcaoId]) }
+                : grupo,
+            ),
+          },
+    [gradeLida, ordens],
+  );
 
   /**
    * O que fazer com a resposta da action — a mesma para gravar e para apagar.
@@ -315,6 +354,30 @@ export function GradePosto({
    * so porque um dia abriu.
    */
   const abrir = useCallback((linha: LinhaDaGrade, data: string) => setAberta({ linha, data }), []);
+
+  /**
+   * A linha solta em outro lugar: a ordem muda na hora, e a recusa a devolve ao
+   * que era. Estavel como `abrir`, porque a tabela memoizada a recebe.
+   *
+   * O sucesso repoe a ordem se uma leitura nova a descartou no meio tempo: essa
+   * leitura pode ter sido feita antes de a gravacao chegar ao banco.
+   */
+  const reordenar = useCallback<AoReordenar>((funcaoId, ids, antes) => {
+    const desfazer = (mensagem: string) => {
+      toast.error(mensagem);
+      setOrdens((atual) => (atual[funcaoId] === ids ? { ...atual, [funcaoId]: antes } : atual));
+    };
+
+    setOrdens((atual) => ({ ...atual, [funcaoId]: ids }));
+
+    reordenarLinhas(funcaoId, ids).then(
+      (resposta) =>
+        resposta.ok
+          ? setOrdens((atual) => (funcaoId in atual ? atual : { ...atual, [funcaoId]: ids }))
+          : desfazer(resposta.mensagem),
+      () => desfazer("Não foi possível gravar a ordem. Tente de novo."),
+    );
+  }, []);
 
   /** A pessoa aberta pelo nome, e a funcao do "+ Incluir pessoa". */
   const [pessoaAberta, setPessoaAberta] = useState<string | null>(null);
@@ -461,24 +524,35 @@ export function GradePosto({
         }
       />
 
-      {fila.length > 0 ? (
-        <div className="border-primary/20 bg-primary/5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-4 py-2.5 text-sm">
-          <span className="font-medium">
-            {fila.length - conflitos > 0
-              ? `${fila.length - conflitos} ${fila.length - conflitos === 1 ? "dia" : "dias"} a decidir`
-              : null}
-            {fila.length - conflitos > 0 && conflitos > 0 ? " · " : null}
-            {conflitos > 0 ? (
-              <span className="text-aviso">
-                {conflitos} {conflitos === 1 ? "conflito" : "conflitos"} com o relógio
-              </span>
-            ) : null}
-          </span>
-          <Button size="sm" className="ml-auto" onClick={() => abrirDaFila(fila[0])}>
-            Começar →
-          </Button>
-        </div>
-      ) : null}
+      {/* Sempre desenhada, com a mesma altura: se sumisse ao resolver o ultimo
+          dia, a grade inteira subiria debaixo do mouse. */}
+      <div
+        className={cn(
+          "flex h-12 items-center gap-3 rounded-md border px-4 text-sm",
+          fila.length > 0 && "border-primary/20 bg-primary/5",
+        )}
+      >
+        {fila.length > 0 ? (
+          <>
+            <span className="truncate font-medium">
+              {fila.length - conflitos > 0
+                ? `${fila.length - conflitos} ${fila.length - conflitos === 1 ? "dia" : "dias"} a decidir`
+                : null}
+              {fila.length - conflitos > 0 && conflitos > 0 ? " · " : null}
+              {conflitos > 0 ? (
+                <span className="text-aviso">
+                  {conflitos} {conflitos === 1 ? "conflito" : "conflitos"} com o relógio
+                </span>
+              ) : null}
+            </span>
+            <Button size="sm" className="ml-auto" onClick={() => abrirDaFila(fila[0])}>
+              Começar →
+            </Button>
+          </>
+        ) : (
+          <span className="text-muted-foreground truncate">Em dia: nenhum dia a decidir.</span>
+        )}
+      </div>
 
       <TabelaDaGrade
         grade={grade}
@@ -488,6 +562,7 @@ export function GradePosto({
         aoAbrir={abrir}
         aoAbrirPessoa={abrirPessoa}
         aoIncluir={incluir}
+        aoReordenar={reordenar}
       />
 
       <p className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
@@ -501,8 +576,8 @@ export function GradePosto({
           contradiz o relógio
         </span>
         <span>
-          Clique no nome para a turma, a sigla e o período da pessoa. Hachurado: fora do período da
-          linha.
+          Clique no nome para a turma, a sigla e o período da pessoa; arraste-o (ou Alt+↑ ↓) para
+          mudar a ordem. Hachurado: fora do período da linha.
         </span>
       </p>
 
@@ -604,6 +679,7 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
   aoAbrir,
   aoAbrirPessoa,
   aoIncluir,
+  aoReordenar,
 }: {
   grade: GradeDoPosto;
   celulas: CelulasDaSessao;
@@ -612,7 +688,11 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
   aoAbrir: (linha: LinhaDaGrade, data: string) => void;
   aoAbrirPessoa: (linhaId: string) => void;
   aoIncluir: (funcaoId: string) => void;
+  aoReordenar: AoReordenar;
 }) {
+  const { tabela, traco, etiqueta, aviso, aoApertar, aoTeclarNoNome, foiArraste } =
+    useArrasteDeLinhas(aoReordenar);
+
   return (
     <>
       {/* A tabela rola dentro do proprio container: com trinta e uma colunas o
@@ -623,6 +703,7 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
           comeca. Largura fixa por dia sobrava numa tela e rolava na outra. */}
       <div className="overflow-x-auto rounded-lg border">
         <table
+          ref={tabela}
           className="w-full table-fixed border-separate border-spacing-0 text-xs"
           style={{
             minWidth: `calc(13rem + 1.5rem + ${grade.dias.length} * ${LARGURA_MINIMA_DO_DIA})`,
@@ -672,9 +753,12 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
               ))}
             </tr>
           </thead>
-          <tbody>
-            {grade.grupos.map((grupo) => (
-              <Fragment key={grupo.funcaoId}>
+          {/* Um `tbody` por linha da escala (as duas faixas da pessoa): e a
+              unidade que se arrasta, e o que o arraste mede para saber onde
+              soltar. */}
+          {grade.grupos.map((grupo) => (
+            <Fragment key={grupo.funcaoId}>
+              <tbody>
                 {/* A funcao vira uma faixa dentro da mesma tabela, e nao uma
                     tabela propria: as colunas dos dias precisam continuar
                     alinhadas de cima a baixo para a escala do posto se ler
@@ -689,7 +773,7 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
                         a celula ocupa a largura inteira da tabela, e prende-la em
                         `left-0` nao segura nada — o nome da funcao sairia pela
                         esquerda ao rolar ate o dia 20. */}
-                    <span className="sticky left-0 flex w-fit items-baseline gap-2 px-2 py-1.5">
+                    <span className="sticky left-0 flex w-fit items-baseline gap-2 px-2 py-1.5 whitespace-nowrap">
                       {grupo.funcaoNome}
                       {grupo.rotuloDoCiclo ? (
                         <span className="text-muted-foreground font-normal">
@@ -701,25 +785,41 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
                     </span>
                   </th>
                 </tr>
+              </tbody>
 
-                {grupo.linhas.map((linha) => (
-                  <Fragment key={linha.id}>
+              {grupo.linhas.map((linha) => {
+                const arraste = {
+                  funcaoId: grupo.funcaoId,
+                  linhaId: linha.id,
+                  nome: linha.semEfetivo ? linha.nome : nomeParaExibir(linha.nome),
+                };
+
+                return (
+                  <tbody
+                    key={linha.id}
+                    data-linha={linha.id}
+                    data-funcao={grupo.funcaoId}
+                    className="transition-opacity data-arrastando:opacity-40"
+                  >
                     <tr>
                       <th
                         rowSpan={2}
                         scope="row"
-                        className="bg-card sticky left-0 z-10 w-52 min-w-52 border-r border-b p-2 text-left align-top font-normal"
+                        className="bg-card sticky left-0 z-10 w-52 min-w-52 border-r border-b p-0 text-left align-top font-normal"
                       >
                         <button
                           type="button"
-                          onClick={() => aoAbrirPessoa(linha.id)}
-                          className="hover:text-primary w-full cursor-pointer text-left outline-none focus-visible:underline"
-                          title={
-                            linha.semEfetivo
-                              ? "Turma, período e observação da vaga"
-                              : "Turma, sigla, período e observação da pessoa"
-                          }
+                          onClick={() => (foiArraste() ? null : aoAbrirPessoa(linha.id))}
+                          onPointerDown={(evento) => aoApertar(evento, arraste)}
+                          onKeyDown={(evento) => aoTeclarNoNome(evento, arraste)}
+                          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                          className="hover:text-primary focus-visible:ring-ring group relative block h-[4.5rem] w-full cursor-pointer overflow-hidden py-2 pr-2 pl-4 text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset"
+                          title={tituloDaPessoa(linha)}
                         >
+                          <GripVertical
+                            aria-hidden
+                            className="text-icone absolute top-1/2 left-0.5 size-3 -translate-y-1/2 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+                          />
                           <CabecalhoDaPessoa linha={linha} />
                         </button>
                       </th>
@@ -757,7 +857,7 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
                                 confundir. Em token, para acompanhar o tema. */}
                             <span
                               className={cn(
-                                "block px-0.5 py-2.5 font-mono",
+                                "block h-9 overflow-hidden px-0.5 font-mono leading-9",
                                 previsto && "bg-muted text-foreground",
                                 siglaLonga(previsto?.eventoCodigo),
                               )}
@@ -820,7 +920,7 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
                               // icone dentro dele: a celula tem uns 40px e
                               // mirar um ponto nela seria pior que digitar.
                               className={cn(
-                                "focus-visible:ring-ring hover:bg-accent relative w-full cursor-pointer px-0.5 py-2.5 text-center font-mono outline-none focus-visible:ring-2 focus-visible:ring-inset",
+                                "focus-visible:ring-ring hover:bg-accent relative block h-9 w-full cursor-pointer overflow-hidden px-0.5 text-center font-mono leading-9 outline-none focus-visible:ring-2 focus-visible:ring-inset",
                                 celula?.eventoCor && classesDaCor(celula.eventoCor),
                                 siglaLonga(celula?.eventoCodigo ?? troca?.eventoCodigo),
                                 // O que difere do previsto e o que quem
@@ -848,9 +948,11 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
                         );
                       })}
                     </tr>
-                  </Fragment>
-                ))}
+                  </tbody>
+                );
+              })}
 
+              <tbody>
                 <tr>
                   <td colSpan={grade.dias.length + 2} className="border-b p-0">
                     <span className="sticky left-0 block w-fit px-1 py-1">
@@ -869,11 +971,27 @@ const TabelaDaGrade = memo(function TabelaDaGrade({
                     </span>
                   </td>
                 </tr>
-              </Fragment>
-            ))}
-          </tbody>
+              </tbody>
+            </Fragment>
+          ))}
         </table>
       </div>
+
+      {/* O arraste: o traco de onde a linha vai cair, o nome junto do ponteiro e
+          o que o leitor de tela ouve. Mexidos direto pelo gesto, fora do React. */}
+      <div
+        ref={traco}
+        hidden
+        aria-hidden
+        className="bg-primary pointer-events-none fixed z-40 h-0.5 rounded-full"
+      />
+      <div
+        ref={etiqueta}
+        hidden
+        aria-hidden
+        className="bg-popover text-popover-foreground pointer-events-none fixed z-50 max-w-60 truncate rounded-md border px-2 py-1 text-xs font-medium shadow-md"
+      />
+      <div ref={aviso} aria-live="polite" className="sr-only" />
     </>
   );
 });
@@ -1281,34 +1399,61 @@ function mensagemDoErro(mensagem: string | undefined, erros: Record<string, stri
   return doCampo.length > 0 ? doCampo.join(" · ") : (mensagem ?? "Nao foi possivel gravar o dia.");
 }
 
+/**
+ * O nome e o que explica a linha, em ate tres linhas de altura fixa.
+ *
+ * Nada quebra: o que nao cabe e cortado com reticencias e fica inteiro no
+ * `title` (`tituloDaPessoa()`). A altura da faixa e a mesma para todo mundo —
+ * nome longo ou observacao nao empurram o resto da escala —, e a largura e fixa
+ * porque e ela que o `left-52` da coluna P/R toma como referencia.
+ */
 function CabecalhoDaPessoa({ linha }: { linha: LinhaDaGrade }) {
+  // Sem o ano: o periodo cabe na competencia, e a linha ganha espaco.
+  const periodo = descreverPeriodo(linha.periodo)?.replaceAll(/\/\d{4}/g, "");
+
   return (
-    /**
-     * A coluna do nome tem largura fixa (`w-52`), porque e ela que o `left-52`
-     * da coluna da faixa toma como referencia: deixada crescer com o nome, a
-     * faixa passaria a flutuar por cima do proprio nome ao rolar na horizontal.
-     * Nome longo entao quebra em duas linhas, em vez de alargar a coluna.
-     */
-    <div className="space-y-0.5 break-words">
+    <span className="block space-y-0.5">
       {linha.semEfetivo ? (
         // A vaga nao e pessoa: o nome sai em italico e ambar, com o contorno
-        // tracejado de "lugar vazio", e nao como mais um nome da lista.
-        <p className="text-aviso border-aviso/60 w-fit rounded-sm border border-dashed px-1 font-medium italic">
+        // tracejado de "lugar vazio", e nao como mais um nome da lista. O
+        // contorno e `outline`, que nao soma altura.
+        <span className="text-aviso outline-aviso/60 ml-px block w-fit max-w-full truncate rounded-sm px-1 font-medium italic outline-1 outline-dashed">
           {linha.nome}
-        </p>
+        </span>
       ) : (
-        <p className="font-medium">{nomeParaExibir(linha.nome)}</p>
+        <span className="block truncate font-medium">{nomeParaExibir(linha.nome)}</span>
       )}
-      <p className="text-muted-foreground flex flex-wrap items-center gap-1">
-        {linha.identificacao ? <span className="font-mono">{linha.identificacao}</span> : null}
-        {linha.freelancer ? <span>· freelancer</span> : null}
-        {descreverPeriodo(linha.periodo) ? (
-          <span className="text-foreground">{descreverPeriodo(linha.periodo)}</span>
-        ) : null}
-        {/* Mesma logica: so quem escreve outra sigla que nao a da funcao. */}
-        {linha.eventoTrabalhoRotulo ? <span>· {linha.eventoTrabalhoRotulo}</span> : null}
-      </p>
-      {linha.observacao ? <p className="text-muted-foreground italic">{linha.observacao}</p> : null}
-    </div>
+      <span className="text-muted-foreground block truncate text-[11px]">
+        {linha.identificacao ? <span className="font-mono">{linha.identificacao} </span> : null}
+        {periodo ? <span className="text-foreground">{periodo} </span> : null}
+        {linha.freelancer ? "· freelancer " : null}
+        {/* So quem escreve outra sigla que nao a da funcao. */}
+        {linha.eventoTrabalhoRotulo ? `· ${linha.eventoTrabalhoRotulo}` : null}
+      </span>
+      {linha.observacao ? (
+        <span className="text-muted-foreground block truncate text-[11px] italic">
+          {linha.observacao}
+        </span>
+      ) : null}
+    </span>
   );
+}
+
+/** A linha por extenso: o que a coluna do nome corta, e o que o nome faz. */
+function tituloDaPessoa(linha: LinhaDaGrade) {
+  return [
+    [
+      linha.semEfetivo ? linha.nome : nomeParaExibir(linha.nome),
+      linha.identificacao,
+      linha.freelancer ? "freelancer" : null,
+      linha.eventoTrabalhoRotulo,
+      descreverPeriodo(linha.periodo),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    linha.observacao,
+    "Clique para abrir; arraste para mudar a ordem",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }

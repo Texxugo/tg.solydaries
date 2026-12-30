@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 
@@ -24,6 +24,7 @@ import { ehViolacaoDeUnicidade } from "@/lib/postgres";
 import { chaveDaCelula, diasTrabalhadosPorTroca, lerPessoaEscolhida } from "./grade";
 import { preencherPeloEfetivoEPonto } from "./efetivo-e-ponto";
 import { gravarDiasEmBranco } from "./lote";
+import { aplicarOrdem } from "./ordem";
 import { dentroDoPeriodo, descreverPeriodo } from "./previsto";
 import { obterGrade } from "./queries";
 import {
@@ -34,6 +35,7 @@ import {
   linhaSchema,
   pessoasDaFuncaoSchema,
   preencherDiasSchema,
+  reordenarLinhasSchema,
   salvarDiaSchema,
   anotarSinalizacaoSchema,
   sinalizarDiaSchema,
@@ -42,6 +44,7 @@ import type {
   DiaState,
   IncluirPessoaState,
   LinhaState,
+  OrdemState,
   PreencherDiasState,
   SinalizacaoState,
 } from "./types";
@@ -1548,6 +1551,76 @@ export async function removerLinha(
   refresh();
 
   return { status: "success", mensagem: "Pessoa retirada da escala." };
+}
+
+/**
+ * A ordem das linhas de uma funcao, depois de arrastar uma delas pelo nome.
+ *
+ * Chamada direto pela grade, como o "!": e um gesto, e nao um formulario. Sem
+ * `refresh()` pelo mesmo motivo das gravacoes do dia — a grade ja desenhou a
+ * ordem nova, e nada alem dela muda.
+ *
+ * A tela manda a lista inteira da funcao, e nao "mova A para antes de B": a
+ * lista e o que a pessoa viu ao soltar. Quem entrou na funcao nesse meio tempo
+ * fica no fim (`aplicarOrdem()`). O filtro por competencia tambem e o que
+ * protege a tela desenhada antes de uma consulta ser encerrada: os ids sao da
+ * competencia antiga e nao casam com linha nenhuma da atual.
+ */
+export async function reordenarLinhas(funcaoId: string, linhaIds: string[]): Promise<OrdemState> {
+  await exigirAcesso(AREA);
+
+  const entrada = reordenarLinhasSchema.safeParse({ funcaoId, linhaIds });
+
+  if (!entrada.success) {
+    return { ok: false, mensagem: "Ordem inválida. Recarregue a tela." };
+  }
+
+  const escrita = await competenciaDeEscrita();
+
+  if (!escrita.ok) {
+    return { ok: false, mensagem: escrita.mensagem };
+  }
+
+  try {
+    return await db.transaction(async (tx): Promise<OrdemState> => {
+      // `for update`: duas pessoas arrastando a mesma funcao gravam uma depois
+      // da outra, e nao meia ordem de cada.
+      const linhas = await tx
+        .select({ id: preenchimentoLinhas.id, ordem: preenchimentoLinhas.ordem })
+        .from(preenchimentoLinhas)
+        .where(
+          and(
+            eq(preenchimentoLinhas.funcaoId, entrada.data.funcaoId),
+            eq(preenchimentoLinhas.competenciaId, escrita.competencia.id),
+          ),
+        )
+        .orderBy(asc(preenchimentoLinhas.ordem), asc(preenchimentoLinhas.id))
+        .for("update");
+
+      const pedidas = new Set(entrada.data.linhaIds);
+
+      if (!linhas.some((linha) => pedidas.has(linha.id))) {
+        return {
+          ok: false,
+          mensagem: "Estas pessoas não estão mais na escala desta competência. Recarregue a tela.",
+        };
+      }
+
+      for (const [ordem, linha] of aplicarOrdem(linhas, entrada.data.linhaIds).entries()) {
+        if (linha.ordem !== ordem) {
+          await tx
+            .update(preenchimentoLinhas)
+            .set({ ordem })
+            .where(eq(preenchimentoLinhas.id, linha.id));
+        }
+      }
+
+      return { ok: true };
+    });
+  } catch (erro) {
+    console.error("Falha ao reordenar as linhas da grade", erro);
+    return { ok: false, mensagem: FALHA_GENERICA };
+  }
 }
 
 /**
